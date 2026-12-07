@@ -12,17 +12,15 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `f4a10a7`, with the admin web UI (pull request #44, MVP-1 pull
-request 8: grant-governed workflow reads, ADR 0008 accepted, slice steps 10e and 10f and the review changes, on top of
-`42859be`): `688 passed, 2 skipped` on SQLite (`scripts
-un-tests.bat`), `720 passed` on PostgreSQL
-(`scripts
-un-pg-tests.bat full`), 95 component tests and 11 browser tests, local runs on 2026-10-22 at `f4a10a7`
-(Windows, Python 3.12.7, Node 24.13.1, Chromium 153); CI on GitHub Actions with eight jobs (`test`, `test-py311`,
-`lint`, `types`, `postgres`, `secret-scan`, `frontend`, `e2e`), all eight required on a protected `main` branch
-(R-13; `frontend` and `e2e` since 2026-10-22, R-71), all passed on `main` at `f4a10a7` (run
-39711228314, shown as #93, read from the GitHub public API on 2026-10-22; job conclusions only). MVP-0: declared met
-(R-29). MVP-1: all planned slices are on `main`; the exit evidence (slice 11) is in `docs/MVP1-EXIT.md`, **not
+A synthetic-data backend prototype on `main` at `5e92f12`, with the admin web UI (pull request #45, the squash of
+MVP-1 slice 11: exit evidence, demo guide and the demo-only account command, R-81; on top of `f4a10a7`, pull request
+#44): `705 passed, 2 skipped` on SQLite (`scripts\run-tests.bat`), `737 passed` on PostgreSQL
+(`scripts\run-pg-tests.bat full`), 95 component tests and 11 browser tests, local runs on 2026-12-07 at `5e92f12`
+(Windows, Python 3.12.7, Node 24.13.1, Playwright 1.63.0 with Chromium); CI on GitHub Actions with eight jobs
+(`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`, `frontend`, `e2e`), all eight required on a
+protected `main` branch (R-13; `frontend` and `e2e` since 2026-10-22, R-71), all passed on `main` at `5e92f12` (run
+39722932885, shown as #95, read with `gh` on 2026-12-07; job conclusions only). MVP-0: declared met (R-29). MVP-1:
+all planned slices, including the exit evidence (slice 11, `docs/MVP1-EXIT.md`), are on `main`; MVP-1 is **not
 declared met** (the Admin decides). A local demo guide is in `docs/DEMO.md`. See *Verified state* and *Not verified*
 in `docs/HANDOFF.md`.
 
@@ -69,7 +67,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `f4a10a7`)
+### Remaining before the MVP-0 exit (as of `5e92f12`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -143,9 +141,9 @@ request 6 (slice 10b: sign-in, step-up, sign-out, the test-only bootstrap and th
 (pull request #42); pull request 7 (slices 10c and 10d, the draft ADR 0008) merged as `42859be` (pull request #43);
 pull request 8 (grant-governed workflow reads, ADR 0008 accepted, slice steps 10e and 10f and the review changes:
 governed change routes, guideline classification, the Guidelines screen) merged as `f4a10a7` (pull request #44);
-slice 11 (exit evidence) on branch `docs/mvp1-exit-evidence`: `docs/MVP1-EXIT.md` and `docs/DEMO.md`, then the
-Admin's review decisions of 2026-10-22: the demo-only account command (R-81), the claims register scanning both
-documents, R-71 recorded, and a local demo-mode browser walk-through (`apps/admin-web/e2e-demo`, not in CI).
+slice 11 (exit evidence: `docs/MVP1-EXIT.md` and `docs/DEMO.md`, then the Admin's review decisions of 2026-10-22:
+the demo-only account command (R-81), the claims register scanning both documents, R-71 recorded, and a local
+demo-mode browser walk-through in `apps/admin-web/e2e-demo`, not in CI) merged as `5e92f12` (pull request #45).
 
 | Pull request | Slice | Goal | Exit criterion (testable) |
 |---|---|---|---|
@@ -159,7 +157,7 @@ documents, R-71 recorded, and a local demo-mode browser walk-through (`apps/admi
 | 4 | 8 | Case instances pinned to a template version; migration explicit and owner-approved | A running case keeps its version when the template changes; migration needs owner approval and keeps the trace |
 | 4 | 9 | Admin workflow proposal form, rules only (R-33) | Fixture requests produce structured proposals and questions for missing criteria; nothing is baselined without slice 6's approval |
 | 5 and 6 | 10 | Admin web UI (after the frontend ADR, R-36): departments, people, role and grant preview, agent enablement, proposal form, validator results, baseline approval | Each screen performs its flow against the synthetic fixture; end-to-end tests pass |
-| last | 11 | MVP-1 exit evidence and review (documentation) | An evidence row for each exit criterion; the Admin decides. Evidence: `docs/MVP1-EXIT.md` (on `docs/mvp1-exit-evidence`); not declared met |
+| last | 11 | MVP-1 exit evidence and review (documentation) | An evidence row for each exit criterion; the Admin decides. Evidence: `docs/MVP1-EXIT.md` (merged as `5e92f12`, pull request #45); not declared met |
 
 Slice notes (decisions recorded with their slice, not as R-rows):
 

@@ -42,3 +42,6 @@ backups/
 # Key material (authentication key files, certificates) - never commit; keep outside the repository
 *.key
 *.pem
+
+# Local scratch, demo launcher and browser cache folder inside the checkout - never commit
+/QMS-OS-TEMP/
