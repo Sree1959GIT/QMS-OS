@@ -12,8 +12,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 - Baseline recorded here: `main` at `5e92f12eaa36be6c506498bc101eeb65beb29507` (squash merge of pull request #45,
   MVP-1 slice 11: exit evidence, demo guide and the demo-only account command, R-81; merged 2026-10-22 04:32 UTC;
   head `c6b0473`, whose tree equals `5e92f12`). The previous baseline was `f4a10a7` (pull request #44).
-  Work in progress: branch `docs/rebaseline-2026-12` from `5e92f12` (local, not pushed): this re-baseline, docs
-  and `.gitignore` only. Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
+  Work in progress: branch `docs/rebaseline-2026-12` from `5e92f12`, pushed as pull request #46: this re-baseline,
+  docs and `.gitignore` only; `main` `19f58b6` (pull request #47, eslint and typescript-eslint raised for the
+  2026-12-07 `pnpm audit` advisories) merged into it. Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). MVP-1: all planned bundled pull requests (R-37) are on `main`, slice 11
   included (`docs/MVP1-EXIT.md`). **MVP-1 is not declared met; the Admin decides.**
