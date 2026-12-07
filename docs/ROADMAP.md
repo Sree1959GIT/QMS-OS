@@ -21,7 +21,7 @@ Chromium); CI on GitHub Actions with eight jobs (`test`, `test-py311`, `lint`, `
 `frontend`, `e2e`), all eight required on a protected `main` branch (R-13; `frontend` and `e2e` since 2026-10-22,
 R-71). CI (read with `gh` on 2026-12-07; job conclusions only): all eight passed on `main` at `19f58b6` (run #98) and
 on pull request #46's head (run #99, the same tree as `bfd5c24`); the `main` run of `bfd5c24` (#100) failed job `e2e`
-only (the test server process ended with a segmentation fault; not re-run). MVP-0: declared met (R-29). MVP-1:
+only at first (the test server process ended with a segmentation fault), and its re-run (attempt 2) passed all eight. MVP-0: declared met (R-29). MVP-1:
 **declared met (R-82)**, by the Admin on 2026-12-07, on the evidence in `docs/MVP1-EXIT.md`. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 

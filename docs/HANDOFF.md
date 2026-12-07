@@ -45,7 +45,7 @@ Each item says how it was verified.
   47841832308 (#98, `19f58b6`) and pull request #46's run 47842868953 (#99, head `a876144`, tree `cd6a034` = the
   tree of `bfd5c24`): all eight succeeded. `main` run 47849427196 (#100, `bfd5c24`): seven succeeded, `e2e` failed
   (the test server process ended with a segmentation fault during `proposals.spec.ts`; 4 later browser tests got
-  connection refused; 6 passed); not re-run, cause not investigated.
+  connection refused; 6 passed); its re-run (attempt 2, 2026-12-07) passed all eight; cause not investigated.
 - **Required status checks:** all eight jobs are required on `main` with the up-to-date rule (R-13; `frontend` and
   `e2e` since 2026-10-22, R-71; ruleset 24295033, read from the GitHub public API `rules/branches/main`,
   2026-10-22). The ruleset also blocks deletion and force-pushes and requires pull requests and linear history;
@@ -142,7 +142,8 @@ Each item says how it was verified.
 ## Open decisions
 
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
-  section (none decided). The `e2e` failure in `main` run #100 (a test server segmentation fault) is unexplained.
+  section (none decided). The first `e2e` failure in `main` run #100 (a test server segmentation fault; the re-run
+  passed) is unexplained.
 - **Branch clean-up (proposal, nothing deleted):** these local branches have upstream `[gone]` and their tip trees
   are on `main`: `docs/benchmark-checks`, `docs/benchmark-host`, `docs/benchmark-plan`, `docs/handoff-after-pr27`,
   `docs/model-agnostic-providers`, `docs/mvp0-closure`, `docs/mvp0-declaration`, `docs/mvp0-review`,
@@ -174,7 +175,7 @@ Each item says how it was verified.
 No dates or delivery commitments have been made. See *MVP-1 plan* in `docs/ROADMAP.md`.
 
 1. The Admin reviews and merges the MVP-1 declaration pull request (`docs/mvp1-declaration`, R-82).
-2. Re-run or investigate the `e2e` job of `main` run #100 (test server segmentation fault).
+2. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
 3. The Admin decides the decisions owed before MVP-2 (R-82) and the branch clean-up proposal above.
 
 ## Binding design decisions
