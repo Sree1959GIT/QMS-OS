@@ -334,7 +334,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         pkg, ver, lic = c[0], c[1], c[2]
         if pkg == "@playwright/test":                 # added in slice 10b; its claim is appended below
             continue
-        read = "2026-10-21" if (pkg, ver) == ("vite", "8.3.3") else "2026-10-15"
+        read = {("vite", "8.3.3"): "2026-10-21", ("eslint", "10.15.0"): "2026-12-07",
+                ("typescript-eslint", "8.73.0"): "2026-12-07"}.get((pkg, ver), "2026-10-15")
         add(at("U", f"| {pkg} | {ver} |"), f"{pkg} {ver} is licensed {lic}", N,
             f"package metadata only (secondary), read {read}; primary source not read",
             "MVP-1 (admin web UI, slice 10)")
@@ -345,10 +346,13 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "not a legal opinion; Admin: kept as labelled, build-only exception (R-73), widened to the platform-build "
         "pattern at the installed version on 2026-10-21; platform builds not installed on a host are not checked "
         "there", "MVP-1 (admin web UI, slice 10)")
-    add(refs(("U", "- `pnpm audit --audit-level high` reported no known vulnerabilities")),
+    add(refs(("U", "- `pnpm audit` reported no known vulnerabilities on 2026-12-07"),
+             ("U", "- `pnpm audit --audit-level high` reported no known vulnerabilities")),
         "pnpm audit reported no known vulnerabilities in the admin web UI packages", N,
-        "registry advisory data, 2026-10-21 (after vite 8.3.3; 8.3.2 had one high and two moderate advisories, "
-        "development server only); advisories change over time", "MVP-1 (admin web UI, slice 10)")
+        "registry advisory data, 2026-12-07 (after eslint 10.15.0 and typescript-eslint 8.73.0; before them one "
+        "critical and two high cross-spawn and two moderate minimatch advisories, lint tools only) and 2026-10-21 "
+        "(after vite 8.3.3; 8.3.2 had one high and two moderate advisories, development server only); advisories "
+        "change over time", "MVP-1 (admin web UI, slice 10)")
 
     # ---- added with the browser tests (MVP-1 slice 10b, 2026-10-21); appended so earlier IDs keep their numbers ----
     CI = ("CI: pull request #42 run 39562347176 (#88, ubuntu-24.04) and `main` run 39562889995 (#89), job `e2e`, "
