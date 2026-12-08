@@ -17,6 +17,11 @@ are refused on every human route); the preview and the super admin review use th
 Evidence (MVP-1 slice 5; R-51): objects in the evidence store are resources of kind ``evidence``, classified by their
 metadata row; a role's ceiling for them comes from ``evidence_grants`` (scope ``all``). The owner has no bypass.
 
+Controlled documents (MVP-2; R-93; ADR 0009 (g)): resources of kind ``document``, classified by the document (or
+the stricter revision read); a role's ceiling comes from ``document_grants`` (scope ``all``, no department scope),
+decided by the same ``decide``; an agent's ceiling is capped as for every kind. Document rules beyond the grant are in
+``qms_os/documents/service.py``.
+
 Workflow records (R-74 to R-77; ADR 0008): resources of kind ``workflow``, one per guideline and classified by it;
 its templates, versions and cases, and the proposals drafted into it, inherit that classification. A role's ceiling
 comes from ``workflow_grants`` (scope ``all``), decided by the same ``decide``. Outside the grants
@@ -44,6 +49,9 @@ from ..models import (
     AgentProfile,
     Delegation,
     Department,
+    Document,
+    DocumentGrant,
+    DocumentRevision,
     EvidenceGrant,
     EvidenceObject,
     MailboxScope,
@@ -100,6 +108,14 @@ def workflow_resource(g: WorkflowGuideline) -> Resource:
     return Resource("workflow", g.id, g.classification)
 
 
+def document_resource(d: Document, revision: DocumentRevision | None = None) -> Resource:
+    """A controlled document (R-93), classified by the stricter of the document and the revision read."""
+    cls = d.classification
+    if revision is not None and _level(revision.classification) > _level(cls):
+        cls = revision.classification
+    return Resource("document", d.id, cls)
+
+
 def resource_of(obj) -> Resource:
     kind = next(k for k, m in MODELS.items() if isinstance(obj, m))
     return Resource(kind, obj.id, obj.classification)
@@ -126,6 +142,11 @@ def effective_access(s: Session, user: User) -> AccessSet:
         current = ceilings.get("workflow")
         if current is None or _level(wg.max_classification) > _level(current[0]):
             ceilings["workflow"] = (wg.max_classification, "all")
+    for dg in s.scalars(select(DocumentGrant).where(DocumentGrant.role == user.role,
+                                                    DocumentGrant.revoked_at.is_(None))):
+        current = ceilings.get("document")
+        if current is None or _level(dg.max_classification) > _level(current[0]):
+            ceilings["document"] = (dg.max_classification, "all")
     members = set(s.scalars(select(ProjectMember.project_id).where(
         ProjectMember.user_id == user.id, ProjectMember.removed_at.is_(None))))
     members |= set(s.scalars(select(Project.id).where(Project.manager_user_id == user.id)))

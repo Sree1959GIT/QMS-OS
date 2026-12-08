@@ -703,3 +703,81 @@ def test_egress_log_commits_independently_of_the_callers_transaction(engine):
     assert [x.outcome for x in log_rows(engine)] == ["dispatched", "completed", "refused"]
     with make_sessionmaker(engine)() as s:
         assert s.scalar(select(Notification).where(Notification.subject == "caller write")) is None
+
+
+# Controlled documents (MVP-2 slices 1 and 2): approval, supersession, obsoletion and the triggers, on PostgreSQL.
+from test_documents import (  # noqa: E402,F401
+    dx,
+    test_a_denied_read_leaks_no_title_count_or_existence,
+    test_a_failure_after_superseding_leaves_both_revisions_unchanged,
+    test_a_stale_digest_is_refused_and_audited,
+    test_obsoletion_needs_a_different_qualified_approver,
+    test_self_approval_is_refused_and_audited,
+    test_superseding_approves_the_new_revision_and_supersedes_the_old_atomically,
+    test_triggers_refuse_changes_to_approved_records,
+)
+
+DOCUMENT_TRIGGERS = {"document_frozen", "documents_no_delete", "document_revision_frozen",
+                     "document_revisions_no_delete", "document_revision_approvals_immutable",
+                     "document_obsoletions_decided", "document_obsoletions_no_delete"}
+
+
+def test_documents_migration_upgrades_additively_and_refuses_downgrade(pg):
+    """Migration b7d41e9a2c63 (R-85, R-86, R-93), up from its parent f06d2c9357ad: the five tables, their CHECK
+    constraints and the triggers appear; bad values and edits to an approved revision are refused; the downgrade
+    raises and changes nothing (D-14: no destructive downgrade). The module's schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    def state(conn) -> tuple[set[str], set[str], set[str]]:
+        tables = set(conn.scalars(text("select tablename from pg_tables where schemaname = 'public' "
+                                       "and tablename like 'document%'")))
+        checks = set(conn.scalars(text("select conname from pg_constraint where conname like 'ck_document%'")))
+        triggers = set(conn.scalars(text("select tgname from pg_trigger where not tgisinternal "
+                                         "and tgname like 'document%'")))
+        return tables, checks, triggers
+
+    tables = {"documents", "document_revisions", "document_revision_approvals", "document_grants",
+              "document_obsoletions"}
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "f06d2c9357ad")
+            assert state(conn) == (set(), set(), set())
+            command.upgrade(PG.alembic_config(conn), "b7d41e9a2c63")
+            found_tables, checks, triggers = state(conn)
+            assert found_tables == tables and triggers == DOCUMENT_TRIGGERS
+            assert {"ck_documents_classification", "ck_documents_status", "ck_document_revisions_status",
+                    "ck_document_revisions_classification", "ck_document_revisions_expiry",
+                    "ck_document_revisions_evidence_sha256", "ck_document_grants_role",
+                    "ck_document_grants_max_classification"} <= checks
+            dept = conn.scalar(text("insert into departments (code, name) values ('syn', 'Synthetic (fixture)') "
+                                    "returning id"))
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            doc = conn.scalar(text("insert into documents (doc_ref, title, owning_department_id, classification, "
+                                   "status, created_by_id, created_at) values ('FXD-90', 'Synthetic (fixture)', :d, "
+                                   "'internal', 'active', :u, now()) returning id"), {"d": dept, "u": user})
+            rev = conn.scalar(text("insert into document_revisions (document_id, revision_label, status, "
+                                   "effective_date, classification, evidence_sha256, mime_type, created_by_id, "
+                                   "created_at) values (:doc, 'A', 'approved', '2026-01-01', 'internal', :sha, "
+                                   "'text/plain', :u, now()) returning id"),
+                              {"doc": doc, "u": user, "sha": "a" * 64})
+        for sql in ("update documents set classification = 'secret'",
+                    "insert into document_grants (role, max_classification, granted_at) values ('MA', 'x', now())",
+                    "insert into document_grants (role, max_classification, granted_at) values ('X', 'public', now())",
+                    "update document_revisions set expiry_date = '2025-01-01'"):
+            with pytest.raises((IntegrityError, DBAPIError)), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(DBAPIError), pg.begin() as conn:            # an approved revision is frozen
+            conn.execute(text("update document_revisions set effective_date = '2027-01-01' where id = :r"),
+                         {"r": rev})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "f06d2c9357ad")
+        with pg.connect() as conn:
+            assert state(conn)[0] == tables and state(conn)[2] == DOCUMENT_TRIGGERS
+            assert conn.scalar(text("select version_num from alembic_version")) == "b7d41e9a2c63"
+            assert conn.scalar(text("select count(*) from document_revisions")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
