@@ -1,9 +1,8 @@
 # ADR 0009 — MVP-2: controlled documents, retrieval adapters and cited answers
 
-- Status: **Proposed** (drafted 2026-12-08 for the Admin's review; nothing here is built). The Admin answered the
-  five open questions on 2026-12-08 (see *Admin's answers to the open questions*). Those answers are written into
-  this ADR and into rows R-83 to R-95 in `docs/DECISIONS.md`, which all stay *Proposal* until the ADR is accepted. The
-  slices are in *MVP-2 plan* in `docs/ROADMAP.md`.
+- Status: **Accepted** (Admin, 2026-12-08, via pull request #49). Drafted 2026-12-08; the Admin answered the five
+  open questions the same day (see *Admin's answers to the open questions*). Rows R-83 to R-95 in
+  `docs/DECISIONS.md` are Accepted with it. The slices are in *MVP-2 plan* in `docs/ROADMAP.md`.
 - Related:
   - `docs/SPECIFICATION.md`: section 6, *Original evidence* and *Retrieval tier*; section 8; section 12, MVP-2 (line
     162); section 13, journeys 1 and 4.
@@ -487,7 +486,7 @@ test checks the span and the hash. "NAS" means the exact no-authorised-source re
 
 ## Admin's answers to the open questions (2026-12-08)
 
-These are applied above. The ADR as a whole is still Proposed.
+These are applied above. The ADR was accepted with them on 2026-12-08 (pull request #49).
 
 1. **Formats (R-94):** the baseline reads plain text, Markdown and DOCX (text-only extraction). Scanned PDF, XLSX and
    diagrams are deferred to the WeKnora spike. At least two fixtures are DOCX (FXD-02 and FXD-06); golden questions
