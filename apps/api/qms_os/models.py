@@ -836,3 +836,182 @@ class WorkflowProposal(Base):
     version_id: Mapped[int | None] = mapped_column(ForeignKey("workflow_template_versions.id"))
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# ---------- controlled documents (MVP-2 slices 1 and 2; ADR 0009 (b) and (g); R-85, R-86, R-93) ----------
+# QMS OS owns documents and their revisions. Rows are never deleted (D-14). Triggers (below, and migration
+# b7d41e9a2c63 for PostgreSQL) let a document change only from active to obsolete, freeze an approved, superseded or
+# obsolete revision (the only changes allowed are approved -> superseded and approved -> obsolete), and refuse UPDATE
+# and DELETE of approval rows and of decided obsoletions. They do not stop TRUNCATE or DROP by a database owner.
+
+DOC_CLASSIFICATION_CHECK = "classification IN ('public', 'internal', 'confidential')"
+
+
+class Document(Base):
+    """A controlled document. ``doc_ref`` is free text (D-09: no format validation). Reads go through
+    ``services/access.py`` (resource kind ``document``, R-93)."""
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint(DOC_CLASSIFICATION_CHECK, name="ck_documents_classification"),
+        CheckConstraint("status IN ('active', 'obsolete')", name="ck_documents_status"),
+        UniqueConstraint("doc_ref", name="uq_documents_doc_ref"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doc_ref: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(200))
+    owning_department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
+    classification: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    obsoleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class DocumentRevision(Base):
+    """One revision of a document. Status is exactly draft, approved, superseded or obsolete (R-85); submission is
+    recorded within ``draft`` (``submitted_digest``, ``submitted_at``). ``evidence_sha256`` names the original."""
+    __tablename__ = "document_revisions"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'approved', 'superseded', 'obsolete')",
+                        name="ck_document_revisions_status"),
+        CheckConstraint(DOC_CLASSIFICATION_CHECK, name="ck_document_revisions_classification"),
+        CheckConstraint("expiry_date IS NULL OR expiry_date > effective_date", name="ck_document_revisions_expiry"),
+        CheckConstraint("length(evidence_sha256) = 64", name="ck_document_revisions_evidence_sha256"),
+        UniqueConstraint("document_id", "revision_label", name="uq_document_revisions_label"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
+    revision_label: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    effective_date: Mapped[date | None] = mapped_column(Date)          # required to submit
+    expiry_date: Mapped[date | None] = mapped_column(Date)
+    classification: Mapped[str] = mapped_column(String(16))
+    evidence_sha256: Mapped[str] = mapped_column(String(64))
+    mime_type: Mapped[str] = mapped_column(String(128))
+    submitted_digest: Mapped[str | None] = mapped_column(String(64))
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    submitted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    superseded_by_revision_id: Mapped[int | None] = mapped_column(ForeignKey("document_revisions.id"))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class DocumentRevisionApproval(Base):
+    """The digest-bound approval of one revision (R-86; one per revision). Append-only."""
+    __tablename__ = "document_revision_approvals"
+    __table_args__ = (UniqueConstraint("revision_id", name="uq_document_revision_approvals_revision"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    digest: Mapped[str] = mapped_column(String(64))
+    approver_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    effective_date: Mapped[date] = mapped_column(Date)
+
+
+class DocumentGrant(Base):
+    """What every person with QMS ``role`` may read of the controlled documents: documents (and revisions) classified
+    at or below ``max_classification`` (R-93). Role ceilings only: no department or project scope in MVP-2."""
+    __tablename__ = "document_grants"
+    __table_args__ = (
+        CheckConstraint("role IN ('MA', 'AUDITOR', 'AUDITEE', 'MD', 'VIEWER')", name="ck_document_grants_role"),
+        CheckConstraint("max_classification IN ('public', 'internal', 'confidential')",
+                        name="ck_document_grants_max_classification"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str] = mapped_column(String(16))
+    max_classification: Mapped[str] = mapped_column(String(16))
+    granted_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class DocumentObsoletion(Base):
+    """A proposal to obsolete a document, by its process owner, and its digest-bound approval by a different
+    qualified person (R-86). One per document; immutable once approved."""
+    __tablename__ = "document_obsoletions"
+    __table_args__ = (UniqueConstraint("document_id", name="uq_document_obsoletions_document"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    reason: Mapped[str] = mapped_column(String(500))
+    proposed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    proposed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    digest: Mapped[str] = mapped_column(String(64))
+    approver_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+# The same statements as migration b7d41e9a2c63 (PostgreSQL), in the same order; SQLite gets its own below. Attached
+# to the table each trigger is on (trigger functions to ``documents``, which the other tables reference).
+_DOC_REVISION_CONTENT_SAME = (
+    "NEW.document_id = OLD.document_id AND NEW.revision_label = OLD.revision_label "
+    "AND NEW.effective_date IS NOT DISTINCT FROM OLD.effective_date "
+    "AND NEW.expiry_date IS NOT DISTINCT FROM OLD.expiry_date AND NEW.classification = OLD.classification "
+    "AND NEW.evidence_sha256 = OLD.evidence_sha256 AND NEW.mime_type = OLD.mime_type "
+    "AND NEW.submitted_digest IS NOT DISTINCT FROM OLD.submitted_digest AND NEW.created_by_id = OLD.created_by_id")
+DOCUMENTS_IMMUTABLE_PG = (
+    "CREATE FUNCTION document_rows_immutable() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'document rows are immutable (R-85)'; END $$",
+    "CREATE FUNCTION document_frozen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF OLD.status = 'active' AND NEW.status = 'obsolete' AND NEW.obsoleted_at IS NOT NULL "
+    "AND NEW.doc_ref = OLD.doc_ref AND NEW.title = OLD.title AND NEW.owning_department_id = OLD.owning_department_id "
+    "AND NEW.classification = OLD.classification AND NEW.created_by_id = OLD.created_by_id THEN RETURN NEW; END IF; "
+    "RAISE EXCEPTION 'a document changes only from active to obsolete (R-85)'; END $$",
+    "CREATE FUNCTION document_revision_frozen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF OLD.status = 'approved' AND ((NEW.status = 'superseded' AND NEW.superseded_by_revision_id IS NOT NULL) "
+    "OR (NEW.status = 'obsolete' AND NEW.superseded_by_revision_id IS NOT DISTINCT FROM "
+    "OLD.superseded_by_revision_id)) AND " + _DOC_REVISION_CONTENT_SAME + " THEN RETURN NEW; END IF; "
+    "RAISE EXCEPTION 'an approved, superseded or obsolete document revision is frozen (R-85)'; END $$",
+    "CREATE TRIGGER document_frozen BEFORE UPDATE ON documents FOR EACH ROW EXECUTE FUNCTION document_frozen()",
+    "CREATE TRIGGER documents_no_delete BEFORE DELETE ON documents FOR EACH ROW "
+    "EXECUTE FUNCTION document_rows_immutable()",
+    "CREATE TRIGGER document_revision_frozen BEFORE UPDATE ON document_revisions FOR EACH ROW "
+    "WHEN (OLD.status IN ('approved', 'superseded', 'obsolete')) EXECUTE FUNCTION document_revision_frozen()",
+    "CREATE TRIGGER document_revisions_no_delete BEFORE DELETE ON document_revisions FOR EACH ROW "
+    "EXECUTE FUNCTION document_rows_immutable()",
+    "CREATE TRIGGER document_revision_approvals_immutable BEFORE UPDATE OR DELETE ON document_revision_approvals "
+    "FOR EACH ROW EXECUTE FUNCTION document_rows_immutable()",
+    "CREATE TRIGGER document_obsoletions_decided BEFORE UPDATE ON document_obsoletions FOR EACH ROW "
+    "WHEN (OLD.approved_at IS NOT NULL) EXECUTE FUNCTION document_rows_immutable()",
+    "CREATE TRIGGER document_obsoletions_no_delete BEFORE DELETE ON document_obsoletions FOR EACH ROW "
+    "EXECUTE FUNCTION document_rows_immutable()",
+)
+_SQLITE_ABORT = "BEGIN SELECT RAISE(ABORT, '{}'); END"
+DOCUMENTS_IMMUTABLE_SQLITE = (
+    "CREATE TRIGGER document_frozen BEFORE UPDATE ON documents WHEN NOT (OLD.status = 'active' "
+    "AND NEW.status = 'obsolete' AND NEW.obsoleted_at IS NOT NULL AND NEW.doc_ref = OLD.doc_ref "
+    "AND NEW.title = OLD.title AND NEW.owning_department_id = OLD.owning_department_id "
+    "AND NEW.classification = OLD.classification AND NEW.created_by_id = OLD.created_by_id) "
+    + _SQLITE_ABORT.format("a document changes only from active to obsolete (R-85)"),
+    "CREATE TRIGGER documents_no_delete BEFORE DELETE ON documents "
+    + _SQLITE_ABORT.format("documents rows are immutable (R-85)"),
+    "CREATE TRIGGER document_revision_frozen BEFORE UPDATE ON document_revisions "
+    "WHEN OLD.status IN ('approved', 'superseded', 'obsolete') AND NOT (OLD.status = 'approved' "
+    "AND ((NEW.status = 'superseded' AND NEW.superseded_by_revision_id IS NOT NULL) "
+    "OR (NEW.status = 'obsolete' AND NEW.superseded_by_revision_id IS OLD.superseded_by_revision_id)) AND "
+    + _DOC_REVISION_CONTENT_SAME.replace("IS NOT DISTINCT FROM", "IS") + ") "
+    + _SQLITE_ABORT.format("an approved, superseded or obsolete document revision is frozen (R-85)"),
+    "CREATE TRIGGER document_revisions_no_delete BEFORE DELETE ON document_revisions "
+    + _SQLITE_ABORT.format("document_revisions rows are immutable (R-85)"),
+    "CREATE TRIGGER document_revision_approvals_no_update BEFORE UPDATE ON document_revision_approvals "
+    + _SQLITE_ABORT.format("document_revision_approvals rows are immutable (R-85)"),
+    "CREATE TRIGGER document_revision_approvals_no_delete BEFORE DELETE ON document_revision_approvals "
+    + _SQLITE_ABORT.format("document_revision_approvals rows are immutable (R-85)"),
+    "CREATE TRIGGER document_obsoletions_decided BEFORE UPDATE ON document_obsoletions "
+    "WHEN OLD.approved_at IS NOT NULL " + _SQLITE_ABORT.format("a decided obsoletion is immutable (R-86)"),
+    "CREATE TRIGGER document_obsoletions_no_delete BEFORE DELETE ON document_obsoletions "
+    + _SQLITE_ABORT.format("document_obsoletions rows are immutable (R-86)"),
+)
+
+
+def _trigger_table(stmt: str):
+    """The table a trigger statement is on; trigger functions go with ``documents``, which is created first."""
+    import re
+    m = re.search(r" ON ([a-z_]+) ", stmt)
+    name = m.group(1) if m else "documents"
+    return Base.metadata.tables[name]
+
+
+for _stmt in DOCUMENTS_IMMUTABLE_PG:
+    event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in DOCUMENTS_IMMUTABLE_SQLITE:
+    event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))

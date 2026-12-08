@@ -9,23 +9,39 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `264c8c131e2a88f87df975b424e011f004653ff2` (squash merge of pull request #48,
-  R-82, the MVP-1 declaration, docs only), on top of `bfd5c24` (pull request #46, the 2026-12-07 docs re-baseline),
-  `19f58b6` (pull request #47, eslint and typescript-eslint raised for the `pnpm audit` advisories) and `5e92f12`
-  (pull request #45, MVP-1 slice 11). Work in progress: branch `docs/mvp2-decisions` from `264c8c1` (local, not
-  pushed): the MVP-2 decision pack, ADR 0009 (Proposed), R-83 to R-95 (Proposal) and the *MVP-2 plan* in
-  `docs/ROADMAP.md`; docs only. Re-verify branch, HEAD and working tree with Git at session start; this file may be
-  stale.
+- Baseline recorded here: `main` at `d9ab795` (squash merge of pull request #49, the MVP-2 decision pack, docs only),
+  on top of `264c8c1` (pull request #48, R-82). Work in progress: branch `feat/mvp2-documents` from `d9ab795` (local,
+  not pushed): commit 1 accepts ADR 0009 and R-83 to R-95 (Admin, 2026-12-08, pull request #49); commit 2 is MVP-2
+  slices 1 and 2 (controlled documents, document grants, digest-bound revision approval and obsoletion). Re-verify
+  branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
-  are in R-82 and the last section of `docs/MVP1-EXIT.md`.
+  are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
+  2026-12-08); slices 1 and 2 done on `feat/mvp2-documents` (not merged).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-2 slices 1 and 2 (2026-12-08, local, `feat/mvp2-documents`; mode `test`, synthetic only):** tables
+  `documents`, `document_revisions` (statuses exactly draft, approved, superseded, obsolete; submission within draft),
+  `document_revision_approvals`, `document_grants` (role ceilings only) and `document_obsoletions`, migration
+  `b7d41e9a2c63` (additive; triggers freeze approved records; downgrade refuses, D-14); `qms_os/documents/` (digest
+  over `document_revision/1` and `document_obsoletion/1`, the in-effect rule, approval refusing `not_qualified`,
+  `self`, `delegation` and `digest_mismatch`, atomic supersession, obsoletion by a different approver); routes under
+  `/api/v1/documents` with the existing auth and step-up; fixtures FXD-01 to FXD-07 (`qms_os/documents/fixtures.py`,
+  DOCX built by `qms_os/documents/fixture_docx.py`, standard library only). Results: `scriptsun-tests.bat` `740 passed, 2 skipped, 1 warning in
+  301.38s` (exit 0; run before a one-line `zip(strict=True)` lint fix); `scriptsun-pg-tests.bat full` `789 passed,
+  1 warning in 660.22s` (exit 0, after the fix); `scriptsun-lint.bat` ruff "All checks passed!", mypy "Success: no
+  issues found in 85 source files", image digest check 0 problems (exit 0); claims-register "findings: 0";
+  housekeeping 4 stale-baseline findings, fixed in this commit; gitleaks 8.30.1 `dir` on `apps/api/qms_os`,
+  `apps/api/tests`, `apps/api/migrations` and `docs` (one folder each): "no leaks found".
+  Known limits: the DOCX originals (FXD-02, FXD-06) are referenced by SHA-256 only, because the evidence store's MIME
+  allow-list gains DOCX in slice 3 (R-94); no admin-web screen (slice 7), no chunks or retrieval (slices 3 and 4);
+  the effective-access preview's readable/denied matrix does not list documents yet (only the grant ceiling shows).
 
 - **Re-baseline (2026-12-07, local, Windows 11, Python 3.12.7, Node 24.13.1; `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`,
   `PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`):** `git fetch --prune origin`; every local branch's tip
@@ -174,12 +190,12 @@ Each item says how it was verified.
 
 ## Next tasks
 
-No dates or delivery commitments have been made. See *MVP-1 plan* in `docs/ROADMAP.md`.
+No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews the MVP-2 decision pack (`docs/mvp2-decisions`: ADR 0009, R-83 to R-95, *MVP-2 plan*) and
-   decides whether to push it, and which proposals to accept.
-2. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
-3. The Admin decides the decisions owed before MVP-2 (R-82) and the branch clean-up proposal above.
+1. The Admin reviews `feat/mvp2-documents` (two local commits) and decides whether to push it and open a pull request.
+2. MVP-2 slice 3: ingestion and chunk locators, including the reviewed R-50 change adding DOCX to the evidence store.
+3. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
+4. The Admin decides the branch clean-up proposal in *Open decisions*.
 
 ## Binding design decisions
 
