@@ -12,9 +12,10 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `bfd5c24`, with the admin web UI (pull request #46, the 2026-12-07
-docs re-baseline, on top of `19f58b6`, pull request #47, eslint and typescript-eslint raised for the `pnpm audit`
-advisories, and `5e92f12`, pull request #45, MVP-1 slice 11): `705 passed, 2 skipped` on SQLite
+A synthetic-data backend prototype on `main` at `264c8c1` (pull request #48, R-82, docs only), with the admin web UI
+(on top of `bfd5c24`, pull request #46, the 2026-12-07 docs re-baseline; `19f58b6`, pull request #47, eslint and
+typescript-eslint raised for the `pnpm audit` advisories; and `5e92f12`, pull request #45, MVP-1 slice 11): `705
+passed, 2 skipped` on SQLite
 (`scripts\run-tests.bat`), `737 passed` on PostgreSQL (`scripts\run-pg-tests.bat full`), 95 component tests and 11
 browser tests, local runs on 2026-12-07 at `5e92f12` (Windows, Python 3.12.7, Node 24.13.1, Playwright 1.63.0 with
 Chromium); CI on GitHub Actions with eight jobs (`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`,
@@ -68,7 +69,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `bfd5c24`)
+### Remaining before the MVP-0 exit (as of `264c8c1`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -247,6 +248,33 @@ Not in MVP-1 (no MVP-1 slice operates them), listed as suggestions only: a read-
 (R-3: operator CLI, two-admin invitations and resets); `model-provider-review` for provider entries and the cloud
 switch (R-25, R-26; the MVP-1 proposal form is rules-only, R-33); journey 1's Telegram ID and mail and vault grants
 (MVP-2 and later; mailbox scope is empty in MVP-1, R-31); `security-review` of CI checks and image pins (R-13, R-21).
+
+## MVP-2 plan (proposal; ADR 0009, R-83 to R-95)
+
+Status: **proposed, not approved, not started.** Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
+ingestion + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
+Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial." The design is
+`docs/adr/0009-mvp2-controlled-documents-and-cited-answers.md` (Proposed). Every slice uses synthetic fixtures
+(`fixture-org.example`) only, in mode `test` or `simulated`. Each slice's tests pass at its own commit, and migrations
+are additive only (R-14, R-63). No dates. The bundling of slices into pull requests is decided when the plan is
+approved, as R-37 did for MVP-1. "Golden questions" are G1 to G17 in ADR 0009, section (h).
+
+| Slice | Goal (ADR section; decisions) | Exit criterion (testable) |
+|---|---|---|
+| 1 | Documents, revisions and document grants: tables, classification, fixture corpus FXD-01 to FXD-07, grant-governed reads with 404 for denied single reads ((b), (g); R-85, R-93) | Fixture documents and revisions load; each fixture role reads exactly the documents at or below its ceiling; a denied single read is 404 and list reads leave it out; triggers refuse UPDATE and DELETE on approvals and on approved revisions' content columns |
+| 2 | Digest-bound revision approval, supersession and obsoletion ((b); R-86) | The author's approval is refused (403, audited `self`); a changed revision is refused (`digest_mismatch`); a qualified non-contributor with step-up approves the exact digest; approving rev B marks rev A `superseded`; an obsoletion proposed by the process owner is refused when the proposer approves it (`self`) and takes effect only on a different qualified person's digest-bound approval |
+| 3 | Ingestion and chunk locators from the evidence store ((c); R-88, R-94) | Ingesting the same original twice gives identical chunks; every chunk's text equals the revision text at its span and its SHA-256 matches; no chunk crosses a heading; plain text, Markdown and DOCX (text only; FXD-02 and FXD-06) accepted, other MIME types refused; a DOCX tracked deletion never appears in the revision text; a DOCX with a `<!DOCTYPE` or a macro-enabled package is refused before parsing |
+| 4 | `RetrievalAdapter`, the `pg-fts` and `reference` adapters, the approved revision filter and historical search ((a), (b); R-83, R-87) | Golden questions G2, G3, G6, G7, G8 and G14 retrieve only the expected revisions on both adapters; a property test over random clock dates never finds two in-effect revisions of one document; an adapter double returning a disallowed chunk is dropped and audited `retrieval.adapter_violation`; the provisional threshold and 1,200-character chunk size are tuned against the golden questions and the tuned values recorded in R-88 and R-89 |
+| 5 | Extractive cited-answer service and the no-authorised-source reply ((d); R-89) | G1, G4, G5, G9, G10, G16 and G17 give a byte-equal written citation and a matching quote, span and hash; G11, G12, G13 and G15 give the exact no-authorised-source reply, byte-equal to each other; no model provider is called |
+| 6 | `InboundAgentEvent` and `DualPayloadAgentResponse` contract, the chat simulator (mode `simulated`), the spoken-summary consistency check ((e); R-90, R-91) | All golden questions answered through `/api/v1/simulator/chat` and the CLI; a repeated event id returns the same response with no new audit event; a spoken summary with a number absent from the written response is `held`; an unknown or inactive principal is `refused` with no text |
+| 7 | Hermes quality and project profiles and the skill registry as governed records ((f); R-92) | A skill version with every manifest field is proposed, reviewed and approved by its process owner (author refused); superseding its source revision flags it for review without changing it; a mutation test shows no access decision reads the skill or profile tables; a profile only narrows an agent's ceiling |
+| 8 | WeKnora spike behind `RetrievalAdapter` (evaluation only; (a); R-84) | The pre-run conditions in R-84 are met and recorded (digests, licences, sandbox and skill installation disabled, no egress); the golden set runs with parity to `pg-fts`, no disallowed chunk and reproducible spans, or the spike's failure is recorded. Not an MVP-2 exit item |
+| 9 | MVP-2 exit evidence and review (documentation; (h); R-95) | `docs/MVP2-EXIT.md` has an evidence row per exit criterion with test names, the PostgreSQL run of the golden set, CI runs and what is not verified; the Admin decides |
+
+Decisions needed before slice 1 starts: the Admin accepts, amends or rejects ADR 0009 and R-83 to R-95. Its five
+open questions were answered by the Admin on 2026-12-08 (formats, statuses, provisional threshold and chunk size,
+obsoletion, no department scope) and are written into the ADR and the rows. Still owed for later, unchanged: R-15 before any real document; R-16 for the
+spike's services; R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
 
 ## Not approved / out of scope
 
