@@ -1,11 +1,10 @@
 """The fictional controlled-document corpus FXD-01 to FXD-07 (ADR 0009 (h); R-95) and the fixture document grants
-(R-93). Synthetic only (``fixture-org.example``); the text is written for the fixture and copies no real document.
+(R-93, R-96). Synthetic only (``fixture-org.example``); the text is written for the fixture and copies no real document.
 
 ``load_documents`` writes the documents, revisions, approvals and the FXD-07 obsoletion directly (they are the
 starting state, not a run of the approval flow), with every digest computed by ``qms_os.documents.digest``. Given an
-evidence store, the plain-text and Markdown originals are stored in it (``synthetic=True``, R-54). The DOCX originals
-(FXD-02, FXD-06) are built by ``fixture_docx`` and referenced by their SHA-256 only: the evidence store's MIME
-allow-list gains DOCX in MVP-2 slice 3 (R-94), so until then they are not in the store.
+evidence store, every original is stored in it (``synthetic=True``, R-54), the DOCX originals (FXD-02, FXD-06, built
+by ``fixture_docx``) included: the evidence store's MIME allow-list gained DOCX in MVP-2 slice 3 (R-94).
 """
 from __future__ import annotations
 
@@ -31,7 +30,8 @@ from .digest import obsoletion_digest, revision_digest
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 NOTE = "Synthetic fixture for fixture-org.example; not a real document."
-GRANTS = {"VIEWER": "public", "AUDITOR": "internal", "AUDITEE": "internal", "MA": "confidential"}   # R-93
+GRANTS = {"VIEWER": "public", "AUDITOR": "internal", "AUDITEE": "internal", "MA": "confidential",  # R-93
+          "MD": "confidential"}                                                                     # R-96
 OBSOLETED_AT = datetime(2026, 10, 1, tzinfo=UTC)
 
 
@@ -124,7 +124,7 @@ def load_documents(s: Session, store: EvidenceStore | None = None) -> dict[str, 
         rows: list[DocumentRevision] = []
         for rv in spec.revisions:
             sha = hashlib.sha256(rv.data).hexdigest()
-            if store is not None and rv.mime != DOCX:
+            if store is not None:
                 store_object(s, store, data=rv.data, mime=rv.mime, owner_id=author.id,
                              classification=spec.classification, synthetic=True)
             digest = None

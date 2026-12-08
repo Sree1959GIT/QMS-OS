@@ -9,16 +9,16 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `d9ab795` (squash merge of pull request #49, the MVP-2 decision pack, docs only),
-  on top of `264c8c1` (pull request #48, R-82). Work in progress: branch `feat/mvp2-documents` from `d9ab795` (local,
-  not pushed): commit 1 accepts ADR 0009 and R-83 to R-95 (Admin, 2026-12-08, pull request #49); commit 2 is MVP-2
-  slices 1 and 2 (controlled documents, document grants, digest-bound revision approval and obsoletion). Re-verify
-  branch, HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `c7e8fd7` (squash merge of pull request #50, MVP-2 slices 1 and 2), on top of
+  `d9ab795` (pull request #49). Work in progress: branch `feat/mvp2-retrieval` from `c7e8fd7` (local, not pushed):
+  commit 1 records R-96 (MD reads documents up to confidential; Admin, 2026-12-08); commit 2 is MVP-2 slice 3
+  (ingestion and chunk locators, DOCX in the evidence store) plus the retrieval parts of slice 4 the Admin asked for.
+  Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
-  2026-12-08); slices 1 and 2 done on `feat/mvp2-documents` (not merged).
+  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 done on `feat/mvp2-retrieval` (not pushed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -26,23 +26,28 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slices 1 and 2 (2026-12-08, local, `feat/mvp2-documents`; mode `test`, synthetic only):** tables
-  `documents`, `document_revisions` (statuses exactly draft, approved, superseded, obsolete; submission within draft),
-  `document_revision_approvals`, `document_grants` (role ceilings only) and `document_obsoletions`, migration
-  `b7d41e9a2c63` (additive; triggers freeze approved records; downgrade refuses, D-14); `qms_os/documents/` (digest
-  over `document_revision/1` and `document_obsoletion/1`, the in-effect rule, approval refusing `not_qualified`,
-  `self`, `delegation` and `digest_mismatch`, atomic supersession, obsoletion by a different approver); routes under
-  `/api/v1/documents` with the existing auth and step-up; fixtures FXD-01 to FXD-07 (`qms_os/documents/fixtures.py`,
-  DOCX built by `qms_os/documents/fixture_docx.py`, standard library only). Results: `scriptsun-tests.bat` `740 passed, 2 skipped, 1 warning in
-  301.38s` (exit 0; run before a one-line `zip(strict=True)` lint fix); `scriptsun-pg-tests.bat full` `789 passed,
-  1 warning in 660.22s` (exit 0, after the fix); `scriptsun-lint.bat` ruff "All checks passed!", mypy "Success: no
-  issues found in 85 source files", image digest check 0 problems (exit 0); claims-register "findings: 0";
-  housekeeping 4 stale-baseline findings and claims-register line references, fixed (both "findings: 0" at HEAD); gitleaks 8.30.1 `dir` on `apps/api/qms_os`,
-  `apps/api/tests`, `apps/api/migrations` and `docs` (one folder each): "no leaks found".
-  Known limits: the DOCX originals (FXD-02, FXD-06) are referenced by SHA-256 only, because the evidence store's MIME
-  allow-list gains DOCX in slice 3 (R-94); no admin-web screen (slice 7), no chunks or retrieval (slices 3 and 4);
-  the effective-access preview's readable/denied matrix does not list documents yet (only the grant ceiling shows).
-
+- **MVP-2 slice 3 (2026-12-08, local, `feat/mvp2-retrieval`; mode `test`, synthetic only):** migration
+  `c4e8a1f05b27`: tables `document_ingestions` (revision text SHA-256 per ingester version; not on
+  `document_revisions`, whose approved rows are frozen), `document_chunks` (immutable; on PostgreSQL a generated
+  `search_vector` tsvector, `simple`, GIN index) and `retrieval_index_entries`; `evidence_objects.mime` widened to 128
+  with its CHECK replaced by a superset adding DOCX (R-94; the one reviewed non-additive change, allowed by name in
+  `tests/test_migrations_static.py`). `qms_os/retrieval/`: stdlib parsers (plain text, Markdown, DOCX text only:
+  `w:del` dropped, `w:ins` kept, table cells one line each; refusals for DOCTYPE/ENTITY, macros, password/encryption,
+  over 10 MiB package or 20 MiB XML), chunking at the provisional 1,200 characters, never across a heading, with
+  locators; the `RetrievalAdapter` interface, `pg-fts` and in-process `reference` adapters (both `test`); a retrieval
+  service computing `allowed_revision_ids` before ranking, the in-effect filter, explicit labelled historical search,
+  and drop-and-audit of disallowed hits. FXD-02/FXD-06 originals now stored; fixture grant `MD` confidential (R-96).
+  Tests `apps/api/tests/test_retrieval.py` (also run on PostgreSQL from `test_postgres.py`), including a mutation test
+  that replaces `can_read` and catches the leak. Results: `scriptsun-tests.bat` `765 passed, 10 skipped, 1 warning
+  in 243.20s` (exit 0; the 8 new skips are the pg-fts cases on SQLite); `scriptsun-pg-tests.bat full` `851 passed,
+  1 warning in 635.43s` (exit 0); `scriptsun-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in
+  91 source files", image digest check 0 problems; claims-register "findings: 0"; housekeeping "findings: 0" after
+  the baseline and claims-register line-reference refresh; gitleaks 8.30.1 `dir` on `apps/api/qms_os`, `apps/api/tests`, `apps/api/migrations` and
+  `docs` (one folder each): "no leaks found". Known limits: question-form golden queries and threshold/chunk tuning
+  are slice 4 (`websearch_to_tsquery` needs every term, so the tests use keyword queries); no cited-answer service
+  (slice 5) or UI; agents' ceilings in retrieval are not tested yet (the service takes any `AccessSet`).
+- **MVP-2 slices 1 and 2:** merged as `c7e8fd7` (pull request #50); details in that commit and `git log -p --
+  docs/HANDOFF.md`.
 - **Re-baseline (2026-12-07, local, Windows 11, Python 3.12.7, Node 24.13.1; `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`,
   `PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`):** `git fetch --prune origin`; every local branch's tip
   tree equals a commit on `origin/main` (all twenty, by tree hash), so no unmerged content; local `main`
@@ -162,7 +167,11 @@ Each item says how it was verified.
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided). The first `e2e` failure in `main` run #100 (a test server segmentation fault; the re-run
   passed) is unexplained.
-- **Branch clean-up (proposal, nothing deleted):** these local branches have upstream `[gone]` and their tip trees
+- **Migration guard exception (slice 3, for the Admin's review):** `REVIEWED_CHANGES` in
+  `tests/test_migrations_static.py` lets migration `c4e8a1f05b27` widen `evidence_objects.mime` (64 to 128) and replace
+  `ck_evidence_objects_mime` by a superset; a test checks the new list adds only the DOCX type. No decision row records
+  this beyond R-94 ("a reviewed change to R-50"); the Admin may want one.
+- **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
   are on `main`: `docs/benchmark-checks`, `docs/benchmark-host`, `docs/benchmark-plan`, `docs/handoff-after-pr27`,
   `docs/model-agnostic-providers`, `docs/mvp0-closure`, `docs/mvp0-declaration`, `docs/mvp0-review`,
   `docs/mvp1-exit-evidence`, `feat/benchmark-container`, `feat/benchmark-harness`, `feat/mvp1-admin-ui`,
@@ -192,8 +201,10 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-documents` (two local commits) and decides whether to push it and open a pull request.
-2. MVP-2 slice 3: ingestion and chunk locators, including the reviewed R-50 change adding DOCX to the evidence store.
+1. The Admin reviews `feat/mvp2-retrieval` (two local commits), including the reviewed migration-guard exception
+   for `evidence_objects.mime`, and decides whether to push it and open a pull request.
+2. MVP-2 slice 4 (rest): golden questions G2, G3, G6, G7, G8 and G14 in question form, and the tuning recorded in R-88
+   and R-89; then slice 5, the extractive cited-answer service.
 3. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
 4. The Admin decides the branch clean-up proposal in *Open decisions*.
 

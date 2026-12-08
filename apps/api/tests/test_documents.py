@@ -130,11 +130,11 @@ def test_fixture_corpus_loads_with_the_adr_statuses_and_reproducible_docx(dx):
         assert a.superseded_by_revision_id == b.id
         o = s.scalar(select(DocumentObsoletion))
         assert o.document_id == docs["FXD-07"].id and o.proposed_by_id != o.approver_id
-        # text originals are in the evidence store; the DOCX originals are referenced by hash (DOCX MIME: slice 3)
-        stored = set(s.scalars(select(EvidenceObject.sha256)))
+        # every original is in the evidence store, the DOCX ones included (slice 3, R-94)
+        stored = {o.sha256: o.mime for o in s.scalars(select(EvidenceObject))}
         for spec in CORPUS:
             for rv in spec.revisions:
-                assert (hashlib.sha256(rv.data).hexdigest() in stored) is (rv.mime in ("text/plain", "text/markdown"))
+                assert stored[hashlib.sha256(rv.data).hexdigest()] == rv.mime
     for build in (fixture_docx.fxd02, fixture_docx.fxd06):
         assert build() == build() and build().startswith(b"PK\x03\x04")
 
@@ -159,7 +159,7 @@ def test_docx_fixtures_hold_the_tracked_deletion_and_the_table_cell():
     ("qa_head", ALL - {"FXD-06"}),                                # department heads (AUDITEE): internal
     ("eng_head", ALL - {"FXD-06"}),                               # its own department's confidential one too: no
     ("ma", ALL),                                                  # MA: confidential
-    ("md", set()),                                                # no document grant: nothing
+    ("md", ALL),                                                  # MD: confidential (R-96)
 ])
 def test_each_role_reads_exactly_the_documents_at_or_below_its_ceiling(dx, who, expected):
     r = dx.as_(who).get(DOCS)
@@ -171,7 +171,7 @@ def test_each_role_reads_exactly_the_documents_at_or_below_its_ceiling(dx, who, 
 
 def test_a_denied_read_leaks_no_title_count_or_existence(dx):
     missing = 10 ** 6
-    for who, ref, label in (("viewer", "FXD-01", "B"), ("eng_auditor", "FXD-06", "1"), ("md", "FXD-05", "1")):
+    for who, ref, label in (("viewer", "FXD-01", "B"), ("eng_auditor", "FXD-06", "1"), ("qa_head", "FXD-06", "1")):
         u = dx.as_(who)
         denied, absent = u.get(f"{DOCS}/{dx.doc[ref]}"), u.get(f"{DOCS}/{missing}")
         assert (denied.status_code, denied.json()) == (absent.status_code, absent.json()) == (
