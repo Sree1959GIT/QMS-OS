@@ -9,11 +9,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `bfd5c24bfdda43491d71986798aa52824613d079` (squash merge of pull request #46,
-  the 2026-12-07 docs re-baseline, merged 2026-12-07 15:04 UTC; head `a876144`, whose tree equals `bfd5c24`), on top
-  of `19f58b6` (pull request #47, eslint and typescript-eslint raised for the `pnpm audit` advisories) and `5e92f12`
-  (pull request #45, MVP-1 slice 11). Work in progress: branch `docs/mvp1-declaration` from `bfd5c24`: R-82 and
-  these docs only. Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `264c8c131e2a88f87df975b424e011f004653ff2` (squash merge of pull request #48,
+  R-82, the MVP-1 declaration, docs only), on top of `bfd5c24` (pull request #46, the 2026-12-07 docs re-baseline),
+  `19f58b6` (pull request #47, eslint and typescript-eslint raised for the `pnpm audit` advisories) and `5e92f12`
+  (pull request #45, MVP-1 slice 11). Work in progress: branch `docs/mvp2-decisions` from `264c8c1` (local, not
+  pushed): the MVP-2 decision pack, ADR 0009 (Proposed), R-83 to R-95 (Proposal) and the *MVP-2 plan* in
+  `docs/ROADMAP.md`; docs only. Re-verify branch, HEAD and working tree with Git at session start; this file may be
+  stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
@@ -174,7 +176,8 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-1 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews and merges the MVP-1 declaration pull request (`docs/mvp1-declaration`, R-82).
+1. The Admin reviews the MVP-2 decision pack (`docs/mvp2-decisions`: ADR 0009, R-83 to R-95, *MVP-2 plan*) and
+   decides whether to push it, and which proposals to accept.
 2. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
 3. The Admin decides the decisions owed before MVP-2 (R-82) and the branch clean-up proposal above.
 
