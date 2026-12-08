@@ -9,15 +9,15 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `5e92f12eaa36be6c506498bc101eeb65beb29507` (squash merge of pull request #45,
-  MVP-1 slice 11: exit evidence, demo guide and the demo-only account command, R-81; merged 2026-10-22 04:32 UTC;
-  head `c6b0473`, whose tree equals `5e92f12`). The previous baseline was `f4a10a7` (pull request #44).
-  Work in progress: branch `docs/rebaseline-2026-12` from `5e92f12`, pushed as pull request #46: this re-baseline,
-  docs and `.gitignore` only; `main` `19f58b6` (pull request #47, eslint and typescript-eslint raised for the
-  2026-12-07 `pnpm audit` advisories) merged into it. Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `bfd5c24bfdda43491d71986798aa52824613d079` (squash merge of pull request #46,
+  the 2026-12-07 docs re-baseline, merged 2026-12-07 15:04 UTC; head `a876144`, whose tree equals `bfd5c24`), on top
+  of `19f58b6` (pull request #47, eslint and typescript-eslint raised for the `pnpm audit` advisories) and `5e92f12`
+  (pull request #45, MVP-1 slice 11). Work in progress: branch `docs/mvp1-declaration` from `bfd5c24`: R-82 and
+  these docs only. Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
-  exit evidence* in `docs/ROADMAP.md`). MVP-1: all planned bundled pull requests (R-37) are on `main`, slice 11
-  included (`docs/MVP1-EXIT.md`). **MVP-1 is not declared met; the Admin decides.**
+  exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
+  `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
+  are in R-82 and the last section of `docs/MVP1-EXIT.md`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -41,7 +41,11 @@ Each item says how it was verified.
   Not run in this re-baseline: the licence check, the bundle check, `pnpm audit` and the demo-mode walk-through.
 - **CI on the baseline (read with `gh`, 2026-12-07; job conclusions only, logs not read):** `main` run 39722932885
   (#95, push of `5e92f12`) and pull request run 39719602194 (#94, head `c6b0473`): all eight jobs succeeded
-  (`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`, `frontend`, `e2e`).
+  (`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`, `frontend`, `e2e`). Later: `main` run
+  47841832308 (#98, `19f58b6`) and pull request #46's run 47842868953 (#99, head `a876144`, tree `cd6a034` = the
+  tree of `bfd5c24`): all eight succeeded. `main` run 47849427196 (#100, `bfd5c24`): seven succeeded, `e2e` failed
+  (the test server process ended with a segmentation fault during `proposals.spec.ts`; 4 later browser tests got
+  connection refused; 6 passed); its re-run (attempt 2, 2026-12-07) passed all eight; cause not investigated.
 - **Required status checks:** all eight jobs are required on `main` with the up-to-date rule (R-13; `frontend` and
   `e2e` since 2026-10-22, R-71; ruleset 24295033, read from the GitHub public API `rules/branches/main`,
   2026-10-22). The ruleset also blocks deletion and force-pushes and requires pull requests and linear history;
@@ -137,9 +141,9 @@ Each item says how it was verified.
 
 ## Open decisions
 
-- **MVP-1 exit:** the Admin reviews `docs/MVP1-EXIT.md` and decides whether MVP-1 is met, including whether anything
-  in its *Not verified* groups should block the exit. Decisions needed before MVP-2: `docs/MVP1-EXIT.md`, last
-  section (none decided).
+- **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
+  section (none decided). The first `e2e` failure in `main` run #100 (a test server segmentation fault; the re-run
+  passed) is unexplained.
 - **Branch clean-up (proposal, nothing deleted):** these local branches have upstream `[gone]` and their tip trees
   are on `main`: `docs/benchmark-checks`, `docs/benchmark-host`, `docs/benchmark-plan`, `docs/handoff-after-pr27`,
   `docs/model-agnostic-providers`, `docs/mvp0-closure`, `docs/mvp0-declaration`, `docs/mvp0-review`,
@@ -170,10 +174,9 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-1 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews this re-baseline (`docs/rebaseline-2026-12`, one local docs-only commit) and decides whether to
-   push it and open a pull request.
-2. The Admin decides the MVP-1 exit (`docs/MVP1-EXIT.md`) and the decisions needed before MVP-2.
-3. The Admin decides the branch clean-up proposal above.
+1. The Admin reviews and merges the MVP-1 declaration pull request (`docs/mvp1-declaration`, R-82).
+2. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
+3. The Admin decides the decisions owed before MVP-2 (R-82) and the branch clean-up proposal above.
 
 ## Binding design decisions
 

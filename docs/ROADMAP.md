@@ -12,17 +12,18 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `5e92f12`, with the admin web UI (pull request #45, the squash of
-MVP-1 slice 11: exit evidence, demo guide and the demo-only account command, R-81; on top of `f4a10a7`, pull request
-#44): `705 passed, 2 skipped` on SQLite (`scripts\run-tests.bat`), `737 passed` on PostgreSQL
-(`scripts\run-pg-tests.bat full`), 95 component tests and 11 browser tests, local runs on 2026-12-07 at `5e92f12`
-(Windows, Python 3.12.7, Node 24.13.1, Playwright 1.63.0 with Chromium); CI on GitHub Actions with eight jobs
-(`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`, `frontend`, `e2e`), all eight required on a
-protected `main` branch (R-13; `frontend` and `e2e` since 2026-10-22, R-71), all passed on `main` at `5e92f12` (run
-39722932885, shown as #95, read with `gh` on 2026-12-07; job conclusions only). MVP-0: declared met (R-29). MVP-1:
-all planned slices, including the exit evidence (slice 11, `docs/MVP1-EXIT.md`), are on `main`; MVP-1 is **not
-declared met** (the Admin decides). A local demo guide is in `docs/DEMO.md`. See *Verified state* and *Not verified*
-in `docs/HANDOFF.md`.
+A synthetic-data backend prototype on `main` at `bfd5c24`, with the admin web UI (pull request #46, the 2026-12-07
+docs re-baseline, on top of `19f58b6`, pull request #47, eslint and typescript-eslint raised for the `pnpm audit`
+advisories, and `5e92f12`, pull request #45, MVP-1 slice 11): `705 passed, 2 skipped` on SQLite
+(`scripts\run-tests.bat`), `737 passed` on PostgreSQL (`scripts\run-pg-tests.bat full`), 95 component tests and 11
+browser tests, local runs on 2026-12-07 at `5e92f12` (Windows, Python 3.12.7, Node 24.13.1, Playwright 1.63.0 with
+Chromium); CI on GitHub Actions with eight jobs (`test`, `test-py311`, `lint`, `types`, `postgres`, `secret-scan`,
+`frontend`, `e2e`), all eight required on a protected `main` branch (R-13; `frontend` and `e2e` since 2026-10-22,
+R-71). CI (read with `gh` on 2026-12-07; job conclusions only): all eight passed on `main` at `19f58b6` (run #98) and
+on pull request #46's head (run #99, the same tree as `bfd5c24`); the `main` run of `bfd5c24` (#100) failed job `e2e`
+only at first (the test server process ended with a segmentation fault), and its re-run (attempt 2) passed all eight. MVP-0: declared met (R-29). MVP-1:
+**declared met (R-82)**, by the Admin on 2026-12-07, on the evidence in `docs/MVP1-EXIT.md`. A local demo guide is
+in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
 
@@ -67,7 +68,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `5e92f12`)
+### Remaining before the MVP-0 exit (as of `bfd5c24`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -144,6 +145,8 @@ governed change routes, guideline classification, the Guidelines screen) merged 
 slice 11 (exit evidence: `docs/MVP1-EXIT.md` and `docs/DEMO.md`, then the Admin's review decisions of 2026-10-22:
 the demo-only account command (R-81), the claims register scanning both documents, R-71 recorded, and a local
 demo-mode browser walk-through in `apps/admin-web/e2e-demo`, not in CI) merged as `5e92f12` (pull request #45).
+Status: **declared met (R-82)**, by the Admin on 2026-12-07, with the accepted limits and the decisions still owed
+before MVP-2 listed in R-82.
 
 | Pull request | Slice | Goal | Exit criterion (testable) |
 |---|---|---|---|
@@ -157,7 +160,7 @@ demo-mode browser walk-through in `apps/admin-web/e2e-demo`, not in CI) merged a
 | 4 | 8 | Case instances pinned to a template version; migration explicit and owner-approved | A running case keeps its version when the template changes; migration needs owner approval and keeps the trace |
 | 4 | 9 | Admin workflow proposal form, rules only (R-33) | Fixture requests produce structured proposals and questions for missing criteria; nothing is baselined without slice 6's approval |
 | 5 and 6 | 10 | Admin web UI (after the frontend ADR, R-36): departments, people, role and grant preview, agent enablement, proposal form, validator results, baseline approval | Each screen performs its flow against the synthetic fixture; end-to-end tests pass |
-| last | 11 | MVP-1 exit evidence and review (documentation) | An evidence row for each exit criterion; the Admin decides. Evidence: `docs/MVP1-EXIT.md` (merged as `5e92f12`, pull request #45); not declared met |
+| last | 11 | MVP-1 exit evidence and review (documentation) | An evidence row for each exit criterion; the Admin decides. Evidence: `docs/MVP1-EXIT.md` (merged as `5e92f12`, pull request #45); MVP-1 declared met by the Admin (R-82) |
 
 Slice notes (decisions recorded with their slice, not as R-rows):
 
