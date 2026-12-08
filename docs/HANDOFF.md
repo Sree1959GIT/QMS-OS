@@ -37,7 +37,7 @@ Each item says how it was verified.
   301.38s` (exit 0; run before a one-line `zip(strict=True)` lint fix); `scriptsun-pg-tests.bat full` `789 passed,
   1 warning in 660.22s` (exit 0, after the fix); `scriptsun-lint.bat` ruff "All checks passed!", mypy "Success: no
   issues found in 85 source files", image digest check 0 problems (exit 0); claims-register "findings: 0";
-  housekeeping 4 stale-baseline findings, fixed in this commit; gitleaks 8.30.1 `dir` on `apps/api/qms_os`,
+  housekeeping 4 stale-baseline findings and claims-register line references, fixed (both "findings: 0" at HEAD); gitleaks 8.30.1 `dir` on `apps/api/qms_os`,
   `apps/api/tests`, `apps/api/migrations` and `docs` (one folder each): "no leaks found".
   Known limits: the DOCX originals (FXD-02, FXD-06) are referenced by SHA-256 only, because the evidence store's MIME
   allow-list gains DOCX in slice 3 (R-94); no admin-web screen (slice 7), no chunks or retrieval (slices 3 and 4);
