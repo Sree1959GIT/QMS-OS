@@ -165,12 +165,10 @@ Each item says how it was verified.
 ## Open decisions
 
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
-  section (none decided). The first `e2e` failure in `main` run #100 (a test server segmentation fault; the re-run
-  passed) is unexplained.
-- **Migration guard exception (slice 3, for the Admin's review):** `REVIEWED_CHANGES` in
-  `tests/test_migrations_static.py` lets migration `c4e8a1f05b27` widen `evidence_objects.mime` (64 to 128) and replace
-  `ck_evidence_objects_mime` by a superset; a test checks the new list adds only the DOCX type. No decision row records
-  this beyond R-94 ("a reviewed change to R-50"); the Admin may want one.
+  section (none decided). The `e2e` test server segmentation fault (`main` run #100; pull request #51 run
+  48053461632 attempt 1; both re-runs passed) is unexplained.
+- **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
+  the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
   are on `main`: `docs/benchmark-checks`, `docs/benchmark-host`, `docs/benchmark-plan`, `docs/handoff-after-pr27`,
   `docs/model-agnostic-providers`, `docs/mvp0-closure`, `docs/mvp0-declaration`, `docs/mvp0-review`,
@@ -205,7 +203,10 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
    for `evidence_objects.mime`, and decides whether to push it and open a pull request.
 2. MVP-2 slice 4 (rest): golden questions G2, G3, G6, G7, G8 and G14 in question form, and the tuning recorded in R-88
    and R-89; then slice 5, the extractive cited-answer service.
-3. If the test server segmentation fault recurs in `e2e`, investigate it (seen once, `main` run #100; re-run passed).
+3. Investigate the `e2e` test server segmentation fault. Seen twice, each time during `proposals.spec.ts` with later
+   tests refused a connection: `main` run #100, and pull request #51 run 48053461632 attempt 1 (`85b199d`; five tests
+   failed at bootstrap with `ECONNREFUSED`; attempt 2 passed all eight jobs; locally `11 passed (2.3m)`, 2026-12-08).
+   Not traced to slice 3: in the e2e server slice 3 only adds empty tables and a wider evidence MIME check (no documents, no retrieval).
 4. The Admin decides the branch clean-up proposal in *Open decisions*.
 
 ## Binding design decisions

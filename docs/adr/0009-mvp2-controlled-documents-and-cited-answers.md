@@ -217,8 +217,9 @@ be in effect today." Draft revisions are never retrievable, historical or not.
 ### Chunking
 
 The ingester reads the revision's original from the evidence store, after the hash check (R-53), and normalises it to
-NFC text with LF line endings. That normalised text is the **revision text**; its SHA-256 is stored on the revision as
-`text_sha256`.
+NFC text with LF line endings. That normalised text is the **revision text**; its SHA-256 is stored as `text_sha256` on
+a `document_ingestions` row (one per revision and ingester version; implemented in slice 3), not on the revision,
+because an approved revision's row is frozen (R-85).
 
 **Formats (Admin, 2026-12-08):** plain text, Markdown, and DOCX by text-only extraction. Scanned PDF, XLSX and
 diagrams are deferred to the WeKnora spike (R-84). DOCX extraction:
@@ -235,7 +236,7 @@ diagrams are deferred to the WeKnora spike (R-84). DOCX extraction:
   heading. `page` is always null for DOCX, because DOCX has no fixed pages.
 
 The extracted text is the revision text. The DOCX original stays unchanged in the evidence store. The evidence store's
-MIME allow-list (R-50) gains the DOCX type
+MIME allow-list (R-50; amended by R-97) gains the DOCX type
 (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`) in slice 3, which is a reviewed change to
 R-50.
 
