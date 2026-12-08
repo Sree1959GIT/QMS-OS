@@ -404,7 +404,8 @@ No fourth class is added in MVP-2. Candidate organisational values (R-24) remain
 classes" stays the Admin's decision (ROADMAP *Later stages*). The fixture grants are:
 - `VIEWER`: `public`;
 - `AUDITOR` and department heads: `internal`;
-- `MA`: `confidential`.
+- `MA`: `confidential`;
+- `MD`: `confidential` (R-96, Admin, 2026-12-08: the same ceiling as `MA`; read only).
 
 ## (h) Test plan for the exit criteria
 
