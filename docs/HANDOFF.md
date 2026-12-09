@@ -9,17 +9,15 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `d7bba03` (squash merge of pull request #52, the `e2e` server crash fix, R-98,
-  Accepted 2026-12-09), on top of `104a25b` (pull request #51, MVP-2 slice 3). Work in progress: branch
-  `feat/mvp2-cited-answers` from `d7bba03` (local, not pushed): R-98 marked Accepted, then MVP-2 slice 4 (rest) and
-  slice 5, the cited-answer service (R-99, Proposed). Re-verify branch, HEAD and working tree with Git at session
+- Baseline recorded here: `main` at `4254e29` (squash merge of pull request #53, MVP-2 slices 4 (rest) and 5, the
+  cited-answer service; R-99 Accepted by the Admin 2026-12-09 with it), on top of `d7bba03` (pull request #52, the
+  `e2e` server crash fix, R-98). Re-verify branch, HEAD and working tree with Git at session
   start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
-  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 done on
-  `feat/mvp2-cited-answers` (not pushed).
+  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -27,7 +25,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slices 4 (rest) and 5 (2026-12-09, local on `feat/mvp2-cited-answers`; mode `test`, synthetic only):**
+- **MVP-2 slices 4 (rest) and 5 (2026-12-09, merged as `4254e29`, pull request #53; mode `test`, synthetic only):**
   `qms_os/answers/`: the extractive cited-answer service `extractive/1` on top of the `RetrievalAdapter` (no model
   call; `IntegrationMode.TEST` from the provider contract), every citation re-checked before it is returned (not a
   draft; in effect on the date, or historical as asked; within the asker's ceiling; stored chunk span and SHA-256
@@ -35,7 +33,7 @@ Each item says how it was verified.
   `answer.citation_blocked`), one byte-identical no-authorised-source reply, audit of ids only;
   `POST /api/v1/answers` (`current_user`); the golden set G1 to G17 as an automated evaluation
   (`qms_os/answers/golden.py`, exact citation strings pinned); the `reference` adapter reads `or` as
-  `websearch_to_tsquery` does. Tuning recorded as R-99 (Proposed): 2 terms and 1/3 of the content terms (the
+  `websearch_to_tsquery` does. Tuning recorded as R-99 (Accepted, Admin, 2026-12-09, via pull request #53): 2 terms and 1/3 of the content terms (the
   provisional 50 % fails G3 and G17), chunk size kept at 1,200 (every size from 120 up passes; the longest fixture
   chunk is 131 characters, so the set cannot discriminate above that). Tests `apps/api/tests/test_answers.py` (also
   run on PostgreSQL from `test_postgres.py`). Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`): `scripts\run-tests.bat`
@@ -48,7 +46,7 @@ Each item says how it was verified.
   (one folder each): "no leaks found". Known
   limits: no route ingests or indexes revisions, so on PostgreSQL `pg-fts` answers only what a test indexed; no
   stemming in retrieval (a question needs one exact word of the passage or its heading); the spoken-summary
-  consistency check and `held` are slice 6. CI has not run this branch.
+  consistency check and `held` are slice 6.
 - **`e2e` test server crash (R-98, Accepted by the Admin 2026-12-09 via pull request #52, merged as `d7bba03`):**
   one SQLite file per run instead of the shared in-memory connection; evidence in R-98 and `git log -p --
   docs/HANDOFF.md`. After a future `e2e` crash, download artifact `e2e-server-log` from the failed run before
@@ -197,10 +195,8 @@ un-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in
 
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided).
-- **R-99 (Proposed):** the tuned answer selection (2 terms and 1/3 of the content terms; chunk size 1,200) and the
-  `extractive/1` rules fixed with it; see *Verified state*. The Admin accepts or rejects it with the pull request.
 - **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
-  as slice 5; both are on `feat/mvp2-cited-answers`. Nothing from slices 6 to 9 (simulator, `DualPayloadAgentResponse`,
+  as slice 5; both were merged with pull request #53. Nothing from slices 6 to 9 (simulator, `DualPayloadAgentResponse`,
   consistency check and `held`, skills, WeKnora) was built.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
@@ -234,12 +230,10 @@ un-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-cited-answers` (R-98 Accepted; slices 4 and 5; R-99 Proposed) and decides whether
-   to push it and open a pull request.
-2. MVP-2 slice 6: the `InboundAgentEvent` / `DualPayloadAgentResponse` contract, the chat simulator and the
+1. MVP-2 slice 6: the `InboundAgentEvent` / `DualPayloadAgentResponse` contract, the chat simulator and the
    spoken-summary consistency check (R-90, R-91), on top of `qms_os/answers/`.
-3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval` and
-   `fix/e2e-webserver-segfault`, squash-merged as pull requests #51 and #52).
+2. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+   `fix/e2e-webserver-segfault` and `feat/mvp2-cited-answers`, squash-merged as pull requests #51, #52 and #53).
 
 ## Binding design decisions
 
