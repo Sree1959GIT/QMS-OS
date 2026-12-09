@@ -9,18 +9,17 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `4254e29` (squash merge of pull request #53, MVP-2 slices 4 (rest) and 5, the
-  cited-answer service; R-99 Accepted by the Admin 2026-12-09 with it), on top of `d7bba03` (pull request #52, the
-  `e2e` server crash fix, R-98). Work in progress: branch `feat/mvp2-simulator` from `4254e29` (local, not pushed):
-  R-99 marked Accepted, then MVP-2 slice 6, the agent-channel contract, chat simulator and consistency check (R-100,
-  Proposed). Re-verify branch, HEAD and working tree with Git at session start; this file may be stale. Re-verify branch, HEAD and working tree with Git at session
-  start; this file may be stale.
+- Baseline recorded here: `main` at `1d09734` (squash merge of pull request #54, MVP-2 slice 6, the agent-channel
+  contract, chat simulator and consistency check; R-100 Accepted by the Admin 2026-12-09 with it), on top of `4254e29`
+  (pull request #53, slices 4 (rest) and 5). Work in progress: branch `feat/mvp2-slices7-9` from `1d09734` (local, not
+  pushed): R-100 marked Accepted, then MVP-2 slices 7 to 9. Re-verify branch, HEAD and working tree with Git at
+  session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
-  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53); slice 6 done on
-  `feat/mvp2-simulator` (not pushed).
+  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53); slice 6 merged (pull
+  request #54).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -28,7 +27,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slice 6 (2026-12-09, local on `feat/mvp2-simulator`; mode `simulated`, synthetic only):** `qms_os/channels/`:
+- **MVP-2 slice 6 (2026-12-09, merged as `1d09734`, pull request #54; mode `simulated`, synthetic only):** `qms_os/channels/`:
   the `InboundAgentEvent` / `DualPayloadAgentResponse` contract (`contract.py`), the simulator (`simulator.py`) over
   the `extractive/1` answer service, and the spoken-summary consistency check (`consistency.py`, R-91);
   `POST /api/v1/simulator/chat` (`current_user`; the signed-in person, or with `agent_profile_id` the agent enrolled
@@ -37,7 +36,7 @@ Each item says how it was verified.
   rows immutable by trigger; the request's SHA-256, not its text). A repeat replays the stored response with no audit
   event; a reused id from another principal or request, or a replay the principal may no longer read, is refused.
   A failed check is `held` with no text released; an unknown, inactive, another person's or revoked principal is
-  `refused` with no text (403; not signed in 401). Choices ADR 0009 leaves open: R-100 (Proposed). Tests
+  `refused` with no text (403; not signed in 401). Choices ADR 0009 leaves open: R-100 (Accepted, Admin, 2026-12-09, via pull request #54). Tests
   `apps/api/tests/test_simulator.py` (G1 to G17 through the endpoint and the CLI, equal to the service's reply; the
   replay, held and refused criteria; the check's rules; a mutation removing the check; a concurrent duplicate on
   PostgreSQL), also run on PostgreSQL from `test_postgres.py`, plus the migration up/refused-down test. Results
@@ -221,11 +220,8 @@ Each item says how it was verified.
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided).
 - **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
-  as slice 5; both were merged with pull request #53. Slice 6 is on `feat/mvp2-simulator`; nothing from slices 7 to 9
-  (skills and profiles, WeKnora, exit evidence) was built.
-- **R-100 (Proposed):** the chat simulator choices ADR 0009 (e) leaves open (principal binding over HTTP and the CLI,
-  refusal codes, the idempotency record and replay rules, `held` releasing no text, the check's concrete rules); see
-  *Verified state*. The Admin accepts or rejects it with the pull request.
+  as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
+  it).
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
@@ -258,11 +254,11 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-simulator` (R-99 Accepted; slice 6; R-100 Proposed) and decides whether to push it
-   and open a pull request.
-2. MVP-2 slice 7: Hermes quality and project profiles and the skill registry as governed records (R-92).
+1. MVP-2 slice 7: Hermes quality and project profiles and the skill registry as governed records (R-92).
+2. MVP-2 slice 8 (WeKnora spike, evaluation only, R-84) and slice 9 (exit evidence, R-95).
 3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
-   `fix/e2e-webserver-segfault` and `feat/mvp2-cited-answers`, squash-merged as pull requests #51, #52 and #53).
+   `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
+   #51 to #54).
 
 ## Binding design decisions
 
