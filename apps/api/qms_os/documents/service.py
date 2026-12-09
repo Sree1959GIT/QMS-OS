@@ -9,7 +9,8 @@ stored one and a fresh recomputation. Refusals roll back and record ``document.r
 ``not_qualified``, ``self``, ``delegation`` or ``digest_mismatch``.
 
 Approving a revision marks the document's earlier approved revision ``superseded`` (``superseded_by_revision_id``
-set) in the same transaction. An older revision (earlier effective date) cannot replace a newer approved one.
+set) in the same transaction, and flags the skill versions sourced from it for review (R-92; they are not changed).
+An older revision (earlier effective date) cannot replace a newer approved one.
 
 Obsoletion: proposed by the document's process owner (the owning department's active head until R-4 names owners),
 with a reason and a digest over ``document_obsoletion/1``; approved by a different qualified person with a fresh
@@ -390,6 +391,7 @@ def approve_revision(s: Session, actor: User, revision_id: int, *, digest: str) 
     if current is not None:
         current.status, current.superseded_by_revision_id = "superseded", r.id
         log(s, actor, "document.revision.superseded", "document_revision", current.id, by_revision_id=r.id)
+        _flag_skills(s, actor, current.id, "source_superseded")
     log(s, actor, "document.revision.approved", "document_revision", r.id, digest=r.submitted_digest,
         effective_date=r.effective_date)
     return r
@@ -403,6 +405,14 @@ def reject_revision(s: Session, actor: User, revision_id: int, reason) -> Docume
     r.submitted_digest, r.submitted_by_id, r.submitted_at = None, None, None
     log(s, actor, "document.revision.rejected", "document_revision", r.id, reason=text)
     return r
+
+
+def _flag_skills(s: Session, actor: User, revision_id: int, reason: str) -> None:
+    """A superseded or obsolete revision flags the skill versions sourced from it for review (R-92); the skill
+    versions are not changed. Imported here, not at the top: the skill registry reads this module."""
+    from ..skills.service import flag_source_revision
+
+    flag_source_revision(s, actor, revision_id, reason)
 
 
 # ---------- obsoletion (R-86) ----------
@@ -472,6 +482,7 @@ def approve_obsoletion(s: Session, actor: User, document_id: int, *, digest: str
     assert r is not None
     r.status = "obsolete"
     doc.status, doc.obsoleted_at = "obsolete", stamp
+    _flag_skills(s, actor, r.id, "source_obsolete")
     log(s, actor, "document.obsoletion.approved", "document", doc.id, obsoletion_id=o.id, digest=o.digest,
         revision_id=r.id)
     return o

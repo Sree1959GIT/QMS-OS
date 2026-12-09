@@ -37,6 +37,8 @@ ORG_ROUTES = {
     # slice 4: agents (R-48, R-49)
     ("GET", f"{ORG}/agents"), ("POST", f"{ORG}/agents"), ("GET", f"{ORG}/agents/{{agent_id}}"),
     ("POST", f"{ORG}/agents/{{agent_id}}/revoke"), ("GET", f"{ORG}/access-preview/agents/{{agent_id}}"),
+    # MVP-2 slice 7: attach or detach an approved role profile (R-92, R-101); neither deletes nor reactivates
+    ("POST", f"{ORG}/agents/{{agent_id}}/role-profile"), ("POST", f"{ORG}/agents/{{agent_id}}/role-profile/detach"),
 }
 
 
