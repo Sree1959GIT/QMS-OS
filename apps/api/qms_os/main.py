@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import (
+    answer_routes,
     auth_routes,
     document_routes,
     evidence_routes,
@@ -90,6 +91,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.state.test_identity = identity_provider
     app.state.providers = ProviderGateway(default_registry(policy_ctx.mode), app.state.sessionmaker)
     app.state.evidence_store = _evidence_store(policy_ctx.mode, os.environ if env is None else env, evidence_store)
+    app.state.retrieval_adapter = None          # tests may set a factory (session -> RetrievalAdapter); answer_routes
 
     @app.middleware("http")
     async def _security_headers(request: Request, call_next):
@@ -120,6 +122,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(evidence_routes.router)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
+    app.include_router(answer_routes.router)
     if policy_ctx.mode is Mode.TEST:
         # ADR 0007, R-71: the browser tests' bootstrap exists in test mode only; demo and operational answer 404
         app.include_router(test_bootstrap_routes.router)
