@@ -1,18 +1,35 @@
 """The API for the browser end-to-end tests (MVP-1 slice 10b; ADR 0007, R-66, R-71). Started by Playwright
 (apps/admin-web/playwright.config.ts), never by pytest.
 
-Test mode only, on 127.0.0.1, with an in-memory SQLite database holding the synthetic fixture (no file is written),
-a throw-away authentication key, no environment settings (``env={}``) and the built UI from apps/admin-web/dist on the
-same origin. The step-up window is tightened to 35 seconds (limits may only be tightened, R-3) so a test can see it
-lapse; everything else uses the standard limits.
+Test mode only, on 127.0.0.1, with a throw-away SQLite file holding the synthetic fixture, a throw-away authentication
+key, no environment settings (``env={}``) and the built UI from apps/admin-web/dist on the same origin. The step-up
+window is tightened to 35 seconds (limits may only be tightened, R-3) so a test can see it lapse; everything else uses
+the standard limits.
+
+The database is a file in ``<TEMP>/qms-e2e-<port>`` (the system temporary directory; scripts\\env.bat keeps it off
+C:), emptied at start and removed when the server exits normally (R-98). It is not the in-memory ``sqlite://``
+engine: that engine shares one ``sqlite3`` connection (``StaticPool``) between FastAPI's worker threads, and the
+browser sends concurrent requests (for example after "Create draft"), so two threads used that one connection at once
+and the process died with a segmentation fault (CI ``main`` run #100; pull request #51 run 48053461632 attempt 1). A
+file gives each worker thread its own connection, as the demo and production SQLite path already do.
+
+Crash evidence (R-98): with ``QMS_E2E_SERVER_LOG`` set, the server writes its versions, its warnings and errors, and
+any fatal-signal traceback of every thread (``faulthandler``) to that file; CI uploads it when the job fails.
 
     python tests/e2e_server.py            # from apps/api; port from QMS_E2E_PORT (default 8777)
 """
 from __future__ import annotations
 
+import faulthandler
+import logging
 import os
+import platform
+import shutil
+import sqlite3
 import sys
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 
 import uvicorn
 
@@ -22,19 +39,58 @@ from qms_os.fixtures import load
 from qms_os.main import admin_web_dist, create_app
 
 STEP_UP_WINDOW = timedelta(seconds=35)
+DB_FILE = "e2e.db"
+
+
+def build_engine(directory: Path):
+    """A SQLite file in ``directory`` with the synthetic fixture loaded; one connection per thread (``QueuePool``)."""
+    engine = make_engine(f"sqlite:///{(directory / DB_FILE).as_posix()}")
+    create_all(engine)
+    with make_sessionmaker(engine)() as s:
+        load(s)
+        s.commit()
+    return engine
+
+
+def fresh_folder(port: int) -> Path:
+    """``<TEMP>/qms-e2e-<port>``, emptied first. Playwright kills the server without a graceful shutdown on Windows,
+    so the exit clean-up may not run; a fixed name per port bounds what is left to one folder."""
+    folder = Path(tempfile.gettempdir()) / f"qms-e2e-{port}"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    return folder
+
+
+def open_server_log(path: str | None):
+    """Route warnings, errors and fatal-signal tracebacks to ``path`` (R-98). Returns the open file, or ``None``."""
+    if not path:
+        return None
+    log = open(path, "a", buffering=1, encoding="utf-8")  # noqa: SIM115 - kept open for faulthandler until exit
+    faulthandler.enable(file=log, all_threads=True)
+    handler = logging.FileHandler(path, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(threadName)s: %(message)s"))
+    handler.setLevel(logging.WARNING)
+    logging.getLogger().addHandler(handler)
+    log.write(f"e2e server pid={os.getpid()} python={sys.version.split()[0]} {platform.platform()} "
+              f"sqlite={sqlite3.sqlite_version} faulthandler={faulthandler.is_enabled()}\n")
+    return log
 
 
 def main() -> None:
     if not admin_web_dist().is_dir():
         sys.exit("apps/admin-web/dist is missing: run `pnpm run build` in apps/admin-web first")
-    engine = make_engine("sqlite://")
-    create_all(engine)
-    with make_sessionmaker(engine)() as s:
-        load(s)
-        s.commit()
+    port = int(os.environ.get("QMS_E2E_PORT", "8777"))
+    log = open_server_log(os.environ.get("QMS_E2E_SERVER_LOG"))
+    folder = fresh_folder(port)
+    engine = build_engine(folder)
     app = create_app(engine=engine, mode="test", env={}, auth_limits=AuthLimits(step_up_window=STEP_UP_WINDOW))
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("QMS_E2E_PORT", "8777")), log_level="warning",
-                access_log=False)
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    finally:
+        engine.dispose()
+        shutil.rmtree(folder, ignore_errors=True)
+        if log is not None:
+            log.write("e2e server stopped\n")
 
 
 if __name__ == "__main__":

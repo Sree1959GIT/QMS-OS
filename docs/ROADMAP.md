@@ -12,7 +12,8 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `c7e8fd7` (pull request #50, MVP-2 slices 1 and 2: controlled
+A synthetic-data backend prototype on `main` at `104a25b` (pull request #51, MVP-2 slice 3: ingestion, chunk locators,
+DOCX evidence and grant-filtered retrieval; then `c7e8fd7`, pull request #50, MVP-2 slices 1 and 2: controlled
 documents; then `d9ab795`, pull request #49, the MVP-2 decision pack, docs only; `264c8c1`, pull request #48, R-82), with the admin web UI (on top of `bfd5c24`, pull request #46, the 2026-12-07 docs re-baseline; `19f58b6`, pull request #47, eslint and
 typescript-eslint raised for the `pnpm audit` advisories; and `5e92f12`, pull request #45, MVP-1 slice 11): `705
 passed, 2 skipped` on SQLite
@@ -69,7 +70,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `c7e8fd7`)
+### Remaining before the MVP-0 exit (as of `104a25b`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,

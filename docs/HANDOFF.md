@@ -9,16 +9,15 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `c7e8fd7` (squash merge of pull request #50, MVP-2 slices 1 and 2), on top of
-  `d9ab795` (pull request #49). Work in progress: branch `feat/mvp2-retrieval` from `c7e8fd7` (local, not pushed):
-  commit 1 records R-96 (MD reads documents up to confidential; Admin, 2026-12-08); commit 2 is MVP-2 slice 3
-  (ingestion and chunk locators, DOCX in the evidence store) plus the retrieval parts of slice 4 the Admin asked for.
-  Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `104a25b` (squash merge of pull request #51, MVP-2 slice 3 with R-96 and R-97),
+  on top of `c7e8fd7` (pull request #50). Work in progress: branch `fix/e2e-webserver-segfault` from `104a25b`
+  (local, not pushed): the `e2e` test server crash (R-98, Proposed). Re-verify branch, HEAD and working tree with Git
+  at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
-  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 done on `feat/mvp2-retrieval` (not pushed).
+  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -26,7 +25,31 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slice 3 (2026-12-08, local, `feat/mvp2-retrieval`; mode `test`, synthetic only):** migration
+- **`e2e` test server segmentation fault (2026-12-09, local, `fix/e2e-webserver-segfault`; R-98 Proposed):**
+  CI logs read with `gh` (jobs 146733868846, `main` run #100 attempt 1, and 147432816738, pull request #51 run
+  48053461632 attempt 1): same runner image (ubuntu-24.04 20261129.29.1), Python 3.12.10, identical installed
+  packages (uvicorn 0.54.0 without uvloop/httptools, one process, no workers; SQLAlchemy 2.1.1; cryptography 50.0.2;
+  argon2-cffi-bindings 26.1.0; pydantic-core 2.46.5; no psycopg; the database is the stdlib `sqlite3`). Both: tests
+  1 to 6 passed, then `[WebServer] Segmentation fault (core dumped)` about 1.6 s into `proposals.spec.ts`, about
+  0.6 s after the "Create draft" click (the line-38 wait started 5 s before its failure), then `ECONNREFUSED` for
+  tests 8 to 11. After "Create draft" the UI sends `GET /proposals` concurrently with `GET /versions/{id}` and `POST
+  .../validate`. Cause: the in-memory engine's `StaticPool` gives one `sqlite3` connection to every worker thread.
+  Shown locally (Windows, Python 3.12.7, SQLite 3.45.3): 8 threads on that engine with the fixture crashed with
+  "Windows fatal exception: access violation" in 3 of 3 15-second runs and 5 of 5 2-second runs (faulthandler: every
+  thread in `cursor.fetchall`); 1 thread: 3 of 3 clean; 8 threads on a SQLite file (`QueuePool`): 3 of 3 clean.
+  HTTP-level loops with `PYTHONFAULTHANDLER=1` on the unchanged server did not reproduce it (full suite 10 of 10
+  `11 passed`; `proposals.spec.ts` 15 runs: 14 passed, 1 failed at sign-in with "Signed in as" not visible, server
+  alive, no fault output; snapshot overwritten; not investigated). Fix: SQLite file per run in
+  `<TEMP>/qms-e2e-<port>`; server log and faulthandler to `QMS_E2E_SERVER_LOG`; CI uploads artifact `e2e-server-log`
+  on failure. Tests `apps/api/tests/test_e2e_server.py` (3: one connection per thread, 8-thread stress, a real SIGSEGV
+  leaves the dump in the log). Results with the fix: full suite looped 10 of 10 `11 passed (2.2m to 2.4m)`;
+  `proposals.spec.ts` 15 runs: 14 passed, 1 failed the same way at sign-in (server alive, its log empty beyond the
+  start lines); a standalone `pnpm run e2e` `11 passed (2.3m)`; `scripts\run-tests.bat` `768 passed, 10 skipped, 1
+  warning in 308.74s` (exit 0). The sign-in failure (1 in 15 in each loop of `proposals.spec.ts` alone, with and
+  without the fix; the two loops ran in parallel on ports 8777 and 8778) is a separate, unexplained flake. CI has
+  not yet run this branch.
+- **MVP-2 slice 3 (2026-12-08, local on `feat/mvp2-retrieval`, merged as `104a25b`, pull request #51; mode `test`,
+  synthetic only):** migration
   `c4e8a1f05b27`: tables `document_ingestions` (revision text SHA-256 per ingester version; not on
   `document_revisions`, whose approved rows are frozen), `document_chunks` (immutable; on PostgreSQL a generated
   `search_vector` tsvector, `simple`, GIN index) and `retrieval_index_entries`; `evidence_objects.mime` widened to 128
@@ -68,7 +91,7 @@ Each item says how it was verified.
   47841832308 (#98, `19f58b6`) and pull request #46's run 47842868953 (#99, head `a876144`, tree `cd6a034` = the
   tree of `bfd5c24`): all eight succeeded. `main` run 47849427196 (#100, `bfd5c24`): seven succeeded, `e2e` failed
   (the test server process ended with a segmentation fault during `proposals.spec.ts`; 4 later browser tests got
-  connection refused; 6 passed); its re-run (attempt 2, 2026-12-07) passed all eight; cause not investigated.
+  connection refused; 6 passed); its re-run (attempt 2, 2026-12-07) passed all eight; cause: R-98 (below).
 - **Required status checks:** all eight jobs are required on `main` with the up-to-date rule (R-13; `frontend` and
   `e2e` since 2026-10-22, R-71; ruleset 24295033, read from the GitHub public API `rules/branches/main`,
   2026-10-22). The ruleset also blocks deletion and force-pushes and requires pull requests and linear history;
@@ -165,8 +188,9 @@ Each item says how it was verified.
 ## Open decisions
 
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
-  section (none decided). The `e2e` test server segmentation fault (`main` run #100; pull request #51 run
-  48053461632 attempt 1; both re-runs passed) is unexplained.
+  section (none decided).
+- **R-98 (Proposed):** the `e2e` test server crash cause and fix, and the CI crash-evidence capture; see *Verified
+  state*. The Admin accepts or rejects it with the pull request.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
@@ -199,15 +223,13 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-retrieval` (two local commits), including the reviewed migration-guard exception
-   for `evidence_objects.mime`, and decides whether to push it and open a pull request.
+1. The Admin reviews `fix/e2e-webserver-segfault` (R-98) and decides whether to push it and open a pull request.
+   After merge: if `e2e` ever crashes again, download artifact `e2e-server-log` from the failed run (faulthandler
+   dump of every thread) before re-running.
 2. MVP-2 slice 4 (rest): golden questions G2, G3, G6, G7, G8 and G14 in question form, and the tuning recorded in R-88
    and R-89; then slice 5, the extractive cited-answer service.
-3. Investigate the `e2e` test server segmentation fault. Seen twice, each time during `proposals.spec.ts` with later
-   tests refused a connection: `main` run #100, and pull request #51 run 48053461632 attempt 1 (`85b199d`; five tests
-   failed at bootstrap with `ECONNREFUSED`; attempt 2 passed all eight jobs; locally `11 passed (2.3m)`, 2026-12-08).
-   Not traced to slice 3: in the e2e server slice 3 only adds empty tables and a wider evidence MIME check (no documents, no retrieval).
-4. The Admin decides the branch clean-up proposal in *Open decisions*.
+3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`, squash-merged
+   as pull request #51).
 
 ## Binding design decisions
 
