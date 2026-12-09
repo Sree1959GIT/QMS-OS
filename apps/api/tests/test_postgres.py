@@ -892,3 +892,62 @@ from test_answers import (  # noqa: E402,F401
     test_the_whole_golden_set_passes_with_the_tuned_selection,
     test_threshold_grid_matches_the_recorded_tuning,
 )
+
+
+def test_agent_channel_events_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration d2a7c4e91f06 (R-90, R-100), up from c4e8a1f05b27: the table and its trigger appear, a row can be
+    added and then neither changed nor deleted, (channel, event_id) is unique; the downgrade raises and changes
+    nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    insert = text("insert into agent_channel_events (channel, event_id, channel_message_id, session_id, person_id, "
+                  "request_sha256, response_id, trace_id, policy_status, integration_mode, response, received_at, "
+                  "recorded_at) values ('simulator', 'e-1', 'e-1', 's', :u, :h, 'r', 't', 'answered', 'simulated', "
+                  "'{}', now(), now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "c4e8a1f05b27")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            command.upgrade(PG.alembic_config(conn), "d2a7c4e91f06")
+            conn.execute(insert, {"u": user, "h": "a" * 64})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(insert, {"u": user, "h": "b" * 64})
+        for sql in ("update agent_channel_events set policy_status = 'held'", "delete from agent_channel_events"):
+            with pytest.raises(DBAPIError), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(text(str(insert).replace("'simulated'", "'live'").replace("'e-1', 'e-1'", "'e-2', 'e-2'")),
+                         {"u": user, "h": "c" * 64})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "c4e8a1f05b27")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "d2a7c4e91f06"
+            assert conn.scalar(text("select count(*) from agent_channel_events")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+# The chat simulator (MVP-2 slice 6): on PostgreSQL the endpoint and the CLI use pg-fts, the test oracle (R-83);
+# with the golden set above, this run is the exit evidence for the simulator and the consistency check.
+from test_simulator import (  # noqa: E402,F401
+    sim,
+    test_a_held_response_through_the_cli,
+    test_a_repeated_event_id_returns_the_same_response_with_no_new_audit_event,
+    test_a_repeated_event_id_through_the_cli_replays_with_no_new_audit_event,
+    test_a_replay_is_refused_when_the_principal_may_no_longer_read_the_source,
+    test_a_reused_event_id_from_another_principal_or_request_is_refused_not_replayed,
+    test_a_spoken_summary_with_a_number_absent_from_the_written_response_is_held,
+    test_an_unknown_or_inactive_principal_is_refused_by_the_cli,
+    test_an_unknown_or_inactive_principal_is_refused_by_the_endpoint,
+    test_an_unknown_or_inactive_principal_is_refused_by_the_service,
+    test_golden_question_through_the_cli,
+    test_golden_question_through_the_simulator_endpoint,
+    test_the_endpoint_and_the_cli_give_the_answer_service_response,
+    test_the_idempotency_record_is_immutable_and_holds_no_question_text,
+    test_the_shipped_spoken_templates_pass_for_every_golden_answer,
+    test_two_concurrent_sends_of_one_event_id_record_one_response,
+)

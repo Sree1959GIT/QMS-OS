@@ -25,6 +25,7 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "document_revisions_no_delete", "document_revision_approvals_immutable", "document_obsoletions_decided",
     "document_obsoletions_no_delete",                                                   # R-85, R-86
     "document_ingestions_immutable", "document_chunks_immutable",                       # R-85, R-88
+    "agent_channel_rows_immutable", "agent_channel_events_immutable",                   # R-100
 }
 # R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
 # Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
@@ -133,6 +134,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
     """The SQLite test databases get their triggers from the models; PostgreSQL gets them from the migrations. Both
     must carry the same PostgreSQL statements, so a test on either dialect tests what a migration creates."""
     from qms_os.models import (
+        AGENT_CHANNEL_IMMUTABLE_PG,
         CASE_MIGRATIONS_IMMUTABLE_PG,
         CHUNKS_IMMUTABLE_PG,
         DOCUMENTS_IMMUTABLE_PG,
@@ -143,7 +145,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
                 "0e0fc698155b_workflow_versions.py": WORKFLOW_IMMUTABLE_PG,
                 "08e8ac87f38c_workflow_cases.py": CASE_MIGRATIONS_IMMUTABLE_PG,
                 "b7d41e9a2c63_controlled_documents.py": DOCUMENTS_IMMUTABLE_PG,
-                "c4e8a1f05b27_document_chunks_and_docx_evidence.py": CHUNKS_IMMUTABLE_PG}
+                "c4e8a1f05b27_document_chunks_and_docx_evidence.py": CHUNKS_IMMUTABLE_PG,
+                "d2a7c4e91f06_agent_channel_events.py": AGENT_CHANNEL_IMMUTABLE_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)
