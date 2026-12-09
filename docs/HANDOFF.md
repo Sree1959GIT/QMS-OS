@@ -46,8 +46,9 @@ Each item says how it was verified.
   `proposals.spec.ts` 15 runs: 14 passed, 1 failed the same way at sign-in (server alive, its log empty beyond the
   start lines); a standalone `pnpm run e2e` `11 passed (2.3m)`; `scripts\run-tests.bat` `768 passed, 10 skipped, 1
   warning in 308.74s` (exit 0). The sign-in failure (1 in 15 in each loop of `proposals.spec.ts` alone, with and
-  without the fix; the two loops ran in parallel on ports 8777 and 8778) is a separate, unexplained flake. CI has
-  not yet run this branch.
+  without the fix; the two loops ran in parallel on ports 8777 and 8778) is a separate, unexplained flake. Lint,
+  claims-register and housekeeping: 0 findings; gitleaks 8.30.1 (Windows zip, SHA-256 checked against the release
+  checksums) `dir` on `docs`, `apps/api/tests`, `.github` (one each): "no leaks found". CI has not yet run this.
 - **MVP-2 slice 3 (2026-12-08, local on `feat/mvp2-retrieval`, merged as `104a25b`, pull request #51; mode `test`,
   synthetic only):** migration
   `c4e8a1f05b27`: tables `document_ingestions` (revision text SHA-256 per ingester version; not on
