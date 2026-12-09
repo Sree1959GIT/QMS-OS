@@ -20,6 +20,7 @@ from .api import (
     org_routes,
     provider_routes,
     routes,
+    simulator_routes,
     test_bootstrap_routes,
     workflow_routes,
 )
@@ -123,6 +124,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)
+    app.include_router(simulator_routes.router)
     if policy_ctx.mode is Mode.TEST:
         # ADR 0007, R-71: the browser tests' bootstrap exists in test mode only; demo and operational answer 404
         app.include_router(test_bootstrap_routes.router)

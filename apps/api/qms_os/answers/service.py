@@ -63,8 +63,8 @@ BLOCK_REASONS = ("draft", "not_in_effect", "not_historical", "above_ceiling", "h
 
 @dataclass(frozen=True)
 class Selection:
-    """Tuned in MVP-2 slice 4 against G1 to G17 (R-99, Proposed); ADR 0009's provisional values were 2 terms and
-    50 %. ``retrieval_limit`` is ADR 0009 (d)'s limit 5."""
+    """Tuned in MVP-2 slice 4 against G1 to G17 (R-99, Accepted 2026-12-09); ADR 0009's provisional values were 2
+    terms and 50 %. ``retrieval_limit`` is ADR 0009 (d)'s limit 5."""
     min_terms: int = 2
     min_share: Fraction = Fraction(1, 3)
     max_sources: int = 2
@@ -280,7 +280,10 @@ def default_adapter(s: Session) -> RetrievalAdapter:
 
 def answer(s: Session, adapter: RetrievalAdapter, access: ACC.AccessSet, question: str, *, actor: User | None,
            on: date, historical: bool = False, as_of: date | None = None, store: EvidenceStore | None = None,
-           selection: Selection = DEFAULT_SELECTION, agent_id: int | None = None) -> Answer:
+           selection: Selection = DEFAULT_SELECTION, agent_id: int | None = None,
+           event_id: str | None = None) -> Answer:
+    """``agent_id`` and ``event_id`` (an ``InboundAgentEvent``'s idempotency key, ADR 0009 (d) step 7) are only
+    recorded in the audit event."""
     if as_of is not None and not historical:
         raise ValueError("as_of is only allowed with historical search")
     wanted = T.content_terms(question)
@@ -296,7 +299,9 @@ def answer(s: Session, adapter: RetrievalAdapter, access: ACC.AccessSet, questio
         if citable(hit.chunk):
             cands.extend(_candidates(s, hit, chunk, set(wanted)))
     kept = select_quotes(cands, len(wanted), selection) if wanted else []
-    who = {"agent_id": agent_id} if agent_id is not None else {}
+    who: dict = {"agent_id": agent_id} if agent_id is not None else {}
+    if event_id is not None:
+        who["event_id"] = event_id
     if not kept:
         log(s, actor, "answer.no_authorised_source", "answer", None, adapter_id=adapter.adapter_id,
             revision_filter=result.revision_filter, **who)

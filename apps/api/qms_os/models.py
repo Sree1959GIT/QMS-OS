@@ -1093,3 +1093,51 @@ for _stmt in CHUNKS_IMMUTABLE_PG:
     event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
 for _stmt in CHUNKS_IMMUTABLE_SQLITE:
     event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
+
+
+# ---------- the agent-channel contract and the chat simulator (MVP-2 slice 6; ADR 0009 (e); R-90, R-91, R-100) ----
+# One row per answered inbound event: the idempotency record. A repeat of (channel, event_id) from the same principal
+# with the same request returns ``response`` and writes no audit event. The question text is not stored, only the
+# SHA-256 of the canonical request (R-100). Rows are immutable (triggers below; not TRUNCATE or DROP, as R-52).
+
+class AgentChannelEvent(Base):
+    __tablename__ = "agent_channel_events"
+    __table_args__ = (
+        UniqueConstraint("channel", "event_id", name="uq_agent_channel_events_event"),
+        CheckConstraint("integration_mode IN ('simulated')", name="ck_agent_channel_events_mode"),
+        CheckConstraint("policy_status IN ('answered', 'no_authorised_source', 'held')",
+                        name="ck_agent_channel_events_status"),
+        CheckConstraint("length(request_sha256) = 64", name="ck_agent_channel_events_request_sha256"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(32))
+    event_id: Mapped[str] = mapped_column(String(128))
+    channel_message_id: Mapped[str] = mapped_column(String(128))
+    session_id: Mapped[str] = mapped_column(String(128))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    agent_profile_id: Mapped[int | None] = mapped_column(ForeignKey("agent_profiles.id"))
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    response_id: Mapped[str] = mapped_column(String(64))
+    trace_id: Mapped[str] = mapped_column(String(64))
+    policy_status: Mapped[str] = mapped_column(String(32))
+    integration_mode: Mapped[str] = mapped_column(String(16))
+    response: Mapped[dict] = mapped_column(JSON)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# The same statements as migration d2a7c4e91f06 (PostgreSQL); SQLite gets its own.
+AGENT_CHANNEL_IMMUTABLE_PG = (
+    "CREATE FUNCTION agent_channel_rows_immutable() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'agent channel events are immutable (R-100)'; END $$",
+    "CREATE TRIGGER agent_channel_events_immutable BEFORE UPDATE OR DELETE ON agent_channel_events FOR EACH ROW "
+    "EXECUTE FUNCTION agent_channel_rows_immutable()",
+)
+AGENT_CHANNEL_IMMUTABLE_SQLITE = tuple(
+    f"CREATE TRIGGER agent_channel_events_no_{op.lower()} BEFORE {op} ON agent_channel_events "
+    + _SQLITE_ABORT.format("agent_channel_events rows are immutable (R-100)")
+    for op in ("UPDATE", "DELETE"))
+for _stmt in AGENT_CHANNEL_IMMUTABLE_PG:
+    event.listen(AgentChannelEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in AGENT_CHANNEL_IMMUTABLE_SQLITE:
+    event.listen(AgentChannelEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
