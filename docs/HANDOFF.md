@@ -9,15 +9,17 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `104a25b` (squash merge of pull request #51, MVP-2 slice 3 with R-96 and R-97),
-  on top of `c7e8fd7` (pull request #50). Work in progress: branch `fix/e2e-webserver-segfault` from `104a25b`
-  (local, not pushed): the `e2e` test server crash (R-98, Proposed). Re-verify branch, HEAD and working tree with Git
-  at session start; this file may be stale.
+- Baseline recorded here: `main` at `d7bba03` (squash merge of pull request #52, the `e2e` server crash fix, R-98,
+  Accepted 2026-12-09), on top of `104a25b` (pull request #51, MVP-2 slice 3). Work in progress: branch
+  `feat/mvp2-cited-answers` from `d7bba03` (local, not pushed): R-98 marked Accepted, then MVP-2 slice 4 (rest) and
+  slice 5, the cited-answer service (R-99, Proposed). Re-verify branch, HEAD and working tree with Git at session
+  start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
-  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51).
+  2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 done on
+  `feat/mvp2-cited-answers` (not pushed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -25,30 +27,32 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **`e2e` test server segmentation fault (2026-12-09, local, `fix/e2e-webserver-segfault`; R-98 Proposed):**
-  CI logs read with `gh` (jobs 146733868846, `main` run #100 attempt 1, and 147432816738, pull request #51 run
-  48053461632 attempt 1): same runner image (ubuntu-24.04 20261129.29.1), Python 3.12.10, identical installed
-  packages (uvicorn 0.54.0 without uvloop/httptools, one process, no workers; SQLAlchemy 2.1.1; cryptography 50.0.2;
-  argon2-cffi-bindings 26.1.0; pydantic-core 2.46.5; no psycopg; the database is the stdlib `sqlite3`). Both: tests
-  1 to 6 passed, then `[WebServer] Segmentation fault (core dumped)` about 1.6 s into `proposals.spec.ts`, about
-  0.6 s after the "Create draft" click (the line-38 wait started 5 s before its failure), then `ECONNREFUSED` for
-  tests 8 to 11. After "Create draft" the UI sends `GET /proposals` concurrently with `GET /versions/{id}` and `POST
-  .../validate`. Cause: the in-memory engine's `StaticPool` gives one `sqlite3` connection to every worker thread.
-  Shown locally (Windows, Python 3.12.7, SQLite 3.45.3): 8 threads on that engine with the fixture crashed with
-  "Windows fatal exception: access violation" in 3 of 3 15-second runs and 5 of 5 2-second runs (faulthandler: every
-  thread in `cursor.fetchall`); 1 thread: 3 of 3 clean; 8 threads on a SQLite file (`QueuePool`): 3 of 3 clean.
-  HTTP-level loops with `PYTHONFAULTHANDLER=1` on the unchanged server did not reproduce it (full suite 10 of 10
-  `11 passed`; `proposals.spec.ts` 15 runs: 14 passed, 1 failed at sign-in with "Signed in as" not visible, server
-  alive, no fault output; snapshot overwritten; not investigated). Fix: SQLite file per run in
-  `<TEMP>/qms-e2e-<port>`; server log and faulthandler to `QMS_E2E_SERVER_LOG`; CI uploads artifact `e2e-server-log`
-  on failure. Tests `apps/api/tests/test_e2e_server.py` (3: one connection per thread, 8-thread stress, a real SIGSEGV
-  leaves the dump in the log). Results with the fix: full suite looped 10 of 10 `11 passed (2.2m to 2.4m)`;
-  `proposals.spec.ts` 15 runs: 14 passed, 1 failed the same way at sign-in (server alive, its log empty beyond the
-  start lines); a standalone `pnpm run e2e` `11 passed (2.3m)`; `scripts\run-tests.bat` `768 passed, 10 skipped, 1
-  warning in 308.74s` (exit 0). The sign-in failure (1 in 15 in each loop of `proposals.spec.ts` alone, with and
-  without the fix; the two loops ran in parallel on ports 8777 and 8778) is a separate, unexplained flake. Lint,
-  claims-register and housekeeping: 0 findings; gitleaks 8.30.1 (Windows zip, SHA-256 checked against the release
-  checksums) `dir` on `docs`, `apps/api/tests`, `.github` (one each): "no leaks found". CI has not yet run this.
+- **MVP-2 slices 4 (rest) and 5 (2026-12-09, local on `feat/mvp2-cited-answers`; mode `test`, synthetic only):**
+  `qms_os/answers/`: the extractive cited-answer service `extractive/1` on top of the `RetrievalAdapter` (no model
+  call; `IntegrationMode.TEST` from the provider contract), every citation re-checked before it is returned (not a
+  draft; in effect on the date, or historical as asked; within the asker's ceiling; stored chunk span and SHA-256
+  unchanged, and the original's text at the span when the evidence store is configured; failures audited
+  `answer.citation_blocked`), one byte-identical no-authorised-source reply, audit of ids only;
+  `POST /api/v1/answers` (`current_user`); the golden set G1 to G17 as an automated evaluation
+  (`qms_os/answers/golden.py`, exact citation strings pinned); the `reference` adapter reads `or` as
+  `websearch_to_tsquery` does. Tuning recorded as R-99 (Proposed): 2 terms and 1/3 of the content terms (the
+  provisional 50 % fails G3 and G17), chunk size kept at 1,200 (every size from 120 up passes; the longest fixture
+  chunk is 131 characters, so the set cannot discriminate above that). Tests `apps/api/tests/test_answers.py` (also
+  run on PostgreSQL from `test_postgres.py`). Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`): `scripts\run-tests.bat`
+  `813 passed, 35 skipped, 1 warning in 405.49s` (exit 0; the 25 new skips are the pg-fts cases on SQLite);
+  `scripts\run-pg-tests.bat` (marker `postgres`) `131 passed, 846 deselected`; `scripts\run-pg-tests.bat full`
+  `977 passed, 1 warning in 995.72s` (exit 0); `pnpm run e2e` (`PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`)
+  `11 passed (2.3m)`; `scripts\run-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in 96
+  source files", image digest check 0 problems; claims-register and housekeeping "findings: 0" (after refreshing
+  the claims register's line references); gitleaks 8.30.1 `dir` on `docs`, `apps/api/qms_os` and `apps/api/tests`
+  (one folder each): "no leaks found". Known
+  limits: no route ingests or indexes revisions, so on PostgreSQL `pg-fts` answers only what a test indexed; no
+  stemming in retrieval (a question needs one exact word of the passage or its heading); the spoken-summary
+  consistency check and `held` are slice 6. CI has not run this branch.
+- **`e2e` test server crash (R-98, Accepted by the Admin 2026-12-09 via pull request #52, merged as `d7bba03`):**
+  one SQLite file per run instead of the shared in-memory connection; evidence in R-98 and `git log -p --
+  docs/HANDOFF.md`. After a future `e2e` crash, download artifact `e2e-server-log` from the failed run before
+  re-running. The separate 1-in-15 sign-in flake of `proposals.spec.ts` run alone stays unexplained.
 - **MVP-2 slice 3 (2026-12-08, local on `feat/mvp2-retrieval`, merged as `104a25b`, pull request #51; mode `test`,
   synthetic only):** migration
   `c4e8a1f05b27`: tables `document_ingestions` (revision text SHA-256 per ingester version; not on
@@ -62,9 +66,12 @@ Each item says how it was verified.
   service computing `allowed_revision_ids` before ranking, the in-effect filter, explicit labelled historical search,
   and drop-and-audit of disallowed hits. FXD-02/FXD-06 originals now stored; fixture grant `MD` confidential (R-96).
   Tests `apps/api/tests/test_retrieval.py` (also run on PostgreSQL from `test_postgres.py`), including a mutation test
-  that replaces `can_read` and catches the leak. Results: `scriptsun-tests.bat` `765 passed, 10 skipped, 1 warning
-  in 243.20s` (exit 0; the 8 new skips are the pg-fts cases on SQLite); `scriptsun-pg-tests.bat full` `851 passed,
-  1 warning in 635.43s` (exit 0); `scriptsun-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in
+  that replaces `can_read` and catches the leak. Results: `scripts
+un-tests.bat` `765 passed, 10 skipped, 1 warning
+  in 243.20s` (exit 0; the 8 new skips are the pg-fts cases on SQLite); `scripts
+un-pg-tests.bat full` `851 passed,
+  1 warning in 635.43s` (exit 0); `scripts
+un-lint.bat` ruff "All checks passed!", mypy "Success: no issues found in
   91 source files", image digest check 0 problems; claims-register "findings: 0"; housekeeping "findings: 0" after
   the baseline and claims-register line-reference refresh; gitleaks 8.30.1 `dir` on `apps/api/qms_os`, `apps/api/tests`, `apps/api/migrations` and
   `docs` (one folder each): "no leaks found". Known limits: question-form golden queries and threshold/chunk tuning
@@ -190,8 +197,11 @@ Each item says how it was verified.
 
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided).
-- **R-98 (Proposed):** the `e2e` test server crash cause and fix, and the CI crash-evidence capture; see *Verified
-  state*. The Admin accepts or rejects it with the pull request.
+- **R-99 (Proposed):** the tuned answer selection (2 terms and 1/3 of the content terms; chunk size 1,200) and the
+  `extractive/1` rules fixed with it; see *Verified state*. The Admin accepts or rejects it with the pull request.
+- **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
+  as slice 5; both are on `feat/mvp2-cited-answers`. Nothing from slices 6 to 9 (simulator, `DualPayloadAgentResponse`,
+  consistency check and `held`, skills, WeKnora) was built.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
@@ -224,13 +234,12 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `fix/e2e-webserver-segfault` (R-98) and decides whether to push it and open a pull request.
-   After merge: if `e2e` ever crashes again, download artifact `e2e-server-log` from the failed run (faulthandler
-   dump of every thread) before re-running.
-2. MVP-2 slice 4 (rest): golden questions G2, G3, G6, G7, G8 and G14 in question form, and the tuning recorded in R-88
-   and R-89; then slice 5, the extractive cited-answer service.
-3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`, squash-merged
-   as pull request #51).
+1. The Admin reviews `feat/mvp2-cited-answers` (R-98 Accepted; slices 4 and 5; R-99 Proposed) and decides whether
+   to push it and open a pull request.
+2. MVP-2 slice 6: the `InboundAgentEvent` / `DualPayloadAgentResponse` contract, the chat simulator and the
+   spoken-summary consistency check (R-90, R-91), on top of `qms_os/answers/`.
+3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval` and
+   `fix/e2e-webserver-segfault`, squash-merged as pull requests #51 and #52).
 
 ## Binding design decisions
 

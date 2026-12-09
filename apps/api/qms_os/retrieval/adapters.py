@@ -5,8 +5,9 @@
   before ranking, queries with ``websearch_to_tsquery('simple', :q)`` and ranks by ``ts_rank_cd``, ties broken by
   revision id, then chunk ordinal. It is the test oracle; only its PostgreSQL run counts as exit evidence.
 - ``ReferenceAdapter`` (``reference``): deterministic and in-process, for the SQLite suite. Its index lives in memory.
-  It drops chunks outside ``allowed`` before scoring; like ``websearch_to_tsquery`` it needs every query term in a
-  chunk, and it scores by term occurrences, with the same tie-break.
+  It drops chunks outside ``allowed`` before scoring; like ``websearch_to_tsquery`` it needs every term of one
+  alternative in a chunk (alternatives separated by the word ``or``, slice 4), and it scores by occurrences of the
+  matched terms, with the same tie-break.
 
 Both are ``local``: no network call. Neither decides access.
 """
@@ -31,6 +32,19 @@ TOKEN = re.compile(r"\w+", re.UNICODE)
 def terms(text: str) -> list[str]:
     """Lower-cased word tokens (the ``simple`` configuration: no stemming, no stop words)."""
     return [t.lower() for t in TOKEN.findall(text)]
+
+
+def or_groups(text: str) -> list[list[str]]:
+    """The query's alternatives, as ``websearch_to_tsquery`` reads a query of plain words: the word ``or`` separates
+    alternatives, and every word of one alternative must occur (MVP-2 slice 4: the answer service sends its content
+    terms joined by ``or``)."""
+    groups: list[list[str]] = [[]]
+    for t in terms(text):
+        if t == "or":
+            groups.append([])
+        else:
+            groups[-1].append(t)
+    return [g for g in groups if g]
 
 
 class PgFtsAdapter:
@@ -107,15 +121,16 @@ class ReferenceAdapter:
         self._index.pop(revision_id, None)
 
     def search(self, query: RetrievalQuery) -> list[RetrievalHit]:
-        wanted = terms(query.text)
-        if not wanted:
+        groups = or_groups(query.text)
+        if not groups:
             return []
         scored = []
         for rid in sorted(query.allowed_revision_ids & self._index.keys()):     # filter before ranking
             for c in self._index[rid].chunks:
                 counts = Counter(terms(c.text))
-                if all(counts[t] for t in wanted):
-                    score = float(sum(counts[t] for t in set(wanted)))
+                matched = {t for g in groups if all(counts[t] for t in g) for t in g}
+                if matched:
+                    score = float(sum(counts[t] for t in matched))
                     scored.append((-score, c.locator.revision_id, c.locator.chunk_id, c.locator, score))
         scored.sort(key=lambda x: x[:3])
         return [RetrievalHit(loc, score, self.adapter_id) for *_, loc, score in scored[:query.limit]]

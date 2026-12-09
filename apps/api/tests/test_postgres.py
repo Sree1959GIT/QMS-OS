@@ -872,3 +872,23 @@ def test_chunks_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
     finally:
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)
+
+
+# Cited answers and the golden question set G1 to G17 (MVP-2 slice 4): on PostgreSQL the pg-fts adapter, the test
+# oracle (R-83), answers every golden question; this run is the exit evidence for the answer service (R-95).
+from test_answers import (  # noqa: E402,F401
+    ax,
+    http,
+    test_answers_cite_only_the_revision_in_effect_on_random_dates,
+    test_exact_citations_quote_the_revision_text_at_the_span_with_a_matching_hash,
+    test_g2_historical_search_is_labelled_and_opens_with_the_fixed_line,
+    test_g16_never_quotes_the_deleted_15_working_days,
+    test_g17_cites_the_table_cell,
+    test_golden_question,
+    test_the_answer_endpoint_answers_g1_with_the_exact_citation,
+    test_the_endpoint_no_source_reply_is_byte_identical_for_denied_and_missing,
+    test_the_no_source_reply_is_identical_for_denied_expired_obsolete_and_missing,
+    test_the_recheck_blocks_draft_superseded_obsolete_expired_future_and_above_ceiling,
+    test_the_whole_golden_set_passes_with_the_tuned_selection,
+    test_threshold_grid_matches_the_recorded_tuning,
+)
