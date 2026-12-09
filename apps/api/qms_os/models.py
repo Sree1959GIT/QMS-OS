@@ -515,7 +515,8 @@ def _hex_only(column: str) -> str:
 
 EVIDENCE_HEX_CHECK = f"length(sha256) = 64 AND {_hex_only('sha256')} = ''"
 EVIDENCE_MIME_CHECK = ("mime IN ('text/plain', 'text/markdown', 'application/json', 'application/pdf', "
-                       "'image/png')")
+                       "'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')")
+# DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50; migration c4e8a1f05b27 widens ``mime`` to 128).
 
 
 class EvidenceObject(Base):
@@ -532,7 +533,7 @@ class EvidenceObject(Base):
     )
     sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
     size: Mapped[int] = mapped_column(Integer)
-    mime: Mapped[str] = mapped_column(String(64))
+    mime: Mapped[str] = mapped_column(String(128))
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     classification: Mapped[str] = mapped_column(String(16))
     synthetic: Mapped[bool] = mapped_column(Boolean)
@@ -1014,4 +1015,81 @@ def _trigger_table(stmt: str):
 for _stmt in DOCUMENTS_IMMUTABLE_PG:
     event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
 for _stmt in DOCUMENTS_IMMUTABLE_SQLITE:
+    event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
+
+
+# ---------- ingestion, chunks and the retrieval index (MVP-2 slice 3; ADR 0009 (a), (c); R-83, R-88, R-94) ----------
+# One ``document_ingestions`` row per revision and ingester version holds the SHA-256 of the revision text (it is not
+# stored on ``document_revisions``, whose approved rows are frozen, R-85). ``document_chunks`` rows are immutable;
+# re-chunking with a new ingester version writes new rows. On PostgreSQL ``document_chunks`` also has
+# ``search_vector``, a stored ``tsvector`` (configuration ``simple``) with a GIN index, created by migration
+# c4e8a1f05b27 only: the SQLite suite cannot hold it, so it is listed in ``PG_ONLY_SCHEMA`` and left out of the models.
+# ``retrieval_index_entries`` records what each adapter has indexed; ``remove_revision`` sets ``removed_at`` (index
+# only: chunks and originals stay).
+
+PG_ONLY_SCHEMA = frozenset({("column", "document_chunks.search_vector"), ("index", "ix_document_chunks_search_vector")})
+
+
+class DocumentIngestion(Base):
+    __tablename__ = "document_ingestions"
+    __table_args__ = (
+        UniqueConstraint("revision_id", "ingester_version", name="uq_document_ingestions_revision_version"),
+        CheckConstraint("length(text_sha256) = 64", name="ck_document_ingestions_text_sha256"),
+        CheckConstraint("chunk_count >= 0", name="ck_document_ingestions_chunk_count"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    ingester_version: Mapped[str] = mapped_column(String(32))
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    text_length: Mapped[int] = mapped_column(Integer)
+    chunk_count: Mapped[int] = mapped_column(Integer)
+    ingested_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class DocumentChunk(Base):
+    """One passage of a revision text: the half-open span [char_start, char_end) in code points and the SHA-256 of
+    exactly that text (R-88). ``page`` is null for text, Markdown and DOCX sources."""
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint("revision_id", "ingester_version", "ordinal", name="uq_document_chunks_ordinal"),
+        CheckConstraint("char_start >= 0 AND char_end > char_start", name="ck_document_chunks_span"),
+        CheckConstraint("length(sha256) = 64", name="ck_document_chunks_sha256"),
+        CheckConstraint("page IS NULL OR page >= 1", name="ck_document_chunks_page"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    ingester_version: Mapped[str] = mapped_column(String(32))
+    ordinal: Mapped[int] = mapped_column(Integer)
+    section: Mapped[str | None] = mapped_column(String(300))
+    page: Mapped[int | None] = mapped_column(Integer)
+    char_start: Mapped[int] = mapped_column(Integer)
+    char_end: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+
+
+class RetrievalIndexEntry(Base):
+    """A revision indexed by one adapter (``index_revision``); ``removed_at`` set by ``remove_revision``."""
+    __tablename__ = "retrieval_index_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    adapter_id: Mapped[str] = mapped_column(String(32))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    ingester_version: Mapped[str] = mapped_column(String(32))
+    indexed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+CHUNKS_IMMUTABLE_PG = (
+    "CREATE TRIGGER document_ingestions_immutable BEFORE UPDATE OR DELETE ON document_ingestions FOR EACH ROW "
+    "EXECUTE FUNCTION document_rows_immutable()",
+    "CREATE TRIGGER document_chunks_immutable BEFORE UPDATE OR DELETE ON document_chunks FOR EACH ROW "
+    "EXECUTE FUNCTION document_rows_immutable()",
+)
+CHUNKS_IMMUTABLE_SQLITE = tuple(
+    f"CREATE TRIGGER {table}_no_{op.lower()} BEFORE {op} ON {table} "
+    + _SQLITE_ABORT.format(f"{table} rows are immutable (R-85, R-88)")
+    for table in ("document_ingestions", "document_chunks") for op in ("UPDATE", "DELETE"))
+for _stmt in CHUNKS_IMMUTABLE_PG:
+    event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in CHUNKS_IMMUTABLE_SQLITE:
     event.listen(_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))

@@ -24,6 +24,17 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "document_rows_immutable", "document_frozen", "document_revision_frozen", "documents_no_delete",
     "document_revisions_no_delete", "document_revision_approvals_immutable", "document_obsoletions_decided",
     "document_obsoletions_no_delete",                                                   # R-85, R-86
+    "document_ingestions_immutable", "document_chunks_immutable",                       # R-85, R-88
+}
+# R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
+# Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
+# changes. A new entry needs the same review.
+REVIEWED_CHANGES = {
+    "c4e8a1f05b27_document_chunks_and_docx_evidence.py": {
+        ("alter_column", "evidence_objects", "mime"),
+        ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+        ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+    },
 }
 DESTRUCTIVE_SQL = re.compile(r"\b(drop\s+table|drop\s+schema|delete\s+from|truncate)\b", re.I)
 
@@ -96,8 +107,17 @@ def test_upgrades_are_additive():
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "upgrade")
         ops = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
                and isinstance(c.func.value, ast.Name) and c.func.value.id == "op"]
+        reviewed = REVIEWED_CHANGES.get(name, set())
+        for c in (c for c in ops if c.func.attr not in ADDITIVE_OPS | {"execute"}):
+            key = (c.func.attr, *(_literal_string(a) for a in c.args[:2]))
+            assert key in reviewed, f"{name}: {key} is neither additive nor a reviewed change"
+            if c.func.attr == "alter_column":
+                kw = {k.arg: k.value for k in c.keywords}
+                assert set(kw) == {"existing_type", "type_", "existing_nullable"}, f"{name}: alter_column {set(kw)}"
+                old, new = (kw[k].keywords[0].value.value for k in ("existing_type", "type_"))
+                assert new > old, f"{name}: alter_column may only widen a String"
         used = {c.func.attr for c in ops}
-        assert ops and used <= ADDITIVE_OPS | {"execute"}, f"{name}: {sorted(used)}"
+        assert ops and used <= ADDITIVE_OPS | {"execute"} | {k[0] for k in reviewed}, f"{name}: {sorted(used)}"
         for c in (c for c in ops if c.func.attr == "execute"):
             sql = _literal_string(c.args[0]) if len(c.args) == 1 and not c.keywords else None
             assert _allowed(sql), f"{name}: op.execute is allowed only for a literal CREATE FUNCTION or CREATE " \
@@ -114,6 +134,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
     must carry the same PostgreSQL statements, so a test on either dialect tests what a migration creates."""
     from qms_os.models import (
         CASE_MIGRATIONS_IMMUTABLE_PG,
+        CHUNKS_IMMUTABLE_PG,
         DOCUMENTS_IMMUTABLE_PG,
         EVIDENCE_IMMUTABLE_PG,
         WORKFLOW_IMMUTABLE_PG,
@@ -121,7 +142,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
     expected = {"1145709a6ca6_evidence_store.py": EVIDENCE_IMMUTABLE_PG,
                 "0e0fc698155b_workflow_versions.py": WORKFLOW_IMMUTABLE_PG,
                 "08e8ac87f38c_workflow_cases.py": CASE_MIGRATIONS_IMMUTABLE_PG,
-                "b7d41e9a2c63_controlled_documents.py": DOCUMENTS_IMMUTABLE_PG}
+                "b7d41e9a2c63_controlled_documents.py": DOCUMENTS_IMMUTABLE_PG,
+                "c4e8a1f05b27_document_chunks_and_docx_evidence.py": CHUNKS_IMMUTABLE_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)
@@ -129,3 +151,24 @@ def test_trigger_statements_in_migrations_equal_the_models():
         if executed:
             found[name] = executed
     assert found == expected
+
+
+def test_the_reviewed_mime_change_only_adds_the_docx_type():
+    """R-94: the replaced CHECK constraint allows every earlier MIME type plus DOCX, and nothing else."""
+    def values(sql: str) -> set[str]:
+        return set(re.findall(r"'([^']+)'", sql))
+    trees = dict(_migrations())
+    def check_sql(tree, op_name):
+        for c in ast.walk(tree):
+            if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == op_name:
+                args = [_literal_string(a) for a in c.args]
+                name = _literal_string(c.keywords[0].value) if c.keywords else None
+                if op_name == "CheckConstraint" and name == "ck_evidence_objects_mime" and args:
+                    return args[0]
+                if op_name == "create_check_constraint" and args[0] == "ck_evidence_objects_mime":
+                    return args[2]
+        raise AssertionError(op_name)
+    before = values(check_sql(trees["1145709a6ca6_evidence_store.py"], "CheckConstraint"))
+    after = values(check_sql(trees["c4e8a1f05b27_document_chunks_and_docx_evidence.py"], "create_check_constraint"))
+    assert after - before == {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+    assert before <= after

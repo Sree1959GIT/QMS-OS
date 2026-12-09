@@ -12,7 +12,9 @@ from typing import Protocol
 
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 MAX_BYTES = 10 * 1024 * 1024                              # 10 MiB per object (R-50)
-MIME_TYPES = ("text/plain", "text/markdown", "application/json", "application/pdf", "image/png")   # R-50
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# R-50; DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50), checked by qms_os.retrieval.parsers
+MIME_TYPES = ("text/plain", "text/markdown", "application/json", "application/pdf", "image/png", DOCX)
 
 
 class StoreRefused(Exception):

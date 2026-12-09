@@ -76,10 +76,23 @@ def test_migrated_schema_matches_the_models(pg):
     value changes, sequences, triggers and functions. Python-side rules on a TypeDecorator (the UTC rule in
     ``UTCDateTime``) are not in the schema at all; the column type is compared through the decorator's impl.
     """
+    from qms_os.models import PG_ONLY_SCHEMA
+
+    def include(obj, name, type_, reflected, compare_to):
+        """Leave out only the PostgreSQL-only full-text column and its index (R-83; ``PG_ONLY_SCHEMA``)."""
+        full = f"{obj.table.name}.{name}" if type_ == "column" else name
+        return (type_, full) not in PG_ONLY_SCHEMA
+
     with pg.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}),
+        diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True,
+                                                                      "include_object": include}),
                                 [Base.metadata, KnowledgeBase.metadata])
     assert diff == []
+    with pg.connect() as conn:                     # and the PostgreSQL-only objects do exist
+        assert conn.scalar(text("select generation_expression from information_schema.columns where table_name = "
+                                "'document_chunks' and column_name = 'search_vector'")) is not None
+        assert conn.scalar(text("select indexdef from pg_indexes where indexname = "
+                                "'ix_document_chunks_search_vector'")).find("USING gin") > 0
 
 
 def test_every_timestamp_column_is_timestamptz(pg):
@@ -778,6 +791,84 @@ def test_documents_migration_upgrades_additively_and_refuses_downgrade(pg):
             assert state(conn)[0] == tables and state(conn)[2] == DOCUMENT_TRIGGERS
             assert conn.scalar(text("select version_num from alembic_version")) == "b7d41e9a2c63"
             assert conn.scalar(text("select count(*) from document_revisions")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+# Ingestion, chunk locators and retrieval (MVP-2 slice 3): the pg-fts adapter (the test oracle, R-83) and the
+# reference adapter, on PostgreSQL; this run is the exit evidence for retrieval.
+from test_retrieval import (  # noqa: E402,F401
+    rx,
+    test_a_denied_document_leaks_nothing,
+    test_a_hit_outside_the_allowed_set_is_dropped_and_audited,
+    test_a_refused_docx_is_refused_before_parsing_and_by_the_evidence_store,
+    test_a_superseded_revision_never_appears_in_default_results_on_any_date,
+    test_can_read_filters_before_ranking,
+    test_chunks_are_immutable,
+    test_each_locator_sha256_matches_its_chunk_text_at_its_span,
+    test_g16_g17_through_the_adapters,
+    test_g16_the_deleted_15_working_days_is_never_indexed_and_g17_the_table_cell_is,
+    test_historical_search_is_explicit_and_labelled,
+    test_ingesting_the_same_original_twice_gives_identical_chunks,
+    test_md_reads_documents_and_a_role_without_a_grant_cannot,
+    test_mutation_removing_the_can_read_filter_is_caught,
+    test_only_approved_in_effect_revisions_are_retrievable_by_default,
+    test_remove_revision_removes_index_entries_only,
+)
+
+
+def test_chunks_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration c4e8a1f05b27 (R-83, R-88, R-94), up from b7d41e9a2c63: an existing evidence row is unchanged, the
+    widened ``mime`` accepts DOCX and still refuses other values, the chunk tables, the generated ``search_vector``
+    and the triggers appear; the downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "b7d41e9a2c63")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, "
+                              "stored_at) values (:h, 1, 'text/plain', :u, 'internal', true, now())"),
+                         {"h": "a" * 64, "u": user})
+            command.upgrade(PG.alembic_config(conn), "c4e8a1f05b27")
+            assert conn.execute(text("select sha256, mime from evidence_objects")).all() == [("a" * 64, "text/plain")]
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, "
+                              "stored_at) values (:h, 1, :m, :u, 'internal', true, now())"),
+                         {"h": "b" * 64, "m": docx, "u": user})
+            assert {t for t in conn.scalars(text("select tgname from pg_trigger where not tgisinternal and tgname "
+                                                 "like 'document_%_immutable'"))} >= {
+                "document_ingestions_immutable", "document_chunks_immutable"}
+            dept = conn.scalar(text("insert into departments (code, name) values ('syn', 'Synthetic (fixture)') "
+                                    "returning id"))
+            doc = conn.scalar(text("insert into documents (doc_ref, title, owning_department_id, classification, "
+                                   "status, created_by_id, created_at) values ('FXD-90', 'Synthetic (fixture)', :d, "
+                                   "'internal', 'active', :u, now()) returning id"), {"d": dept, "u": user})
+            rev = conn.scalar(text("insert into document_revisions (document_id, revision_label, status, "
+                                   "classification, evidence_sha256, mime_type, created_by_id, created_at) values "
+                                   "(:d, 'A', 'draft', 'internal', :h, 'text/plain', :u, now()) returning id"),
+                              {"d": doc, "h": "a" * 64, "u": user})
+            conn.execute(text("insert into document_chunks (revision_id, ingester_version, ordinal, char_start, "
+                              "char_end, text, sha256) values (:r, 'ingest/1', 0, 0, 5, 'Gauge', :h)"),
+                         {"r": rev, "h": "c" * 64})
+            assert conn.scalar(text("select search_vector::text from document_chunks")) == "'gauge':1"
+        for sql in ("update evidence_objects set mime = 'text/html' where sha256 = '" + "a" * 64 + "'",):
+            with pytest.raises(DBAPIError), pg.begin() as conn:          # the frozen row, and the CHECK
+                conn.execute(text(sql))
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, "
+                              "stored_at) select :h, 1, 'text/html', id, 'internal', true, now() from users"),
+                         {"h": "d" * 64})
+        with pytest.raises(DBAPIError), pg.begin() as conn:
+            conn.execute(text("update document_chunks set text = 'x'"))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "b7d41e9a2c63")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "c4e8a1f05b27"
     finally:
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)

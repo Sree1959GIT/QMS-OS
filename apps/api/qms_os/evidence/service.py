@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..models import EvidenceObject, User
 from ..services import access as ACC
 from ..services.common import AuditedRefusal, NotFound, RuleViolation, ServiceError, log
-from .contract import HASH_RE, MAX_BYTES, MIME_TYPES, EvidenceStore, IntegrityFailure, ObjectMissing, StoreRefused
+from .contract import DOCX, HASH_RE, MAX_BYTES, MIME_TYPES, EvidenceStore, IntegrityFailure, ObjectMissing, StoreRefused
 from .local import sha256_of
 
 NOT_FOUND = "evidence not found"
@@ -44,6 +44,13 @@ def check_content(data: bytes, mime: str) -> None:
         raise RuleViolation(f"mime must be one of {', '.join(MIME_TYPES)}")
     if len(data) > MAX_BYTES:
         raise RuleViolation(f"an object may hold at most {MAX_BYTES} bytes")
+    if mime == DOCX:                             # R-94: DOCTYPE, macros, password and size refused before parsing
+        from ..retrieval.parsers import ParseRefused, docx_preflight
+        try:
+            docx_preflight(data)
+        except ParseRefused as e:
+            raise RuleViolation(f"the DOCX is refused: {e}") from None
+        return
     if mime in MAGIC:
         if not data.startswith(MAGIC[mime]):
             raise RuleViolation(f"the content is not {mime}")
