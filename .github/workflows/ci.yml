@@ -268,7 +268,20 @@ jobs:
         working-directory: apps/admin-web
         env:
           QMS_E2E_PYTHON: python
+          # Crash evidence (R-98): fatal-signal tracebacks of every thread, and the test server's own log (versions,
+          # warnings, errors, faulthandler dump) in a file that the next step uploads if the job fails.
+          PYTHONFAULTHANDLER: "1"
+          QMS_E2E_SERVER_LOG: ${{ runner.temp }}/e2e-server.log
         run: pnpm run e2e
+
+      - name: Upload the test server log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-server-log
+          path: ${{ runner.temp }}/e2e-server.log
+          if-no-files-found: warn
+          retention-days: 14
 
   postgres:
     # The PostgreSQL suite: the equivalent of scripts\run-pg-tests.bat full (whole suite on PostgreSQL, including the
