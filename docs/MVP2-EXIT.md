@@ -2,7 +2,8 @@
 
 Slice 9 of the *MVP-2 plan* in `docs/ROADMAP.md` (documentation; ADR 0009 (h); R-95; choices in R-102, Accepted by the Admin on 2026-12-10 via pull request #57).
 This file gives the evidence for each MVP-2 exit criterion and scope item, what is deferred and what is not
-verified. **It does not declare MVP-2 met; the Admin decides** (as for MVP-0, R-29, and MVP-1, R-82). The grouping
+verified. **It does not declare MVP-2 met; the Admin decides** (as for MVP-0, R-29, and MVP-1, R-82). The declaration is
+proposed as R-103 (Proposed, Claude Code, 2026-12-10), with slice 8 listed there as an open item, not claimed. The grouping
 of open items below is Claude Code's proposal.
 
 Scope and exit are quoted from `docs/SPECIFICATION.md`, line 162: "WeKnora ingestion + citations for mixed document
@@ -43,8 +44,8 @@ Read 2026-12-10 with `gh run view` (job conclusions) and `gh run view --log --jo
 | #56 (R-16 option C, docs) | `c38e0eb` | 48457552881 (#120) | all eight `success`; log summaries: `test` "917 passed, 37 skipped", `test-py311` "917 passed, 37 skipped", `postgres` "1145 passed, 1 skipped", `e2e` "11 passed (1.5m)" |
 
 Run #120 is on the baseline this branch starts from, so it ran every MVP-2 test named below at job level. Locally the
-same tree gives 918 passed and 36 skipped on SQLite and 1146 passed on PostgreSQL; which test CI skips and the local
-run does not is not known (the per-test list is not read). This branch's own CI run is recorded in *CI on this
+same tree gives 918 passed and 36 skipped on SQLite and 1146 passed on PostgreSQL; the one test CI skips and the local
+run does not is named in *Why CI skips one more test* below. This branch's own CI run is recorded in *CI on this
 branch* below.
 
 ## Exit criteria
@@ -130,8 +131,38 @@ Pull request #57 (`feat/mvp2-slice9-exit` to `main`), CI run 48464977316 (#121, 
 | e2e | success | `11 passed (1.5m)` |
 
 The run is of `455d3b1`, the commit before this record; this commit changes documentation only. CI skips one test
-more than the local run (37 against 36), and the CI `postgres` job skips one that the local full run does not; which
-tests those are was not read (per-test lists not read).
+more than the local run (37 against 36), and the CI `postgres` job skips one that the local full run does not; see
+the next section.
+
+### Why CI skips one more test (found 2026-12-10, after pull request #57 merged)
+
+The test is `tests/test_evidence.py::test_rename_publish_never_replaces_on_windows`, in both cases. It is marked
+`@pytest.mark.skipif(os.name != "nt", reason="os.rename replaces an existing file on POSIX; this path is
+Windows-only")`: it tests the evidence store's Windows publish path (`os.rename`), so it runs on the local Windows
+host and is skipped on CI's `ubuntu-24.04` runners. It is not one of the exit tests above. This is the known limit
+already recorded in `docs/HANDOFF.md`, *Not verified*: "The Windows publish path (`os.rename`) is tested locally only
+(no Windows CI job)". No test code was changed.
+
+How it was found (CI runs pytest with `-q` and without `-rs`, so its logs give no skip reasons or test names):
+- `gh run view 48464977316 --log --job <id>` for jobs `test`, `test-py311` and `postgres`, saved under
+  `D:\QMS-OS-TEMP\scratch` (not committed). The progress lines of `test` and `test-py311` hold 953 result
+  characters with 35 `s`; the other two of the 37 skips are the two modules skipped at collection,
+  `tests/test_postgres.py` and `tests/test_startup_smoke_pg.py` (`pytest.skip(..., allow_module_level=True)` when
+  the PostgreSQL test URL is not set), which have no progress character. The `postgres` job's progress lines hold
+  1147 characters with one `s`.
+- Locally, `pytest -q -p no:cacheprovider --collect-only` on the same test code (no file under `apps`, `scripts` or
+  `.github` changed between `455d3b1` and `a4352e4`) lists 953 tests in the same order. The skip at position 331 of
+  953 in `test` and `test-py311`, and at position 331 of 1147 in `postgres` (the PostgreSQL modules come after
+  `test_evidence.py` in collection order), is that test; the other 34 positions are the `pg-fts` cases and
+  `test_simulator.py::test_two_concurrent_sends_of_one_event_id_record_one_response` (PostgreSQL only), which the
+  local SQLite run skips too.
+- Locally, `pytest -q -p no:cacheprovider -rs` (SQLite) lists the skip reasons (2026-12-10, `919 passed, 36 skipped, 1 warning in 489.23s`, exit 0): 25 `test_answers.py`
+  and 8 `test_retrieval.py` cases "pg-fts runs on PostgreSQL only", 1 `test_simulator.py` "needs two real
+  connections (PostgreSQL)", and the two modules "QMS_TEST_POSTGRES_URL is not set"; 36 in all, and
+  `test_rename_publish_never_replaces_on_windows` is not among them (it passed locally).
+
+This maps CI positions to names through the local collection order; CI's own per-test list is still not read
+(R-102).
 
 ## Not verified
 
