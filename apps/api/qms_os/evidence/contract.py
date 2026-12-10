@@ -13,8 +13,13 @@ from typing import Protocol
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 MAX_BYTES = 10 * 1024 * 1024                              # 10 MiB per object (R-50)
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-# R-50; DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50), checked by qms_os.retrieval.parsers
-MIME_TYPES = ("text/plain", "text/markdown", "application/json", "application/pdf", "image/png", DOCX)
+OGG = "audio/ogg"
+# R-50; DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50), checked by qms_os.retrieval.parsers; OGG added
+# in MVP-3 slice 1 for synthetic voice originals (R-107 A, R-115, a reviewed change to R-50): the bytes are stored
+# opaque, only the container header is checked (no audio decoder), at most AUDIO_MAX_BYTES
+MIME_TYPES = ("text/plain", "text/markdown", "application/json", "application/pdf", "image/png", DOCX, OGG)
+AUDIO_TYPES = (OGG,)
+AUDIO_MAX_BYTES = 1024 * 1024                             # 1 MiB per voice original (R-115)
 
 
 class StoreRefused(Exception):

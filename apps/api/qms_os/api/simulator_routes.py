@@ -6,9 +6,18 @@ the agent enrolled for that same person, so the simulator can play that agent as
 another person. The channel is always ``simulator`` and the receipt time is the server's.
 
 The response is ``DualPayloadAgentResponse.body()``: 200 for ``answered``, ``no_authorised_source`` and ``held``; 403
-for ``refused`` (no text); 409 when a concurrent request recorded the same event id first (send it again)."""
+for ``refused`` (no text); 409 when a concurrent request recorded the same event id first (send it again).
+
+``POST /api/v1/simulator/voice`` (MVP-3 slice 1; ADR 0010 (a); R-104 B, R-115) takes one voice message as a channel
+would deliver it: the update id, the sender's numeric channel user id, an optional display name (never used to
+identify anyone) and the audio (base64). The channel user id must be enrolled for the signed-in person; anything else
+is ``refused`` (403, no text). The audio must be a synthetic voice fixture of an allowed type and size (422
+otherwise, nothing stored). The response is the receipt: the stored original's hash and the ``unverified``
+transcript, labelled as such; 503 when the evidence store or the recogniser is not configured."""
 from __future__ import annotations
 
+import base64
+import binascii
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
@@ -17,9 +26,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from ..channels import simulator as SIM
-from ..channels.contract import CHANNEL_SIMULATOR, ID_PATTERN, MAX_TEXT, InboundAgentEvent, PrincipalRef
+from ..channels import voice as VOICE
+from ..channels.contract import CHANNEL_SIMULATOR, ID_PATTERN, MAX_TEXT, MAX_VOICE_MS, InboundAgentEvent, PrincipalRef
+from ..evidence.contract import AUDIO_MAX_BYTES
 from ..models import User
 from ..retrieval.contract import RetrievalAdapter
+from ..services.common import RuleViolation
 from .answer_routes import retrieval_adapter
 from .deps import current_user, get_session, today
 
@@ -54,3 +66,30 @@ def chat(body: ChatIn, request: Request, u: User = Depends(current_user), s: Ses
         received_at=request.app.state.auth.now(), text=body.text, historical=body.historical, as_of=body.as_of)
     resp = SIM.handle(s, event, adapter, on=d, store=request.app.state.evidence_store)
     return JSONResponse(status_code=403 if resp.policy_status == "refused" else 200, content=resp.body())
+
+
+class VoiceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = ID
+    channel_message_id: str = ID                     # the update id
+    session_id: str = ID
+    channel_user_id: str | None = Field(default=None, min_length=1, max_length=20, pattern="^[0-9]+$")
+    display_name: str | None = Field(default=None, max_length=VOICE.MAX_DISPLAY_NAME)
+    audio_base64: str = Field(min_length=4, max_length=4 * ((AUDIO_MAX_BYTES + 2) // 3) + 4096)
+    audio_mime: str = Field(min_length=1, max_length=128)
+    duration_ms: int = Field(ge=1, le=MAX_VOICE_MS)
+
+
+@router.post("/voice")
+def voice(body: VoiceIn, request: Request, u: User = Depends(current_user), s: Session = Depends(get_session)):
+    try:
+        audio = base64.b64decode(body.audio_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise RuleViolation("audio_base64 is not valid base64") from None
+    msg = VOICE.InboundVoiceMessage(
+        event_id=body.event_id, channel_message_id=body.channel_message_id, session_id=body.session_id,
+        channel_user_id=body.channel_user_id, received_at=request.app.state.auth.now(), audio=audio,
+        audio_mime=body.audio_mime, duration_ms=body.duration_ms, display_name=body.display_name)
+    receipt = VOICE.receive(s, msg, request.app.state.evidence_store, request.app.state.speech.recognizer(),
+                            signed_in=u)
+    return JSONResponse(status_code=403 if receipt["status"] == "refused" else 200, content=receipt)

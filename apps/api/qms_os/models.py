@@ -515,8 +515,10 @@ def _hex_only(column: str) -> str:
 
 EVIDENCE_HEX_CHECK = f"length(sha256) = 64 AND {_hex_only('sha256')} = ''"
 EVIDENCE_MIME_CHECK = ("mime IN ('text/plain', 'text/markdown', 'application/json', 'application/pdf', "
-                       "'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')")
-# DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50; migration c4e8a1f05b27 widens ``mime`` to 128).
+                       "'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', "
+                       "'audio/ogg')")
+# DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50; migration c4e8a1f05b27 widens ``mime`` to 128);
+# audio/ogg added in MVP-3 slice 1 (R-107 A, R-115; migration a7e3c5d29f14 replaces the CHECK again).
 
 
 class EvidenceObject(Base):
@@ -1396,4 +1398,132 @@ def _skill_trigger_table(stmt: str):
 for _stmt in SKILLS_IMMUTABLE_PG:
     event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
 for _stmt in SKILLS_IMMUTABLE_SQLITE:
+    event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
+
+
+# ---------- the simulated voice channel (MVP-3 slice 1; ADR 0010 (a) to (d); R-104 B, R-105 B, R-107 A, R-115) ----
+# Synthetic fixtures only, integration mode ``simulated``. A channel user id (numeric, as Telegram's user ids) is
+# enrolled for one person by the operator on the host; identity is never taken from a display name. One
+# ``voice_events`` row per inbound voice message (unique per channel and update id, and per channel and event id):
+# its original is in the evidence store by hash; ``receipt`` is the response replayed for a repeated update. One
+# ``voice_transcripts`` row per transcript version: version 1 is the recogniser's, ``unverified``; confirmation and
+# correction (slice 2, R-108) add versions and never change a row. Rows are immutable (triggers below; not TRUNCATE
+# or DROP by a database owner, as R-52); an enrolment changes only by being revoked once.
+
+def _digits_only(column: str) -> str:
+    """SQL that is the empty string when ``column`` holds only 0-9 (portable: SQLite has no regex)."""
+    for c in "0123456789":
+        column = f"replace({column}, '{c}', '')"
+    return column
+
+
+VOICE_CHANNEL_USER_ID_CHECK = f"length(channel_user_id) BETWEEN 1 AND 20 AND {_digits_only('channel_user_id')} = ''"
+
+
+class VoiceChannelEnrolment(Base):
+    __tablename__ = "voice_channel_enrolments"
+    __table_args__ = (
+        CheckConstraint(VOICE_CHANNEL_USER_ID_CHECK, name="ck_voice_channel_enrolments_user_id"),
+        Index("uq_voice_channel_enrolments_active_user", "channel", "channel_user_id", unique=True,
+              postgresql_where=text("revoked_at IS NULL"), sqlite_where=text("revoked_at IS NULL")),
+        Index("uq_voice_channel_enrolments_active_person", "channel", "person_id", unique=True,
+              postgresql_where=text("revoked_at IS NULL"), sqlite_where=text("revoked_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(32))
+    channel_user_id: Mapped[str] = mapped_column(String(20))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    enrolled_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoke_reason: Mapped[str | None] = mapped_column(String(200))
+
+
+class VoiceEvent(Base):
+    __tablename__ = "voice_events"
+    __table_args__ = (
+        UniqueConstraint("channel", "event_id", name="uq_voice_events_event"),
+        UniqueConstraint("channel", "channel_message_id", name="uq_voice_events_update"),
+        CheckConstraint("integration_mode IN ('simulated')", name="ck_voice_events_mode"),
+        CheckConstraint("length(request_sha256) = 64", name="ck_voice_events_request_sha256"),
+        CheckConstraint("duration_ms BETWEEN 1 AND 60000", name="ck_voice_events_duration"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    channel: Mapped[str] = mapped_column(String(32))
+    event_id: Mapped[str] = mapped_column(String(128))
+    channel_message_id: Mapped[str] = mapped_column(String(128))       # the update id
+    session_id: Mapped[str] = mapped_column(String(128))
+    enrolment_id: Mapped[int] = mapped_column(ForeignKey("voice_channel_enrolments.id"))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    audio_sha256: Mapped[str] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    audio_mime: Mapped[str] = mapped_column(String(128))
+    duration_ms: Mapped[int] = mapped_column(Integer)                  # declared by the channel; not measured
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    integration_mode: Mapped[str] = mapped_column(String(16))
+    receipt: Mapped[dict] = mapped_column(JSON)
+    received_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class VoiceTranscript(Base):
+    __tablename__ = "voice_transcripts"
+    __table_args__ = (
+        UniqueConstraint("voice_event_id", "version_no", name="uq_voice_transcripts_version"),
+        CheckConstraint("status IN ('unverified', 'confirmed', 'corrected')", name="ck_voice_transcripts_status"),
+        CheckConstraint("integration_mode IN ('simulated')", name="ck_voice_transcripts_mode"),
+        CheckConstraint("data_class IN ('public', 'internal', 'confidential')", name="ck_voice_transcripts_class"),
+        CheckConstraint("(status = 'unverified' AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+                        "(status <> 'unverified' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL)",
+                        name="ck_voice_transcripts_decision"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    voice_event_id: Mapped[int] = mapped_column(ForeignKey("voice_events.id"))
+    version_no: Mapped[int] = mapped_column(Integer)
+    previous_id: Mapped[int | None] = mapped_column(ForeignKey("voice_transcripts.id"))
+    audio_sha256: Mapped[str] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    provider_id: Mapped[str] = mapped_column(String(64))
+    provider_version: Mapped[str] = mapped_column(String(64))
+    integration_mode: Mapped[str] = mapped_column(String(16))
+    data_class: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(String(500))
+    confidences: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+VOICE_TABLES = ("voice_channel_enrolments", "voice_events", "voice_transcripts")
+_ENROLMENT_REVOKE = (
+    "OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL AND NEW.channel = OLD.channel "
+    "AND NEW.channel_user_id = OLD.channel_user_id AND NEW.person_id = OLD.person_id "
+    "AND NEW.enrolled_at = OLD.enrolled_at")
+# The same statements as migration a7e3c5d29f14 (PostgreSQL); SQLite gets its own.
+VOICE_IMMUTABLE_PG = (
+    "CREATE FUNCTION voice_rows_immutable() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'voice channel rows are immutable (R-115)'; END $$",
+    "CREATE FUNCTION voice_enrolment_revoke() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF " + _ENROLMENT_REVOKE + " THEN RETURN NEW; END IF; "
+    "RAISE EXCEPTION 'a voice channel enrolment changes only by being revoked (R-115)'; END $$",
+    "CREATE TRIGGER voice_events_immutable BEFORE UPDATE OR DELETE ON voice_events FOR EACH ROW "
+    "EXECUTE FUNCTION voice_rows_immutable()",
+    "CREATE TRIGGER voice_transcripts_immutable BEFORE UPDATE OR DELETE ON voice_transcripts FOR EACH ROW "
+    "EXECUTE FUNCTION voice_rows_immutable()",
+    "CREATE TRIGGER voice_channel_enrolments_no_delete BEFORE DELETE ON voice_channel_enrolments FOR EACH ROW "
+    "EXECUTE FUNCTION voice_rows_immutable()",
+    "CREATE TRIGGER voice_channel_enrolment_revoke BEFORE UPDATE ON voice_channel_enrolments FOR EACH ROW "
+    "EXECUTE FUNCTION voice_enrolment_revoke()",
+)
+VOICE_IMMUTABLE_SQLITE = (
+    *(f"CREATE TRIGGER {t}_no_{op.lower()} BEFORE {op} ON {t} "
+      + _SQLITE_ABORT.format(f"{t} rows are immutable (R-115)")
+      for t in ("voice_events", "voice_transcripts") for op in ("UPDATE", "DELETE")),
+    "CREATE TRIGGER voice_channel_enrolments_no_delete BEFORE DELETE ON voice_channel_enrolments "
+    + _SQLITE_ABORT.format("voice_channel_enrolments rows are immutable (R-115)"),
+    "CREATE TRIGGER voice_channel_enrolment_revoke BEFORE UPDATE ON voice_channel_enrolments WHEN NOT ("
+    + _sqlite(_ENROLMENT_REVOKE) + ") "
+    + _SQLITE_ABORT.format("a voice channel enrolment changes only by being revoked (R-115)"),
+)
+for _stmt in VOICE_IMMUTABLE_PG:
+    event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in VOICE_IMMUTABLE_SQLITE:
     event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))

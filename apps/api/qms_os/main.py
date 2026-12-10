@@ -34,6 +34,7 @@ from .evidence.local import EVIDENCE_ENV, LocalContentStore
 from .policy import Mode, load_context
 from .providers.gateway import ProviderGateway
 from .providers.registry import default_registry
+from .providers.speech import default_speech_registry
 from .services.common import ServiceError
 from .timeutil import utcnow
 
@@ -92,6 +93,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.state.auth = AuthContext(box=box, limits=auth_limits or AuthLimits(), now=now)
     app.state.test_identity = identity_provider
     app.state.providers = ProviderGateway(default_registry(policy_ctx.mode), app.state.sessionmaker)
+    app.state.speech = default_speech_registry(policy_ctx.mode)     # MVP-3 slice 1: simulated only (R-115)
     app.state.evidence_store = _evidence_store(policy_ctx.mode, os.environ if env is None else env, evidence_store)
     app.state.retrieval_adapter = None          # tests may set a factory (session -> RetrievalAdapter); answer_routes
 
