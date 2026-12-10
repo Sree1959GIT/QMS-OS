@@ -245,13 +245,15 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
     add(refs(("U", "| A27 | WeKnora")), "WeKnora `v0.8.2` (commit `3e8b0bfc`) is licensed MIT, with listed exceptions", V,
         "`LICENSE` at the tag, read 2026-10-07; notices read 2026-10-09", "slice 3b; MVP-2")
     add(refs(("U", "| A27 | WeKnora")), "Services and images in WeKnora's `docker-compose.yml`", V,
-        "`docker-compose.yml` at the tag, read 2026-10-07 (which are optional profiles: not verified)", "slice 3b; MVP-2")
+        "`docker-compose.yml` at the tag, read 2026-10-07; which are optional profiles read 2026-12-10", "slice 3b; MVP-2")
     add(refs(("U", "| A27 | WeKnora")), "WeKnora model defaults; retrieval and ACL features", N,
         "not researched (R-28: no Tier C claim for its own sake)", "slice 3b; MVP-2")
     add(refs(("U", "| Component (as stated) |")), "WeKnora's third-party notices and `licenses/` files", V,
         "files at `3e8b0bfc`, read 2026-10-09", "slice 3b; MVP-2")
-    add(refs(("U", "carry their own licences, which are")), "Licences of the images in WeKnora's compose file", N,
-        "not read", "slice 3b; MVP-2")
+    add(refs(("U", "carry their own licences, which are"), ("U", "### WeKnora spike images (read 2026-12-10)")),
+        "Licences of the images in WeKnora's compose file", V,
+        "the five default-set images only: licence files at the components' tags and registry metadata, read 2026-12-10 "
+        "(the other profiles' images not verified)", "MVP-2 slice 8")
     add(refs(("U", "| A28 | Hermes agent")), "Hermes agent `v2026.9.24` (commit `f97608f1`) is licensed MIT", V,
         "`LICENSE` at the tag, read 2026-10-07", "MVP-2")
     add(refs(("U", "| A28 | Hermes agent")), "Hermes skills, `skills.write_approval`, Telegram gateway", N,
@@ -391,6 +393,15 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "Chromium keeps and sends the Secure session cookie set over plain http://127.0.0.1", V,
         "browser test `apps/admin-web/e2e/signin.spec.ts`: local run 2026-10-21 (Windows 11, Chromium 153) and " + CI +
         "; Chromium only, loopback only", "MVP-1 (admin web UI, slice 10b)")
+
+    add(refs(("U", "- **Sandbox.** `WEKNORA_SANDBOX_DOCKER_ENABLED` defaults to `false`"),
+             ("U", "- **Skills and agent tools.** Skill bundles can be uploaded")),
+        "WeKnora's sandbox can be switched on in its settings screen; skill bundles can be fetched from GitHub", V,
+        "compose defaults and comments at `3e8b0bfc`, read 2026-12-10 (WeKnora's code not read; C-100 stays open)",
+        "MVP-2 slice 8")
+    add(refs(("U", "attached only to an internal network, so a host-side adapter")),
+        "Docker publishes no ports from a container attached only to an internal network", N,
+        "not read in Docker's documentation and not tried on this host", "MVP-2 slice 8")
 
     # ---- output ----
     lines = [

@@ -9,18 +9,19 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `1d09734` (squash merge of pull request #54, MVP-2 slice 6, the agent-channel
-  contract, chat simulator and consistency check; R-100 Accepted by the Admin 2026-12-09 with it), on top of `4254e29`
-  (pull request #53, slices 4 (rest) and 5). Work in progress: branch `feat/mvp2-slices7-9` from `1d09734` (local, not
-  pushed): R-100 marked Accepted, then MVP-2 slice 7 (R-101 Proposed); slices 8 and 9 not started (see *Verified
-  state*). Re-verify branch, HEAD and working tree with Git at
-  session start; this file may be stale.
+- Baseline recorded here: `main` at `80b52f8` (squash merge of pull request #55, 2026-12-10: R-100 marked Accepted
+  and MVP-2 slice 7, the skill registry and role profiles; R-101 Accepted by the Admin 2026-12-10 with it), on top of
+  `1d09734` (pull request #54, slice 6). Work in progress: branch `docs/r16-weknora-decision` from `80b52f8`
+  (documentation only; pushed with a pull request to `main` on 2026-12-10, not merged): R-101 marked Accepted, the
+  R-16 options for the slice 8 spike, and the Admin's choice of option C (R-16 Proposed; accepted when the pull
+  request is merged); slice 8 deferred, slice 9 next (see *Verified state*). Re-verify branch, HEAD and working tree with Git at session
+  start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
   2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53); slice 6 merged (pull
-  request #54); slice 7 done on `feat/mvp2-slices7-9` (not pushed); slices 8 and 9 not started.
+  request #54); slice 7 merged (pull request #55); slices 8 and 9 not started.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -28,7 +29,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slices 7 to 9 (2026-12-09, local on `feat/mvp2-slices7-9`, not pushed).** The Admin's task: work through
+- **MVP-2 slices 7 to 9 (2026-12-09, on `feat/mvp2-slices7-9`; slice 7 merged as `80b52f8`, pull request #55,
+  2026-12-10).** The Admin's task: work through
   slices 7, 8 and 9 in order, stopping on a decision that changes security, access control, audit or retention, or on
   a new external service, paid API or credential. Scope and exit, quoted from *MVP-2 plan* in `docs/ROADMAP.md`:
   - Slice 7: "Hermes quality and project profiles and the skill registry as governed records ((f); R-92)". Exit: "A
@@ -50,7 +52,7 @@ Each item says how it was verified.
     and `POST /api/v1/org/agents/{id}/role-profile` and `.../role-profile/detach` (org admin); migration
     `e5b19c3a7d42` (eight additive tables, triggers, R-63 allowlist extended by name); `documents/service.py` flags
     skill versions when their source revision is superseded or made obsolete. Choices ADR 0009 (f) leaves open: R-101
-    (Proposed). Tests `apps/api/tests/test_skills.py` (36 on SQLite; 14 of them, plus the migration up/refused-down
+    (Accepted, Admin, 2026-12-10, via pull request #55). Tests `apps/api/tests/test_skills.py` (36 on SQLite; 14 of them, plus the migration up/refused-down
     test, also from `test_postgres.py`): every manifest field required; proposed by MA, reviewed and approved by the
     process owner; the author refused as reviewer (`self`) and as approver (`self`); non-owners `not_qualified`; stale
     step-up 401; wrong digest `digest_mismatch`; superseding FXD-01 rev B and obsoleting FXD-05 add flag rows while
@@ -71,13 +73,25 @@ Each item says how it was verified.
     `apps/api/tests` and `apps/api/migrations` (one folder each): "no leaks found". Known limits: the profile's
     narrower ceiling is a declared bound only (R-101; `agent_access` uses the agent's own ceiling); a skill's process
     owner is the department head until R-4; no list routes or UI; the statement-capture guard covers the functions it
-    calls, not code added later elsewhere. CI has not run this branch.
-  - **Slice 8: not started (stopped).** Its pre-run conditions (R-84) need WeKnora's own containers (the compose file
+    calls, not code added later elsewhere. CI: pull request #55's run 48450666850, all eight jobs passed (read with
+    `gh pr checks 55`, 2026-12-10; logs not read).
+  - **Slice 8: deferred (R-16 option C, Admin, 2026-12-10).** Its pre-run conditions (R-84) need WeKnora's own containers (the compose file
     at `v0.8.2` defines several services, A27) pulled and run on this host: new external services, whose container
     scope (R-16) is not decided and whose image licences are not verified (C-102). The task says to stop on a new
     external service, so no image was pulled and nothing was installed or run. The Admin decides R-16 and authorises
-    the pulls (exact images and digests) before the spike can start.
-  - **Slice 9: not started**, because the task stops at slice 8. Its evidence also needs CI runs of the branch, which
+    the pulls (exact images and digests) before the spike can start. **R-16 options (2026-12-10, on
+    `docs/r16-weknora-decision`, documentation only, nothing pulled or run):** the five default-set images (no compose
+    profile: `weknora-app`, `weknora-ui`, `weknora-docreader`, `paradedb/paradedb`, `redis`) read from WeKnora's
+    repository at `3e8b0bfc` and the registries with tag, index and amd64 digests, licence from the source, purpose,
+    ports and offline use (`docs/UPSTREAMS.md`, *WeKnora spike images*; C-102 now verified for those five). Findings:
+    ParadeDB and EbookLib (inside `docreader`) are AGPL-3.0; the sandbox can be switched on in WeKnora's settings
+    screen; no compose switch turns skill installation off; an `internal` network publishes no ports (not tried).
+    Options A (full default set), B (reduced set, no UI) and C (defer slice 8, do slice 9 first) in R-16;
+    recommendation C now, then B, re-pinned. **The Admin chose option C on 2026-12-10:** slice 8 is deferred and
+    slice 9 comes next; option B stays the plan for slice 8 later, re-pinned to the WeKnora release current then,
+    with the image list re-read and the pulls authorised first. R-16 stays Proposed until the pull request that
+    records the choice is merged.
+  - **Slice 9: not started; next** (R-16 option C). The earlier task stopped at slice 8. Its evidence also needs CI runs of the branch, which
     need a push.
 - **MVP-2 slice 6 (2026-12-09, merged as `1d09734`, pull request #54; mode `simulated`, synthetic only):** `qms_os/channels/`:
   the `InboundAgentEvent` / `DualPayloadAgentResponse` contract (`contract.py`), the simulator (`simulator.py`) over
@@ -254,7 +268,7 @@ Each item says how it was verified.
 - Python 3.11 on PostgreSQL: `test-py311` covers the SQLite suite only; no local 3.11 interpreter is installed.
 - Upstream matrix (`docs/UPSTREAMS.md`, *Claims register*): Ollama outbound calls beyond the source at `0d0720e5`;
   `gemma4:12b` audio; Tier C feature claims (Hermes, Hindsight, WeKnora); Digital-Secretary; Telegram terms; the
-  licences of the images in WeKnora's compose file. Model fit on the 12 GB VRAM host is a measurement (slice 4).
+  licences of the images in WeKnora's compose file beyond the five default-set images (read 2026-12-10). Model fit on the 12 GB VRAM host is a measurement (slice 4).
 - All live integrations (mail, Telegram, model providers/Ollama, Hermes, WeKnora, Hindsight).
 - Model-provider contract: simulated providers only; Ollama's cloud-tag naming rule, any real endpoint, whether an
   `org_private` endpoint is private, keys, spend caps and speech providers. The gateway is an application-level
@@ -274,13 +288,11 @@ Each item says how it was verified.
 - **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
   as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
   it).
-- **R-101 (Proposed):** the skill registry and role profile choices ADR 0009 (f) leaves open (who proposes, reviews
-  and approves skill versions and role profiles, reads, attachment, flags, and reading "only narrows" together with
-  "no access decision reads the tables": a profile can never widen, and access decisions keep using the agent's own
-  ceiling). Security-relevant; it adds rules for new records and changes no existing grant or decision. The Admin
-  accepts or rejects it with the pull request.
-- **Slice 8 blocked on the Admin:** R-16 (container scope for WeKnora's services) and authorisation to pull and run
-  the pinned images; see *Verified state*.
+- **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
+- **R-16 (container scope for WeKnora's services):** the Admin chose option C on 2026-12-10 (defer slice 8, do
+  slice 9 next; option B later, re-pinned); Proposed until the pull request recording it is merged, which accepts
+  it. Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
+  installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
@@ -313,11 +325,13 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-slices7-9` (R-100 Accepted; slice 7; R-101 Proposed) and decides whether to push it
-   and open a pull request.
-2. The Admin decides R-16 for the WeKnora spike's services and authorises the image pulls; then slice 8 (R-84), then
-   slice 9 (exit evidence, R-95), which also needs CI runs of the branch.
-3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+1. The Admin reviews and merges the pull request for `docs/r16-weknora-decision` (R-101 Accepted; R-16 option C,
+   accepted on merge).
+2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95), which also needs CI runs, and records that the WeKnora
+   spike has not run.
+3. Slice 8 later, as R-16 option B: re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+   authorisation for the exact pulls first.
+4. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
