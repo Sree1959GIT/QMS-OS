@@ -127,6 +127,22 @@ def test_the_claims_register_scans_the_mvp1_exit_and_demo_documents():
     assert any("`MVP1-EXIT.md:" in r for r in rows) and any("`DEMO.md:" in r for r in rows)
 
 
+def test_the_claims_register_scans_the_mvp2_exit_document():
+    """R-102 (Proposed; MVP-2 slice 9): MVP2-EXIT.md is a claim source like MVP1-EXIT.md; its WeKnora and Hermes
+    statements are restatements of C-100 and C-104, so those rows cite it."""
+    from qms_superadmin import claims_register
+    tree = ast.parse((PKG / "claims_register.py").read_text(encoding="utf-8"))
+    files = next(n.value for n in ast.walk(tree)
+                 if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "FILES" for t in n.targets))
+    assert "MVP2-EXIT.md" in {v.value for v in files.values}
+    lines, _ = claims_register.build(REPO / "docs")
+    assert "`MVP2-EXIT.md`" in " ".join(lines[:9])
+    rows = {line.split(" | ")[0]: line for line in lines if line.startswith("| C-")}
+    cited = [r for r in rows.values() if "`MVP2-EXIT.md:" in r]
+    assert any("WeKnora model defaults; retrieval and ACL features" in r for r in cited)
+    assert any("Hermes skills, `skills.write_approval`, Telegram gateway" in r for r in cited)
+
+
 def test_scripts_make_no_network_calls_and_write_no_files():
     forbidden = ("socket", "urllib", "http.client", "requests", "httpx", ".write_text(", ".write_bytes(",
                  "open(", "mkdir(")

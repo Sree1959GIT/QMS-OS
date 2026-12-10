@@ -12,7 +12,8 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `80b52f8` (pull request #55, MVP-2 slice 7: the skill registry and role
+A synthetic-data backend prototype on `main` at `c38e0eb` (pull request #56, documentation only: R-101 Accepted and
+R-16 option C Accepted, slice 8 deferred; then `80b52f8`, pull request #55, MVP-2 slice 7: the skill registry and role
 profiles as governed records, R-101; then `1d09734`, pull request #54, MVP-2 slice 6: the agent-channel contract, chat
 simulator and consistency check, R-100; then `4254e29`, pull request #53, MVP-2 slices 4 (rest) and 5: cited answers,
 the golden set G1 to G17 and the tuning, R-99; then `d7bba03`, pull request #52, the browser-test server crash fix, R-98;
@@ -74,7 +75,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `80b52f8`)
+### Remaining before the MVP-0 exit (as of `c38e0eb`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -263,8 +264,8 @@ rest of slice 4 and slice 5 (the extractive cited-answer service, which the Admi
 `1d09734`; R-100 accepted with it). Slice 7 is merged (pull request #55, `80b52f8`; R-101 accepted with it, Admin,
 2026-12-10). Slice 8 (the WeKnora spike) is deferred: the Admin chose R-16 option C on 2026-12-10 (slice 9 next; slice 8 later as
 option B, WeKnora's default services without the UI, re-pinned to the release current then; images in
-`docs/UPSTREAMS.md`, *WeKnora spike images*; R-16 accepted when the pull request recording it is merged); slice 9 is
-next, not started. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
+`docs/UPSTREAMS.md`, *WeKnora spike images*; R-16 option C Accepted, Admin, 2026-12-10, via pull request #56, merged
+as `c38e0eb`); slice 9's evidence is written (`docs/MVP2-EXIT.md`, pull request #57 ready for review, CI run 48464977316 all eight jobs green, R-102 Proposed); the Admin decides the exit. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
 ingestion + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
 Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial." The design is
 `docs/adr/0009-mvp2-controlled-documents-and-cited-answers.md` (Proposed). Every slice uses synthetic fixtures
@@ -282,12 +283,12 @@ approved, as R-37 did for MVP-1. "Golden questions" are G1 to G17 in ADR 0009, s
 | 6 | `InboundAgentEvent` and `DualPayloadAgentResponse` contract, the chat simulator (mode `simulated`), the spoken-summary consistency check ((e); R-90, R-91) | All golden questions answered through `/api/v1/simulator/chat` and the CLI; a repeated event id returns the same response with no new audit event; a spoken summary with a number absent from the written response is `held`; an unknown or inactive principal is `refused` with no text. **Done** (pull request #54, merged as `1d09734`; `apps/api/tests/test_simulator.py`, also run on PostgreSQL from `test_postgres.py`): `qms_os/channels/` (the `InboundAgentEvent` / `DualPayloadAgentResponse` contract; the simulator, mode `simulated`; the consistency check), `POST /api/v1/simulator/chat` (the signed-in person, or the agent enrolled for them) and `python -m qms_os.channels chat` (the operator names the person); G1 to G17 through both, equal to the answer service's reply; a repeat replays the stored response byte for byte with no audit event, and a reused id from another principal or request is refused; a summary with a number absent from the written text is `held` (nothing released, audited `channel.response.held`); unknown, inactive, another person's or revoked principals are `refused` with no text (HTTP 403; not signed in 401). New table `agent_channel_events` (migration `d2a7c4e91f06`, additive, immutable rows). The choices ADR 0009 leaves open are R-100 (Accepted by the Admin, 2026-12-09, via pull request #54) |
 | 7 | Hermes quality and project profiles and the skill registry as governed records ((f); R-92) | A skill version with every manifest field is proposed, reviewed and approved by its process owner (author refused); superseding its source revision flags it for review without changing it; a mutation test shows no access decision reads the skill or profile tables; a profile only narrows an agent's ceiling. **Done** (pull request #55, merged as `80b52f8`; `apps/api/tests/test_skills.py`, also run on PostgreSQL from `test_postgres.py`): `qms_os/skills/` (manifests and digests, the propose / review / approve lifecycle, review flags, role profiles, attachment), `/api/v1/skills/versions`, `/api/v1/agent-role-profiles` and `/api/v1/org/agents/{id}/role-profile`; migration `e5b19c3a7d42` (eight additive tables, triggers). Superseding or obsoleting a source revision adds a flag row and leaves the version unchanged; statement capture over every access decision finds no read of the eight tables and catches two mutants; attaching a profile wider than the agent is refused (`widens`) and `agent_access` is unchanged. The choices ADR 0009 leaves open are R-101 (Accepted by the Admin, 2026-12-10, via pull request #55), including the reading that a profile's narrower ceiling is a declared bound, not enforced by the read path |
 | 8 | WeKnora spike behind `RetrievalAdapter` (evaluation only; (a); R-84). **Deferred** after slice 9 (R-16 option C, Admin, 2026-12-10); later as option B, re-pinned | The pre-run conditions in R-84 are met and recorded (digests, licences, sandbox and skill installation disabled, no egress); the golden set runs with parity to `pg-fts`, no disallowed chunk and reproducible spans, or the spike's failure is recorded. Not an MVP-2 exit item |
-| 9 | MVP-2 exit evidence and review (documentation; (h); R-95) | `docs/MVP2-EXIT.md` has an evidence row per exit criterion with test names, the PostgreSQL run of the golden set, CI runs and what is not verified; the Admin decides |
+| 9 | MVP-2 exit evidence and review (documentation; (h); R-95) | `docs/MVP2-EXIT.md` has an evidence row per exit criterion with test names, the PostgreSQL run of the golden set, CI runs and what is not verified; the Admin decides. **Evidence written** on `feat/mvp2-slice9-exit` (pull request #57 to `main`, ready for review, not merged; CI run 48464977316 all eight jobs `success`): `docs/MVP2-EXIT.md` with a row per exit criterion and scope item, the `pg-fts` golden set G1 to G17 passed on PostgreSQL, CI of the merged MVP-2 pull requests and of this branch; "WeKnora ingestion", the formats R-94 defers and WeKnora's parity marked deferred under R-16, not claimed; choices in R-102 (Proposed); the claims register scans the new file. MVP-2 not declared met: the Admin decides |
 
 Decisions before slice 1: ADR 0009 and R-83 to R-95 were accepted by the Admin on 2026-12-08 (pull request #49). Its
 five open questions were answered by the Admin on 2026-12-08 (formats, statuses, provisional threshold and chunk size,
 obsoletion, no department scope) and are written into the ADR and the rows. Still owed for later, unchanged: R-15 before any real document; R-16 for the
-spike's services (option C chosen 2026-12-10: spike deferred, option B later); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
+spike's services (option C Accepted 2026-12-10 via pull request #56: spike deferred, option B later); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
 
 ## Not approved / out of scope
 
