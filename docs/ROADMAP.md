@@ -14,7 +14,7 @@
 
 A synthetic-data backend prototype on `main` at `a4352e4` (pull request #57, MVP-2 slice 9: the exit evidence
 `docs/MVP2-EXIT.md`, R-102, Accepted with it; CI run 48464977316 on its head `455d3b1`, all eight jobs `success`; MVP-2
-proposed as met in R-103, Proposed, the Admin decides); then `c38e0eb` (pull request #56, documentation only: R-101
+met on the Admin's choice in R-103, 2026-12-10, Accepted on merge of the pull request for `docs/mvp2-exit-mvp3-plan`); then `c38e0eb` (pull request #56, documentation only: R-101
 Accepted and R-16 option C Accepted, slice 8 deferred; then `80b52f8`, pull request #55, MVP-2 slice 7: the skill registry and role
 profiles as governed records, R-101; then `1d09734`, pull request #54, MVP-2 slice 6: the agent-channel contract, chat
 simulator and consistency check, R-100; then `4254e29`, pull request #53, MVP-2 slices 4 (rest) and 5: cited answers,
@@ -32,8 +32,8 @@ R-71). CI (read with `gh` on 2026-12-07; job conclusions only): all eight passed
 on pull request #46's head (run #99, the same tree as `bfd5c24`); the `main` run of `bfd5c24` (#100) failed job `e2e`
 only at first (the test server process ended with a segmentation fault), and its re-run (attempt 2) passed all eight. MVP-0: declared met (R-29). MVP-1:
 **declared met (R-82)**, by the Admin on 2026-12-07, on the evidence in `docs/MVP1-EXIT.md`. MVP-2: slices 1 to 7 and
-9 merged, slice 8 deferred (R-16 option C); exit evidence in `docs/MVP2-EXIT.md`; **proposed as met (R-103, Proposed;
-the Admin decides)**, with slice 8 an open item, not claimed. A local demo guide is
+9 merged, slice 8 deferred (R-16 option C); exit evidence in `docs/MVP2-EXIT.md`; **met on the Admin's choice (R-103,
+2026-12-10; Accepted on merge)**, with slice 8 an open item, not claimed. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
@@ -130,8 +130,8 @@ conclusion Success, total 1m 37s; jobs `test` (50s), `test-py311` (55s), `lint` 
 | Stage | Specification scope (summary) | Specification exit criteria | Known dependencies |
 |---|---|---|---|
 | MVP-1 (all slices on `main`; exit evidence in `docs/MVP1-EXIT.md`, not declared met) | Authentication (API, pull requests #10 and #18; sign-in UI in #42) and organisation Admin UI (departments, people, role and grant preview, selective agent enablement); PostgreSQL and object store; auditable, versioned workflow and template engine with human approvals; admin workflow proposal form using local model or rules | No self-approval; a proposed audit workflow fails completeness until the missing control is fixed | R-2, R-3; R-15 (with R-34); R-30 to R-64 (*MVP-1 plan* below) |
-| MVP-2 (slices 1 to 7 and 9 on `main`, slice 8 deferred under R-16; exit evidence in `docs/MVP2-EXIT.md`; proposed as met, R-103, not declared) | Evidence ingestion with citations for mixed document fixtures; QMS evidence; initial skills and agent profiles; messaging text simulator | Exact cited answer; approved-revision filter; cross-role denial | approved data classes; slice 8 (R-16 option B) |
-| MVP-3 (not started; decision pack ADR 0010, Proposed) | Voice messaging; local speech recognition and synthesis; full written answer plus a separately composed brief spoken explanation; human correction and provenance | Spoken and typed numerical consistency; read-it mode; reboot recovery | provider approvals |
+| MVP-2 (slices 1 to 7 and 9 on `main`, slice 8 deferred under R-16; exit evidence in `docs/MVP2-EXIT.md`; met on the Admin's choice, R-103, Accepted on merge) | Evidence ingestion with citations for mixed document fixtures; QMS evidence; initial skills and agent profiles; messaging text simulator | Exact cited answer; approved-revision filter; cross-role denial | approved data classes; slice 8 (R-16 option B) |
+| MVP-3 (not started; decision pack ADR 0010, options chosen 2026-12-10, Accepted on merge) | Voice messaging; local speech recognition and synthesis; full written answer plus a separately composed brief spoken explanation; human correction and provenance | Spoken and typed numerical consistency; read-it mode; reboot recovery | provider approvals |
 | MVP-4 | Read-only fixture mail, then one authorised live provider; isolated agent-memory banks and knowledge sync; corrective-action and customer-complaint flow end to end; limited role pack | Duplicate mail or update replay is safe; cross-bank memory access denied; external messages stay drafts until human review | provider approvals; scope statement below |
 | Production-1 | Full model registry with privacy and cost controls; approved role skill packs; organisation-wide RACI and ISO edition mapping; audit and management review; calendar and delegation; workflow simulation; security reviews and DLP policy | not stated separately; see the release blockers in specification section 12 | R-9 approved policy; D-07, D-08, D-12, D-13, D-15, D-16 |
 | Production-2 | Independent penetration, privacy and backup-restore drill; monitoring and alerting; retention and legal hold; RPO and RTO; performance benchmark; durable upgrades and migrations; staged rollout; optional components only after an explicit go/no-go and a separate threat model | not stated separately; see the release blockers in specification section 12 | D-14 |
@@ -269,7 +269,7 @@ rest of slice 4 and slice 5 (the extractive cited-answer service, which the Admi
 2026-12-10). Slice 8 (the WeKnora spike) is deferred: the Admin chose R-16 option C on 2026-12-10 (slice 9 next; slice 8 later as
 option B, WeKnora's default services without the UI, re-pinned to the release current then; images in
 `docs/UPSTREAMS.md`, *WeKnora spike images*; R-16 option C Accepted, Admin, 2026-12-10, via pull request #56, merged
-as `c38e0eb`); slice 9's evidence is merged (`docs/MVP2-EXIT.md`, pull request #57, `a4352e4`, CI run 48464977316 all eight jobs green; R-102 Accepted with it, Admin, 2026-12-10). The exit is proposed as met in R-103 (Proposed; the Admin decides), with slice 8 listed as an open item and not claimed. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
+as `c38e0eb`); slice 9's evidence is merged (`docs/MVP2-EXIT.md`, pull request #57, `a4352e4`, CI run 48464977316 all eight jobs green; R-102 Accepted with it, Admin, 2026-12-10). The Admin chose to declare the exit met in R-103 (2026-12-10; Accepted on merge), with slice 8 listed as an open item and not claimed. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
 ingestion + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
 Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial." The design is
 `docs/adr/0009-mvp2-controlled-documents-and-cited-answers.md` (Proposed). Every slice uses synthetic fixtures
@@ -294,17 +294,18 @@ five open questions were answered by the Admin on 2026-12-08 (formats, statuses,
 obsoletion, no department scope) and are written into the ADR and the rows. Still owed for later, unchanged: R-15 before any real document; R-16 for the
 spike's services (option C Accepted 2026-12-10 via pull request #56: spike deferred, option B later); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
 
-## MVP-3 plan (proposal; ADR 0010, R-104 to R-114, all Proposed)
+## MVP-3 plan (ADR 0010, R-104 to R-114; options chosen 2026-12-10, Accepted on merge)
 
-Status: **not approved, not started.** `docs/adr/0010-mvp3-voice-answers-and-review-screens.md` (Proposed, Claude
-Code, 2026-12-10) proposes the goal, scope, slices with exit criteria and voice golden cases V1 to V11; the open
-decisions are R-104 to R-114, each with options and a recommended conservative choice. Scope and exit as in
+Status: **not started; approved when the pull request merges.** `docs/adr/0010-mvp3-voice-answers-and-review-screens.md`
+(Proposed, Claude Code, 2026-12-10) gives the goal, scope, slices with exit criteria and voice golden cases V1 to
+V11; the decisions are R-104 to R-114. The Admin chose the recommended option for each on 2026-12-10 (R-103 declare met now; R-104 B; R-105 B; R-106 B; R-107 A; R-108 A; R-109 A; R-110 A; R-111 A; R-112 A then B; R-113 A; R-114 A before slice 6);
+they and the ADR become Accepted when the pull request merges. Scope and exit as in
 `docs/SPECIFICATION.md` line 164 and the MVP-3 row in *Later stages* above. The ADR marks each item's source: this
 file's MVP-3 row, the specification's section 8, `docs/MVP2-EXIT.md` (*Needed for later stages*), or new. New and not
 in the specification's MVP-3 scope: the admin web list and review screens for documents, revisions, skill versions and
 role profiles (R-112). Carried from MVP-2: slice 8, the WeKnora spike, under R-16 option B, inside the plan but not an
 MVP-3 exit item (R-113). Every proposed slice is `simulated` or `test` on synthetic fixtures; no live Telegram, speech
-model or credential. No dates. The slice table is in the ADR and is copied here only when the Admin approves it.
+model or credential. No dates. The slice table is in the ADR and is copied here after the merge.
 
 ## Not approved / out of scope
 
