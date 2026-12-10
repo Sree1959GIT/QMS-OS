@@ -22,7 +22,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
     FILES = {
         "U": "UPSTREAMS.md", "D": "DECISIONS.md", "H": "HANDOFF.md", "B": "BENCHMARK-PLAN.md",
         "A3": "adr/0003-auth-dev-identity.md", "A5": "adr/0005-provider-contract-and-egress.md", "L": "LOCAL-RUNTIME.md",
-        "R": "ROADMAP.md", "X": "MVP1-EXIT.md", "DM": "DEMO.md",
+        "R": "ROADMAP.md", "X": "MVP1-EXIT.md", "DM": "DEMO.md", "X2": "MVP2-EXIT.md",
     }
     TEXT = {k: (docs_dir / v).read_text(encoding="utf-8").splitlines() for k, v in FILES.items()}
     # the register itself is not a claim source: search UPSTREAMS only above it
@@ -246,7 +246,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "`LICENSE` at the tag, read 2026-10-07; notices read 2026-10-09", "slice 3b; MVP-2")
     add(refs(("U", "| A27 | WeKnora")), "Services and images in WeKnora's `docker-compose.yml`", V,
         "`docker-compose.yml` at the tag, read 2026-10-07; which are optional profiles read 2026-12-10", "slice 3b; MVP-2")
-    add(refs(("U", "| A27 | WeKnora")), "WeKnora model defaults; retrieval and ACL features", N,
+    add(refs(("U", "| A27 | WeKnora"), ("X2", "WeKnora's retrieval and ACL features are not verified (C-100)")),
+        "WeKnora model defaults; retrieval and ACL features", N,
         "not researched (R-28: no Tier C claim for its own sake)", "slice 3b; MVP-2")
     add(refs(("U", "| Component (as stated) |")), "WeKnora's third-party notices and `licenses/` files", V,
         "files at `3e8b0bfc`, read 2026-10-09", "slice 3b; MVP-2")
@@ -256,7 +257,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "(the other profiles' images not verified)", "MVP-2 slice 8")
     add(refs(("U", "| A28 | Hermes agent")), "Hermes agent `v2026.9.24` (commit `f97608f1`) is licensed MIT", V,
         "`LICENSE` at the tag, read 2026-10-07", "MVP-2")
-    add(refs(("U", "| A28 | Hermes agent")), "Hermes skills, `skills.write_approval`, Telegram gateway", N,
+    add(refs(("U", "| A28 | Hermes agent"), ("X2", "and the Hermes Telegram gateway are not verified (C-104)")),
+        "Hermes skills, `skills.write_approval`, Telegram gateway", N,
         "not researched (R-28)", "MVP-2")
     add(refs(("U", "| A10 | Hindsight")), "Hindsight `v0.10.2` (commit `5fc4ce20`) is licensed MIT; README image `:latest`", V,
         "`LICENSE` and README at the tag, read 2026-10-07", "MVP-4")
@@ -408,7 +410,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "## Claims register (slice 2 labelling pass; added 2026-10-13)",
         "",
         "Every statement in `docs/` (this file, `ROADMAP.md`, `DECISIONS.md`, `HANDOFF.md`, `BENCHMARK-PLAN.md`, `adr/`,",
-        "`LOCAL-RUNTIME.md`, `MVP1-EXIT.md` and `DEMO.md` (both since 2026-10-22); there is no README) that asserts a",
+        "`LOCAL-RUNTIME.md`, `MVP1-EXIT.md` and `DEMO.md` (both since 2026-10-22), `MVP2-EXIT.md` (since 2026-12-10,",
+        "R-102); there is no README) that asserts a",
         "feature, capability, licence, version or behaviour of an",
         "upstream or service, at the line where it stands (regenerated with `qms_superadmin claims-register`; R-28).",
         "about QMS OS's own code are covered by its tests and are not listed. **Verified** names the source already in the",

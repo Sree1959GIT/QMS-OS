@@ -91,8 +91,32 @@ Each item says how it was verified.
     slice 9 comes next; option B stays the plan for slice 8 later, re-pinned to the WeKnora release current then,
     with the image list re-read and the pulls authorised first. R-16 option C was Accepted when pull request #56
     merged (`c38e0eb`, 2026-12-10).
-  - **Slice 9: not started; next** (R-16 option C). The earlier task stopped at slice 8. Its evidence also needs CI runs of the branch, which
-    need a push.
+  - **Slice 9: in progress** on `feat/mvp2-slice9-exit` (R-16 option C). Scope and exit, quoted from *MVP-2 plan* in
+    `docs/ROADMAP.md` before anything else of slice 9 was written (2026-12-10):
+    - Slice 9: "MVP-2 exit evidence and review (documentation; (h); R-95)". Exit: "`docs/MVP2-EXIT.md` has an
+      evidence row per exit criterion with test names, the PostgreSQL run of the golden set, CI runs and what is not
+      verified; the Admin decides".
+    - The MVP-2 scope and exit it reports on (ROADMAP, quoting `docs/SPECIFICATION.md` line 162): "WeKnora ingestion
+      + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
+      Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial."
+    - The Admin's task (2026-12-10): exactly slice 9, nothing from slice 8 or MVP-3; any exit criterion or scope item
+      that depends on slice 8 is marked deferred under R-16, not claimed; a decision ADR 0009 does not settle becomes
+      the next R-number (Proposed) with the conservative option; CI runs come from a pushed branch with a draft pull
+      request to `main`, not merged.
+    - **Done locally** (mode `test`/`simulated`, synthetic only): `docs/MVP2-EXIT.md` (an evidence row per exit
+      criterion and per scope item with test names, the PostgreSQL run of the golden set, CI runs of the merged MVP-2
+      pull requests, what is deferred and not verified; it does not declare MVP-2 met). "WeKnora ingestion", the
+      formats R-94 defers to the spike and WeKnora's parity are marked **deferred under R-16**, not claimed. Choices
+      ADR 0009 leaves open: R-102 (Proposed). Code: `qms_superadmin/claims_register.py` scans `MVP2-EXIT.md` (C-100
+      and C-104 cite it); test `test_superadmin.py::test_the_claims_register_scans_the_mvp2_exit_document`. Results
+      (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`): `scripts\run-tests.bat` `919 passed, 36 skipped, 1 warning in 261.55s`;
+      `scripts\run-pg-tests.bat` (marker, `PYTEST_ADDOPTS=-rA`) `194 passed, 953 deselected` with
+      `test_golden_question[G1-pg-fts]` to `[G17-pg-fts]` all `PASSED`; `scripts\run-pg-tests.bat full`
+      `1147 passed, 1 warning in 1005.42s`; `pnpm run build` then `pnpm run e2e` `11 passed (2.3m)`;
+      `scripts\run-lint.bat` clean (mypy 106 source files); claims-register and housekeeping "findings: 0";
+      gitleaks 8.30.1 `dir` on `docs`, `apps/api/qms_superadmin` and `apps/api/tests` (one folder each): "no leaks
+      found". All exit 0. CI of the branch: recorded after the push (next commit). CI job logs are now readable
+      with the authenticated `gh` CLI (summary lines read; per-test lists not read).
 - **MVP-2 slice 6 (2026-12-09, merged as `1d09734`, pull request #54; mode `simulated`, synthetic only):** `qms_os/channels/`:
   the `InboundAgentEvent` / `DualPayloadAgentResponse` contract (`contract.py`), the simulator (`simulator.py`) over
   the `extractive/1` answer service, and the spoken-summary consistency check (`consistency.py`, R-91);
@@ -289,6 +313,9 @@ Each item says how it was verified.
   as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
   it).
 - **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
+- **R-102 (MVP-2 exit evidence choices, slice 9):** Proposed (Claude Code, 2026-12-10); the Admin decides.
+- **MVP-2 exit:** evidence in `docs/MVP2-EXIT.md`; not declared met; the Admin decides (WeKnora spike deferred
+  under R-16).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -325,8 +352,8 @@ Each item says how it was verified.
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
 1. Done: pull request #56 merged (`c38e0eb`; R-101 Accepted; R-16 option C Accepted).
-2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95), which also needs CI runs, and records that the WeKnora
-   spike has not run.
+2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95; R-102 Proposed) on `feat/mvp2-slice9-exit`, draft pull
+   request to `main`; the Admin reviews it, decides R-102 and decides whether MVP-2 is met.
 3. Slice 8 later, as R-16 option B: re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 4. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
