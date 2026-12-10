@@ -18,7 +18,18 @@ from sqlalchemy.orm import Session
 from ..models import EvidenceObject, User
 from ..services import access as ACC
 from ..services.common import AuditedRefusal, NotFound, RuleViolation, ServiceError, log
-from .contract import DOCX, HASH_RE, MAX_BYTES, MIME_TYPES, EvidenceStore, IntegrityFailure, ObjectMissing, StoreRefused
+from .contract import (
+    AUDIO_MAX_BYTES,
+    DOCX,
+    HASH_RE,
+    MAX_BYTES,
+    MIME_TYPES,
+    OGG,
+    EvidenceStore,
+    IntegrityFailure,
+    ObjectMissing,
+    StoreRefused,
+)
 from .local import sha256_of
 
 NOT_FOUND = "evidence not found"
@@ -38,6 +49,16 @@ class EvidenceIntegrityError(AuditedRefusal):
         self.detail = {"sha256": sha256}
 
 
+def ogg_opus_header_ok(data: bytes) -> bool:
+    """The first Ogg page (RFC 3533: capture pattern ``OggS``, version 0, beginning-of-stream flag) holds a packet
+    that starts with the Opus identification header magic ``OpusHead`` (RFC 7845, section 5.1). A header check, as
+    for PDF and PNG: no audio is decoded, and the page checksum is not verified (R-115)."""
+    if len(data) < 27 or data[:4] != b"OggS" or data[4] != 0 or not data[5] & 0x02:
+        return False
+    start = 27 + data[26]
+    return data[start:start + 8] == b"OpusHead"
+
+
 def check_content(data: bytes, mime: str) -> None:
     """The declared MIME type must be allowed and must match the content (R-50)."""
     if mime not in MIME_TYPES:
@@ -50,6 +71,12 @@ def check_content(data: bytes, mime: str) -> None:
             docx_preflight(data)
         except ParseRefused as e:
             raise RuleViolation(f"the DOCX is refused: {e}") from None
+        return
+    if mime == OGG:                              # R-107 A, R-115: the container header only; nothing is decoded
+        if len(data) > AUDIO_MAX_BYTES:
+            raise RuleViolation(f"an audio original may hold at most {AUDIO_MAX_BYTES} bytes")
+        if not ogg_opus_header_ok(data):
+            raise RuleViolation("the content is not an Ogg container starting with an Opus identification header")
         return
     if mime in MAGIC:
         if not data.startswith(MAGIC[mime]):

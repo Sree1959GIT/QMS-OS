@@ -10,6 +10,17 @@ quotes are re-checked against the originals. Audit events have actor kind "opera
 --event-id a new id is generated, so sending the same id again replays the stored response.
 
 Exit codes: 0 answered or no authorised source; 2 refused (or a bad request); 3 held.
+
+The simulated voice channel (MVP-3 slice 1; ADR 0010 (a); R-104 B, R-115), as the operator on the host:
+
+  voice-enrol --channel-user-id N --person-email E      enrol a numeric channel user id for a person
+  voice-revoke --channel-user-id N --reason TEXT        revoke that enrolment
+  voice --fixture V1 [--channel-user-id N] [--display-name NAME] [--event-id ID] [--update-id ID]
+        [--session-id ID]
+      send the synthetic recording of a voice case (V1 to V6) as one voice message and print the receipt as JSON
+      (ASCII). Only the generated fixtures can be sent: no audio file is read. The sender is the channel user id; the
+      display name is passed on and never used. Needs QMS_EVIDENCE_DIR. Exit codes: 0 receipt; 2 refused or a bad
+      request.
 """
 from __future__ import annotations
 
@@ -29,7 +40,11 @@ from ..evidence.contract import StoreRefused
 from ..evidence.local import EVIDENCE_ENV, LocalContentStore
 from ..models import User
 from ..policy import Mode, load_context
+from ..providers.speech import default_speech_registry
+from ..services.common import ServiceError
 from ..timeutil import utcnow
+from . import voice as VOICE
+from . import voice_fixtures as VF
 from .contract import CHANNEL_SIMULATOR, DualPayloadAgentResponse, InboundAgentEvent, PrincipalRef
 from .simulator import EventInProgress, handle, refuse
 
@@ -47,7 +62,41 @@ def _parser() -> argparse.ArgumentParser:
     chat.add_argument("--session-id", default="cli")
     chat.add_argument("--historical", action="store_true")
     chat.add_argument("--as-of", type=date.fromisoformat)
+    enrol = sub.add_parser("voice-enrol", help="enrol a numeric channel user id for a person (simulated channel)")
+    enrol.add_argument("--channel-user-id", required=True)
+    enrol.add_argument("--person-email", required=True)
+    rev = sub.add_parser("voice-revoke", help="revoke a channel user id's enrolment (simulated channel)")
+    rev.add_argument("--channel-user-id", required=True)
+    rev.add_argument("--reason", required=True)
+    voice = sub.add_parser("voice", help="send a synthetic voice fixture and print the receipt")
+    voice.add_argument("--fixture", required=True, choices=sorted(VF.BY_ID))
+    voice.add_argument("--channel-user-id")
+    voice.add_argument("--display-name")
+    voice.add_argument("--event-id")
+    voice.add_argument("--update-id")
+    voice.add_argument("--session-id", default="cli")
     return ap
+
+
+def _voice(s, args, store) -> tuple[int, dict | None]:
+    if args.cmd == "voice-enrol":
+        person = s.scalar(select(User).where(func.lower(User.email) == args.person_email.strip().lower()))
+        if person is None:
+            raise ValueError("no person with that e-mail address")
+        row = VOICE.enrol(s, args.channel_user_id, person)
+        return 0, {"enrolment_id": row.id, "channel": row.channel, "channel_user_id": row.channel_user_id,
+                   "person_id": row.person_id}
+    if args.cmd == "voice-revoke":
+        row = VOICE.revoke(s, args.channel_user_id, args.reason)
+        return 0, {"enrolment_id": row.id, "revoked": True}
+    case = VF.BY_ID[args.fixture]
+    event_id = args.event_id or f"cli-voice-{uuid.uuid4().hex}"
+    msg = VOICE.InboundVoiceMessage(
+        event_id=event_id, channel_message_id=args.update_id or event_id, session_id=args.session_id,
+        channel_user_id=args.channel_user_id, received_at=utcnow(), audio=VF.recording(case.case_id),
+        audio_mime="audio/ogg", duration_ms=case.duration_ms, display_name=args.display_name)
+    receipt = VOICE.receive(s, msg, store, default_speech_registry(Mode.TEST).recognizer())
+    return (2 if receipt["status"] == "refused" else 0), receipt
 
 
 def main(argv: list[str] | None = None, env=None, today: Callable[[], date] = date.today,
@@ -61,7 +110,6 @@ def main(argv: list[str] | None = None, env=None, today: Callable[[], date] = da
         if mode is Mode.OPERATIONAL:
             print("refused: the chat simulator runs in demo or test mode only (synthetic fixtures)", file=sys.stderr)
             return 2
-        event_id = args.event_id or f"cli-{uuid.uuid4().hex}"
         folder = env.get(EVIDENCE_ENV, "").strip()
         store = LocalContentStore(folder, qms_mode=mode.value) if folder else None
         own = engine is None
@@ -70,6 +118,12 @@ def main(argv: list[str] | None = None, env=None, today: Callable[[], date] = da
         try:
             with make_sessionmaker(engine)() as s:
                 s.info.update(actor_kind="operator", channel="cli")
+                if args.cmd != "chat":
+                    rc, body = _voice(s, args, store)
+                    s.commit()
+                    print(json.dumps(body, ensure_ascii=True, sort_keys=True), file=out)
+                    return rc
+                event_id = args.event_id or f"cli-{uuid.uuid4().hex}"
                 person = s.scalar(select(User).where(func.lower(User.email) == args.person_email.strip().lower()))
                 event = InboundAgentEvent(
                     event_id=event_id, channel=CHANNEL_SIMULATOR, channel_message_id=event_id,
@@ -83,7 +137,7 @@ def main(argv: list[str] | None = None, env=None, today: Callable[[], date] = da
         finally:
             if own:
                 engine.dispose()
-    except (ValueError, EventInProgress, StoreRefused) as e:
+    except (ValueError, EventInProgress, StoreRefused, ServiceError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
     print(json.dumps(resp.body(), ensure_ascii=True, sort_keys=True), file=out)

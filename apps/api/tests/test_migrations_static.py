@@ -30,6 +30,8 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "skills_immutable", "skill_versions_no_delete", "skill_version_approvals_immutable",
     "skill_review_flags_immutable", "agent_role_profiles_no_delete", "agent_role_profile_skills_immutable",
     "agent_role_profile_approvals_immutable", "agent_profile_attachments_no_delete",     # R-92, R-101
+    "voice_rows_immutable", "voice_enrolment_revoke", "voice_events_immutable", "voice_transcripts_immutable",
+    "voice_channel_enrolments_no_delete", "voice_channel_enrolment_revoke",                # R-115
 }
 # R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
 # Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
@@ -37,6 +39,11 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
 REVIEWED_CHANGES = {
     "c4e8a1f05b27_document_chunks_and_docx_evidence.py": {
         ("alter_column", "evidence_objects", "mime"),
+        ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+        ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+    },
+    # R-107 A, R-115 (the same review as R-94): the CHECK constraint is replaced by a superset adding audio/ogg
+    "a7e3c5d29f14_voice_events_and_transcripts.py": {
         ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
         ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
     },
@@ -144,6 +151,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
         DOCUMENTS_IMMUTABLE_PG,
         EVIDENCE_IMMUTABLE_PG,
         SKILLS_IMMUTABLE_PG,
+        VOICE_IMMUTABLE_PG,
         WORKFLOW_IMMUTABLE_PG,
     )
     expected = {"1145709a6ca6_evidence_store.py": EVIDENCE_IMMUTABLE_PG,
@@ -152,7 +160,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
                 "b7d41e9a2c63_controlled_documents.py": DOCUMENTS_IMMUTABLE_PG,
                 "c4e8a1f05b27_document_chunks_and_docx_evidence.py": CHUNKS_IMMUTABLE_PG,
                 "d2a7c4e91f06_agent_channel_events.py": AGENT_CHANNEL_IMMUTABLE_PG,
-                "e5b19c3a7d42_skill_registry_and_role_profiles.py": SKILLS_IMMUTABLE_PG}
+                "e5b19c3a7d42_skill_registry_and_role_profiles.py": SKILLS_IMMUTABLE_PG,
+                "a7e3c5d29f14_voice_events_and_transcripts.py": VOICE_IMMUTABLE_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)
@@ -181,3 +190,6 @@ def test_the_reviewed_mime_change_only_adds_the_docx_type():
     after = values(check_sql(trees["c4e8a1f05b27_document_chunks_and_docx_evidence.py"], "create_check_constraint"))
     assert after - before == {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
     assert before <= after
+    voice = values(check_sql(trees["a7e3c5d29f14_voice_events_and_transcripts.py"], "create_check_constraint"))
+    assert voice - after == {"audio/ogg"}                       # R-107 A, R-115: one audio type, nothing else
+    assert after <= voice

@@ -11,12 +11,18 @@ later, without a contract change.
 - ``written_response`` is the complete cited answer; ``spoken_summary`` is composed separately and never the written
   text read aloud. Both pass the consistency check (``channels/consistency.py``, R-91) before they are returned.
 - Answers are read-only in MVP-2, so ``approval_state`` is always ``not_applicable``.
+- Voice (MVP-3 slice 1; ADR 0010 (a); R-104 B, R-115): an event from a voice message also carries ``audio_sha256``
+  (the original in the evidence store), ``audio_mime`` and ``duration_ms``, all three or none, and its ``text`` is
+  the confirmed transcript only. The three fields enter the idempotency digest only when present, so the digest of
+  every text event is unchanged.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
+
+from ..evidence.contract import AUDIO_TYPES, HASH_RE
 
 CHANNEL_SIMULATOR = "simulator"
 INTEGRATION_MODE = "simulated"                     # CLAUDE.md: simulated | test | live; nothing here is live
@@ -25,6 +31,7 @@ APPROVAL_STATES = ("not_applicable", "draft_for_approval", "approved", "rejected
 NOT_GENERATED = "none"                             # generated_by of a refused response: nothing was composed (R-100)
 ID_PATTERN = re.compile(r"[A-Za-z0-9._:-]{1,128}")    # event, channel message and session ids
 MAX_TEXT = 500                                     # as POST /api/v1/answers
+MAX_VOICE_MS = 60_000                              # declared duration of a voice message (R-115)
 REFUSAL_REASONS = ("unknown_principal", "inactive_principal", "unknown_agent", "inactive_agent", "event_conflict",
                    "not_readable_now")
 
@@ -51,6 +58,9 @@ class InboundAgentEvent:
     historical: bool = False
     as_of: date | None = None       # only with historical
     integration_mode: str = INTEGRATION_MODE
+    audio_sha256: str | None = None   # voice only: the original in the evidence store (ADR 0010 (a))
+    audio_mime: str | None = None
+    duration_ms: int | None = None    # declared by the channel; nothing decodes the audio (R-107 A)
 
     def __post_init__(self):
         for name in ("event_id", "channel_message_id", "session_id"):
@@ -64,13 +74,25 @@ class InboundAgentEvent:
             raise ValueError("as_of is only allowed with historical search")
         if self.integration_mode != INTEGRATION_MODE:
             raise ValueError("only the simulated channel exists in MVP-2 (R-90)")
+        voice = (self.audio_sha256, self.audio_mime, self.duration_ms)
+        if any(v is not None for v in voice):
+            if any(v is None for v in voice):
+                raise ValueError("audio_sha256, audio_mime and duration_ms go together")
+            if not HASH_RE.fullmatch(self.audio_sha256 or ""):
+                raise ValueError("audio_sha256 must be a SHA-256 hex digest")
+            if self.audio_mime not in AUDIO_TYPES:
+                raise ValueError(f"audio_mime must be one of {', '.join(AUDIO_TYPES)}")
+            if not isinstance(self.duration_ms, int) or not 1 <= self.duration_ms <= MAX_VOICE_MS:
+                raise ValueError(f"duration_ms must be 1 to {MAX_VOICE_MS}")
 
     def request_body(self) -> dict:
         """What the idempotency digest covers: everything but the receipt time."""
         return {"event_id": self.event_id, "channel": self.channel, "channel_message_id": self.channel_message_id,
                 "session_id": self.session_id, "principal": self.principal_ref.body(), "text": self.text,
                 "historical": self.historical, "as_of": self.as_of.isoformat() if self.as_of else None,
-                "integration_mode": self.integration_mode}
+                "integration_mode": self.integration_mode,
+                **({"audio_sha256": self.audio_sha256, "audio_mime": self.audio_mime, "duration_ms": self.duration_ms}
+                   if self.audio_sha256 is not None else {})}
 
 
 @dataclass(frozen=True)

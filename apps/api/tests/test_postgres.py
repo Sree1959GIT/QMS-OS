@@ -1003,3 +1003,67 @@ from test_skills import (  # noqa: E402,F401
     test_the_author_is_refused_as_reviewer_and_as_approver,
     test_the_guard_catches_a_mutation_that_reads_the_registry,
 )
+
+
+def test_voice_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration a7e3c5d29f14 (R-107 A, R-115), up from e5b19c3a7d42: the three voice tables and their triggers
+    appear; an evidence row of type audio/ogg is accepted only after it (the replaced CHECK), and another audio type
+    still is not; an enrolment row can be added and then neither deleted nor changed except by revoking it; the
+    downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    ogg = text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, stored_at) "
+               "values (:h, 1, :m, :u, 'confidential', true, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "e5b19c3a7d42")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(ogg, {"h": "a" * 64, "m": "audio/ogg", "u": user})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "a7e3c5d29f14")
+            from qms_os.models import VOICE_TABLES
+            tables = set(conn.scalars(text("select tablename from pg_tables where schemaname = 'public'")))
+            assert set(VOICE_TABLES) <= tables
+            conn.execute(ogg, {"h": "a" * 64, "m": "audio/ogg", "u": user})
+            conn.execute(text("insert into voice_channel_enrolments (channel, channel_user_id, person_id, "
+                              "enrolled_at) values ('simulator-voice', '700001', :u, now())"), {"u": user})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(ogg, {"h": "b" * 64, "m": "audio/mpeg", "u": user})
+        for sql in ("delete from voice_channel_enrolments", "update voice_channel_enrolments set person_id = 1 + 0"):
+            with pytest.raises(DBAPIError, match="R-115"), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pg.begin() as conn:
+            conn.execute(text("update voice_channel_enrolments set revoked_at = now(), revoke_reason = 'x'"))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "e5b19c3a7d42")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "a7e3c5d29f14"
+            assert conn.scalar(text("select count(*) from voice_channel_enrolments")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+# The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.
+from test_voice import (  # noqa: E402,F401
+    test_a_display_name_alone_is_refused_with_no_text,
+    test_a_repeated_update_id_gives_one_event_and_one_work_item,
+    test_a_repeated_update_through_the_cli_replays_the_receipt,
+    test_a_reused_update_id_or_event_id_with_another_request_is_refused_not_replayed,
+    test_a_revoked_enrolment_is_refused,
+    test_a_voice_event_stores_its_synthetic_original_by_hash,
+    test_an_id_enrolled_for_someone_else_is_refused,
+    test_an_id_or_a_person_has_one_active_enrolment_and_the_cli_enrols_and_revokes,
+    test_an_inactive_person_is_refused,
+    test_an_unenrolled_id_is_refused_even_with_the_right_display_name,
+    test_refused_types_and_sizes_are_refused_before_anything_is_stored,
+    test_the_cli_refuses_a_display_name_alone_or_an_unenrolled_id,
+    test_the_cli_sends_a_fixture_and_gets_the_same_unverified_transcript,
+    test_the_simulated_recogniser_returns_the_fixture_transcript_as_unverified,
+    test_voice_rows_refuse_changes_and_deletion_in_the_database,
+    vx,
+)
