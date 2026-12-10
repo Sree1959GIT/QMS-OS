@@ -12,7 +12,8 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `80b52f8` (pull request #55, MVP-2 slice 7: the skill registry and role
+A synthetic-data backend prototype on `main` at `c38e0eb` (pull request #56, documentation only: R-101 Accepted and
+R-16 option C Accepted, slice 8 deferred; then `80b52f8`, pull request #55, MVP-2 slice 7: the skill registry and role
 profiles as governed records, R-101; then `1d09734`, pull request #54, MVP-2 slice 6: the agent-channel contract, chat
 simulator and consistency check, R-100; then `4254e29`, pull request #53, MVP-2 slices 4 (rest) and 5: cited answers,
 the golden set G1 to G17 and the tuning, R-99; then `d7bba03`, pull request #52, the browser-test server crash fix, R-98;
@@ -74,7 +75,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `80b52f8`)
+### Remaining before the MVP-0 exit (as of `c38e0eb`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -263,8 +264,8 @@ rest of slice 4 and slice 5 (the extractive cited-answer service, which the Admi
 `1d09734`; R-100 accepted with it). Slice 7 is merged (pull request #55, `80b52f8`; R-101 accepted with it, Admin,
 2026-12-10). Slice 8 (the WeKnora spike) is deferred: the Admin chose R-16 option C on 2026-12-10 (slice 9 next; slice 8 later as
 option B, WeKnora's default services without the UI, re-pinned to the release current then; images in
-`docs/UPSTREAMS.md`, *WeKnora spike images*; R-16 accepted when the pull request recording it is merged); slice 9 is
-next, not started. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
+`docs/UPSTREAMS.md`, *WeKnora spike images*; R-16 option C Accepted, Admin, 2026-12-10, via pull request #56, merged
+as `c38e0eb`); slice 9 is next. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
 ingestion + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
 Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial." The design is
 `docs/adr/0009-mvp2-controlled-documents-and-cited-answers.md` (Proposed). Every slice uses synthetic fixtures
@@ -287,7 +288,7 @@ approved, as R-37 did for MVP-1. "Golden questions" are G1 to G17 in ADR 0009, s
 Decisions before slice 1: ADR 0009 and R-83 to R-95 were accepted by the Admin on 2026-12-08 (pull request #49). Its
 five open questions were answered by the Admin on 2026-12-08 (formats, statuses, provisional threshold and chunk size,
 obsoletion, no department scope) and are written into the ADR and the rows. Still owed for later, unchanged: R-15 before any real document; R-16 for the
-spike's services (option C chosen 2026-12-10: spike deferred, option B later); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
+spike's services (option C Accepted 2026-12-10 via pull request #56: spike deferred, option B later); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
 
 ## Not approved / out of scope
 
