@@ -1067,3 +1067,26 @@ from test_voice import (  # noqa: E402,F401
     test_voice_rows_refuse_changes_and_deletion_in_the_database,
     vx,
 )
+
+# Transcript confirmation, correction and provenance (MVP-3 slice 2): the same tests on PostgreSQL.
+from test_voice_transcripts import (  # noqa: E402,F401
+    no_answers,
+    test_a_correction_is_a_new_immutable_version_linked_to_the_audio_hash_and_the_corrector,
+    test_a_correction_must_be_new_plain_text_of_at_most_500_characters,
+    test_a_decision_on_another_version_or_text_than_the_one_shown_is_refused,
+    test_a_mutant_that_answers_the_latest_transcript_whatever_its_status_is_caught,
+    test_a_second_version_of_the_same_number_cannot_be_written,
+    test_a_spoken_approve_changes_no_approval_state,
+    test_a_transcript_is_decided_once_and_the_same_request_again_writes_nothing,
+    test_a_word_heard_with_low_confidence_is_asked_about,
+    test_after_the_enrolment_is_revoked_the_speaker_can_no_longer_decide,
+    test_confirmation_needs_every_clarification_item_acknowledged_and_nothing_else,
+    test_each_voice_case_gets_its_clarification_request_with_the_receipt_and_the_view,
+    test_every_transcript_view_carries_the_unverified_label_until_confirmed,
+    test_nothing_is_answered_from_an_unverified_transcript,
+    test_only_the_speaker_may_view_confirm_or_correct,
+    test_the_clarification_rules_find_numbers_dates_amounts_names_and_approval_words,
+    test_the_cli_shows_corrects_and_confirms_as_the_channel_user_id,
+    test_the_text_an_answer_may_use_is_only_the_speakers_confirmed_or_corrected_version,
+    test_the_voice_modules_import_no_approval_service,
+)

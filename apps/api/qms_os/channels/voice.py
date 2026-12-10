@@ -16,8 +16,9 @@ called. The HTTP route (``api/simulator_routes.py``, ``POST /api/v1/simulator/vo
    it) returns the stored receipt and writes nothing: no audit event, no stored object, no recognition. Any other
    reuse of the update id or event id is refused (``event_conflict``).
 4. **Recognition** by the ``simulated`` recogniser (``providers/speech.py``); the transcript is version 1,
-   ``unverified``, labelled as an unverified voice transcript. Nothing is answered: confirmation and correction are
-   slice 2 (R-108), answers slice 3.
+   ``unverified``, labelled as an unverified voice transcript, with its clarification request (``clarify.py``).
+   Nothing is answered: the speaker confirms or corrects it first (``transcripts.py``, slice 2, R-108, R-116);
+   answers are slice 3.
 
 A voice event is the ``voice_events`` row; its work item is the transcript awaiting the speaker's confirmation (one
 ``voice_transcripts`` row, version 1), so one event has exactly one work item until the speaker acts on it."""
@@ -40,6 +41,7 @@ from ..providers.speech import NotRecognised, SpeechRecognizer
 from ..services.common import NotFound, RuleViolation, ServiceError, log
 from ..timeutil import utcnow
 from ..workflow.digest import dumps
+from . import clarify as CL
 from . import voice_fixtures as VF
 from .contract import ID_PATTERN, INTEGRATION_MODE, MAX_VOICE_MS
 from .simulator import EventInProgress, _nfc
@@ -175,7 +177,9 @@ def _receipt(msg: InboundVoiceMessage, audio_sha256: str, t: VoiceTranscript) ->
             "audio": {"sha256": audio_sha256, "mime": msg.audio_mime, "duration_ms": msg.duration_ms},
             "transcript": {"version": t.version_no, "status": t.status, "label": UNVERIFIED_LABEL,
                            "text": t.text, "confidences": list(t.confidences), "provider_id": t.provider_id,
-                           "provider_version": t.provider_version, "integration_mode": t.integration_mode}}
+                           "provider_version": t.provider_version, "integration_mode": t.integration_mode},
+            "clarification": CL.request(t.text, t.confidences),
+            "approval_notice": CL.APPROVAL_NOTICE if CL.has_approval_words(t.text) else None}
 
 
 def receive(s: Session, msg: InboundVoiceMessage, store: EvidenceStore | None, recognizer: SpeechRecognizer | None,
