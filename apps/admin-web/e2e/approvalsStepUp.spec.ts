@@ -7,7 +7,7 @@ import { expect, type Request, test } from "@playwright/test";
 
 import { bootstrap, signIn } from "./account";
 import { watchCsp } from "./csp";
-import { totp, totpStep } from "./totp";
+import { totpForSubmit, totpStep } from "./totp";
 import { GRAPH, ok, openWorkflow, template, WF } from "./workflow";
 
 const STEP_UP_WINDOW_MS = 35_000;          // apps/api/tests/e2e_server.py
@@ -49,7 +49,7 @@ test("approval after the step-up window: one dialog, one retry with the digest s
   await expect(dialog).toHaveCount(1);
   expect(approvals).toHaveLength(1);
   expect((await approvals[0]?.response())?.status()).toBe(401);
-  await dialog.getByLabel("Authenticator code").fill(await totp(approverAccount.totp_secret));
+  await dialog.getByLabel("Authenticator code").fill(await totpForSubmit(approverAccount.totp_secret));
   await dialog.getByRole("button", { name: "Confirm" }).click();
   const baselined = approver.getByRole("status").filter({ hasText: `Version ${String(v.id)} baselined` });
   await expect(baselined).toContainText(shown as string);

@@ -32,6 +32,25 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **Browser-test sign-in flake: cause found and fixed (2026-12-10, on `feat/mvp3-slice1`).** CI run 48538699184
+  (pull request #58, head `1d6c2db`), attempt 1: job `e2e` failed `e2e/access.spec.ts:23` ("role grants and
+  projects ... own role refused generically") in `signIn` at `e2e/account.ts:22` (`Signed in as E2E Admin` not
+  visible within 5 s); attempt 2 passed with no code change. Read with `gh api .../actions/jobs/149124789919/logs`
+  and the `e2e-server-log` artifact (110 bytes: the server's start line only, no crash). **Cause:** the server
+  accepts a TOTP code for the current 30-second step only (`qms_os/auth/totp.py`, `accept`), and the helper computed
+  the code with no regard to the step boundary. The failing test ended at 11:47:35.03 UTC after 5.3 s and waited the
+  full 5.0 s expect timeout, so the sign-in was submitted at about 11:47:30.0, a step boundary (42,450 s after
+  midnight, a multiple of 30): the code was computed in the step that ended and checked in the next, so the server
+  refused it. **Reproduced locally** with a throwaway spec (not committed): a code computed 200 to 400 ms before a
+  boundary and submitted after it gives "Error 401: the sign-in details were not accepted" and no signed-in line;
+  the same moment with the fix signs in (2 passed). **Fix** (`apps/admin-web/e2e/totp.ts`, `totpForSubmit`): when
+  fewer than 5 s remain in the current step, wait for the next step to begin, then compute the code; used for the
+  sign-in (`account.ts`, `signin.spec.ts`) and every step-up dialog (`signin.spec.ts`, `workflow.ts`,
+  `approvalsStepUp.spec.ts`). No retry, skip, longer timeout or weaker assertion; the server's rule is unchanged. The
+  earlier unexplained 1-in-15 sign-in flake of `proposals.spec.ts` (R-98 note) fits the same cause; not verified.
+  Results with the fix (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`):
+  `pnpm run lint` and `pnpm run typecheck` exit 0; `pnpm run e2e` five times in a row, each `11 passed (2.5m)`, exit
+  0; `scripts\run-tests.bat` `919 passed, 36 skipped`; `scripts\run-pg-tests.bat` `194 passed, 953 deselected`.
 - **MVP-2 slices 7 to 9 (2026-12-09, on `feat/mvp2-slices7-9`; slice 7 merged as `80b52f8`, pull request #55,
   2026-12-10).** The Admin's task: work through
   slices 7, 8 and 9 in order, stopping on a decision that changes security, access control, audit or retention, or on
@@ -184,7 +203,8 @@ Each item says how it was verified.
 - **`e2e` test server crash (R-98, Accepted by the Admin 2026-12-09 via pull request #52, merged as `d7bba03`):**
   one SQLite file per run instead of the shared in-memory connection; evidence in R-98 and `git log -p --
   docs/HANDOFF.md`. After a future `e2e` crash, download artifact `e2e-server-log` from the failed run before
-  re-running. The separate 1-in-15 sign-in flake of `proposals.spec.ts` run alone stays unexplained.
+  re-running. The separate 1-in-15 sign-in flake of `proposals.spec.ts` run alone probably had the TOTP
+  step-boundary cause found on 2026-12-10 (above); not verified.
 - **MVP-2 slice 3 (2026-12-08, local on `feat/mvp2-retrieval`, merged as `104a25b`, pull request #51; mode `test`,
   synthetic only):** migration
   `c4e8a1f05b27`: tables `document_ingestions` (revision text SHA-256 per ingester version; not on

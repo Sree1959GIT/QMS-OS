@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 import type { Account } from "./account";
-import { totp, totpStep } from "./totp";
+import { totpForSubmit, totpStep } from "./totp";
 
 export const WF = "/api/v1/workflow";
 export const REQUEST = "Plan an internal audit of the Purchasing department within 30 days.";
@@ -80,7 +80,7 @@ export async function stepUpIfAsked(page: Page, account: Account, signedInAt: nu
   await expect(dialog.or(done)).toBeVisible();
   if (await dialog.isVisible()) {
     expect(totpStep()).toBeGreaterThan(totpStep(signedInAt));
-    await dialog.getByLabel("Authenticator code").fill(await totp(account.totp_secret));
+    await dialog.getByLabel("Authenticator code").fill(await totpForSubmit(account.totp_secret));
     await dialog.getByRole("button", { name: "Confirm" }).click();
   }
   await expect(done).toBeVisible();

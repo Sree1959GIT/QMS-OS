@@ -34,3 +34,23 @@ export async function totp(secret: string, atMs: number = Date.now()): Promise<s
   const word = new DataView(mac.buffer).getUint32(offset) & 0x7fffffff;
   return String(word % 1_000_000).padStart(6, "0");
 }
+
+/** Milliseconds left in the TOTP step that contains `atMs`. */
+export function msLeftInStep(atMs: number = Date.now()): number {
+  return 30_000 - (atMs % 30_000);
+}
+
+/**
+ * A code for the current step that stays valid while the browser submits it and the server checks it. The server
+ * accepts the current step only (apps/api/qms_os/auth/totp.py, `accept`), so a code computed just before a step
+ * boundary and checked just after it is refused: the cause of the sign-in flake in CI run 48538699184, attempt 1.
+ * When fewer than `minLeftMs` remain, this waits for the next step to begin (a wait for a clock condition, at most
+ * `minLeftMs`), then returns that step's code.
+ */
+export async function totpForSubmit(secret: string, minLeftMs = 5_000): Promise<string> {
+  const left = msLeftInStep();
+  if (left < minLeftMs) {
+    await new Promise((resolve) => setTimeout(resolve, left + 50));
+  }
+  return totp(secret);
+}

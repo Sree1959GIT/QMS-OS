@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 import { watchCsp } from "./csp";
-import { totp, totpStep } from "./totp";
+import { totpForSubmit, totpStep } from "./totp";
 
 type Account = { email: string; password: string; totp_secret: string };
 
@@ -31,7 +31,7 @@ test("sign in, restore the session, step up once, sign out", async ({ page, cont
   await expect(page.getByText("Not signed in.")).toBeVisible();
   await page.getByLabel("Email").fill(account.email);
   await page.getByLabel("Password").fill(account.password);
-  await page.getByLabel("Authenticator code").fill(await totp(account.totp_secret));
+  await page.getByLabel("Authenticator code").fill(await totpForSubmit(account.totp_secret));
   const signedInAt = Date.now();
   const signInStep = totpStep(signedInAt);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -62,7 +62,7 @@ test("sign in, restore the session, step up once, sign out", async ({ page, cont
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   expect(departmentCalls).toHaveLength(2);
-  await dialog.getByLabel("Authenticator code").fill(await totp(account.totp_secret));
+  await dialog.getByLabel("Authenticator code").fill(await totpForSubmit(account.totp_secret));
   await dialog.getByRole("button", { name: "Confirm" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(departments.getByRole("row").nth(1)).toBeVisible();
