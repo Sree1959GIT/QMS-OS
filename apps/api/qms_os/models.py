@@ -1141,3 +1141,259 @@ for _stmt in AGENT_CHANNEL_IMMUTABLE_PG:
     event.listen(AgentChannelEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
 for _stmt in AGENT_CHANNEL_IMMUTABLE_SQLITE:
     event.listen(AgentChannelEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
+
+
+# ---------- Hermes role profiles and the skill registry (MVP-2 slice 7; ADR 0009 (f); R-92, R-101) ----------
+# Governed records only: nothing here installs, loads or runs a skill, and no grant, ceiling or allowed-revision
+# computation reads these tables (services/access.py, retrieval/service.py; tested by mutation in
+# tests/test_skills.py). A skill version's manifest is stored as the canonical JSON it was digested from
+# (``manifest_json``) and never changes; a version moves only proposed -> reviewed -> approved -> retired. A superseded
+# or obsolete source revision adds a ``skill_review_flags`` row and leaves the version unchanged. Rows are never
+# deleted (D-14). Triggers below (and migration e5b19c3a7d42 for PostgreSQL); they do not stop TRUNCATE or DROP by a
+# database owner (as R-52).
+
+GOVERNED_STATUS_CHECK = "status IN ('proposed', 'reviewed', 'approved', 'retired')"
+CLASS_CHECK_VALUES = "('public', 'internal', 'confidential')"
+
+
+class Skill(Base):
+    __tablename__ = "skills"
+    __table_args__ = (UniqueConstraint("skill_key", name="uq_skills_skill_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_key: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(200))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class SkillVersion(Base):
+    """One version of a skill with its manifest (ADR 0009 (f)). ``digest`` is the SHA-256 of ``manifest_json``'s
+    canonical content (``qms_os/skills/digest.py``); the key columns repeat manifest values for referential checks."""
+    __tablename__ = "skill_versions"
+    __table_args__ = (
+        UniqueConstraint("skill_id", "version_no", name="uq_skill_versions_version"),
+        CheckConstraint(GOVERNED_STATUS_CHECK, name="ck_skill_versions_status"),
+        CheckConstraint(f"allowed_data_class IN {CLASS_CHECK_VALUES}", name="ck_skill_versions_data_class"),
+        CheckConstraint("length(digest) = 64", name="ck_skill_versions_digest"),
+        CheckConstraint("version_no >= 1", name="ck_skill_versions_version_no"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_id: Mapped[int] = mapped_column(ForeignKey("skills.id"))
+    version_no: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    manifest_json: Mapped[str] = mapped_column(Text)
+    process_owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source_document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"))
+    source_revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    allowed_data_class: Mapped[str] = mapped_column(String(16))
+    review_due: Mapped[date] = mapped_column(Date)
+    digest: Mapped[str] = mapped_column(String(64))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    retired_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    superseded_by_version_id: Mapped[int | None] = mapped_column(ForeignKey("skill_versions.id"))
+
+
+class SkillVersionApproval(Base):
+    """The process owner's digest-bound approval of one skill version (R-92, as R-86). Append-only."""
+    __tablename__ = "skill_version_approvals"
+    __table_args__ = (UniqueConstraint("skill_version_id", name="uq_skill_version_approvals_version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_version_id: Mapped[int] = mapped_column(ForeignKey("skill_versions.id"))
+    digest: Mapped[str] = mapped_column(String(64))
+    approver_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class SkillReviewFlag(Base):
+    """A skill version flagged for review because its source revision was superseded or made obsolete. The version
+    itself is not changed. Append-only."""
+    __tablename__ = "skill_review_flags"
+    __table_args__ = (
+        UniqueConstraint("skill_version_id", "source_revision_id", "reason", name="uq_skill_review_flags_flag"),
+        CheckConstraint("reason IN ('source_superseded', 'source_obsolete')", name="ck_skill_review_flags_reason"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    skill_version_id: Mapped[int] = mapped_column(ForeignKey("skill_versions.id"))
+    source_revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    reason: Mapped[str] = mapped_column(String(32))
+    flagged_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class AgentRoleProfile(Base):
+    """A versioned Hermes role profile (``quality`` or ``project``): purpose, data-class ceiling and the approved
+    skill versions it may use (``agent_role_profile_skills``). ``digest`` covers all of them."""
+    __tablename__ = "agent_role_profiles"
+    __table_args__ = (
+        UniqueConstraint("profile_key", "version_no", name="uq_agent_role_profiles_version"),
+        CheckConstraint("profile_key IN ('quality', 'project')", name="ck_agent_role_profiles_key"),
+        CheckConstraint(GOVERNED_STATUS_CHECK, name="ck_agent_role_profiles_status"),
+        CheckConstraint(f"max_classification IN {CLASS_CHECK_VALUES}",
+                        name="ck_agent_role_profiles_max_classification"),
+        CheckConstraint("length(digest) = 64", name="ck_agent_role_profiles_digest"),
+        CheckConstraint("version_no >= 1", name="ck_agent_role_profiles_version_no"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_key: Mapped[str] = mapped_column(String(16))
+    version_no: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="proposed")
+    purpose: Mapped[str] = mapped_column(String(1000))
+    max_classification: Mapped[str] = mapped_column(String(16))
+    digest: Mapped[str] = mapped_column(String(64))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    retired_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    superseded_by_profile_id: Mapped[int | None] = mapped_column(ForeignKey("agent_role_profiles.id"))
+
+
+class AgentRoleProfileSkill(Base):
+    """A skill version a role profile may use; written with the profile and never changed."""
+    __tablename__ = "agent_role_profile_skills"
+    __table_args__ = (UniqueConstraint("role_profile_id", "skill_version_id", name="uq_agent_role_profile_skills"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role_profile_id: Mapped[int] = mapped_column(ForeignKey("agent_role_profiles.id"))
+    skill_version_id: Mapped[int] = mapped_column(ForeignKey("skill_versions.id"))
+
+
+class AgentRoleProfileApproval(Base):
+    """The quality representative's digest-bound approval of one role profile version (R-101). Append-only."""
+    __tablename__ = "agent_role_profile_approvals"
+    __table_args__ = (UniqueConstraint("role_profile_id", name="uq_agent_role_profile_approvals_profile"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role_profile_id: Mapped[int] = mapped_column(ForeignKey("agent_role_profiles.id"))
+    digest: Mapped[str] = mapped_column(String(64))
+    approver_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class AgentProfileAttachment(Base):
+    """An approved role profile attached to an enrolled agent by an org admin. Attaching is refused when the
+    profile's ceiling is wider than the agent's (it can only narrow). At most one active attachment per agent;
+    detaching sets ``detached_at`` and nothing else changes."""
+    __tablename__ = "agent_profile_attachments"
+    __table_args__ = (
+        Index("uq_agent_profile_attachments_active_agent", "agent_profile_id", unique=True,
+              postgresql_where=text("detached_at IS NULL"), sqlite_where=text("detached_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    agent_profile_id: Mapped[int] = mapped_column(ForeignKey("agent_profiles.id"))
+    role_profile_id: Mapped[int] = mapped_column(ForeignKey("agent_role_profiles.id"))
+    attached_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    attached_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    detached_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    detached_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+
+SKILL_TABLES = ("skills", "skill_versions", "skill_version_approvals", "skill_review_flags", "agent_role_profiles",
+                "agent_role_profile_skills", "agent_role_profile_approvals", "agent_profile_attachments")
+
+# What may change on an update. A version or profile: only the status steps proposed -> reviewed (reviewer set),
+# reviewed -> approved, approved -> retired (retired_at, and the successor when superseded); every other column equal.
+_SKILL_VERSION_SAME = (
+    "NEW.skill_id = OLD.skill_id AND NEW.version_no = OLD.version_no AND NEW.manifest_json = OLD.manifest_json "
+    "AND NEW.process_owner_id = OLD.process_owner_id AND NEW.source_document_id = OLD.source_document_id "
+    "AND NEW.source_revision_id = OLD.source_revision_id AND NEW.allowed_data_class = OLD.allowed_data_class "
+    "AND NEW.review_due = OLD.review_due AND NEW.digest = OLD.digest AND NEW.created_by_id = OLD.created_by_id "
+    "AND NEW.created_at = OLD.created_at")
+_ROLE_PROFILE_SAME = (
+    "NEW.profile_key = OLD.profile_key AND NEW.version_no = OLD.version_no AND NEW.purpose = OLD.purpose "
+    "AND NEW.max_classification = OLD.max_classification AND NEW.digest = OLD.digest "
+    "AND NEW.created_by_id = OLD.created_by_id AND NEW.created_at = OLD.created_at")
+
+
+def _governed_steps(successor: str) -> str:
+    return (
+        "((OLD.status = 'proposed' AND NEW.status = 'reviewed' AND OLD.reviewed_by_id IS NULL "
+        "AND NEW.reviewed_by_id IS NOT NULL AND NEW.reviewed_at IS NOT NULL AND NEW.retired_at IS NULL "
+        f"AND NEW.{successor} IS NULL) "
+        "OR (OLD.status = 'reviewed' AND NEW.status = 'approved' AND NEW.reviewed_by_id = OLD.reviewed_by_id "
+        f"AND NEW.reviewed_at = OLD.reviewed_at AND NEW.retired_at IS NULL AND NEW.{successor} IS NULL) "
+        "OR (OLD.status = 'approved' AND NEW.status = 'retired' AND NEW.reviewed_by_id = OLD.reviewed_by_id "
+        f"AND NEW.reviewed_at = OLD.reviewed_at AND NEW.retired_at IS NOT NULL AND OLD.{successor} IS NULL))")
+
+
+_ATTACHMENT_DETACH = (
+    "OLD.detached_at IS NULL AND NEW.detached_at IS NOT NULL AND NEW.detached_by_id IS NOT NULL "
+    "AND NEW.agent_profile_id = OLD.agent_profile_id AND NEW.role_profile_id = OLD.role_profile_id "
+    "AND NEW.attached_by_id = OLD.attached_by_id AND NEW.attached_at = OLD.attached_at")
+
+SKILLS_IMMUTABLE_PG = (
+    "CREATE FUNCTION skill_rows_immutable() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'skill registry rows are immutable (R-92)'; END $$",
+    "CREATE FUNCTION skill_version_steps() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF " + _SKILL_VERSION_SAME + " AND " + _governed_steps("superseded_by_version_id") + " THEN RETURN NEW; "
+    "END IF; RAISE EXCEPTION 'a skill version changes only proposed, reviewed, approved, retired (R-92)'; END $$",
+    "CREATE FUNCTION agent_role_profile_steps() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF " + _ROLE_PROFILE_SAME + " AND " + _governed_steps("superseded_by_profile_id") + " THEN RETURN NEW; "
+    "END IF; RAISE EXCEPTION 'a role profile changes only proposed, reviewed, approved, retired (R-92)'; END $$",
+    "CREATE FUNCTION agent_profile_attachment_detach() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+    "IF " + _ATTACHMENT_DETACH + " THEN RETURN NEW; END IF; "
+    "RAISE EXCEPTION 'an attachment changes only by being detached (R-101)'; END $$",
+    "CREATE TRIGGER skills_immutable BEFORE UPDATE OR DELETE ON skills FOR EACH ROW "
+    "EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER skill_version_steps BEFORE UPDATE ON skill_versions FOR EACH ROW "
+    "EXECUTE FUNCTION skill_version_steps()",
+    "CREATE TRIGGER skill_versions_no_delete BEFORE DELETE ON skill_versions FOR EACH ROW "
+    "EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER skill_version_approvals_immutable BEFORE UPDATE OR DELETE ON skill_version_approvals "
+    "FOR EACH ROW EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER skill_review_flags_immutable BEFORE UPDATE OR DELETE ON skill_review_flags FOR EACH ROW "
+    "EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER agent_role_profile_steps BEFORE UPDATE ON agent_role_profiles FOR EACH ROW "
+    "EXECUTE FUNCTION agent_role_profile_steps()",
+    "CREATE TRIGGER agent_role_profiles_no_delete BEFORE DELETE ON agent_role_profiles FOR EACH ROW "
+    "EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER agent_role_profile_skills_immutable BEFORE UPDATE OR DELETE ON agent_role_profile_skills "
+    "FOR EACH ROW EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER agent_role_profile_approvals_immutable BEFORE UPDATE OR DELETE ON agent_role_profile_approvals "
+    "FOR EACH ROW EXECUTE FUNCTION skill_rows_immutable()",
+    "CREATE TRIGGER agent_profile_attachment_detach BEFORE UPDATE ON agent_profile_attachments FOR EACH ROW "
+    "EXECUTE FUNCTION agent_profile_attachment_detach()",
+    "CREATE TRIGGER agent_profile_attachments_no_delete BEFORE DELETE ON agent_profile_attachments FOR EACH ROW "
+    "EXECUTE FUNCTION skill_rows_immutable()",
+)
+
+
+def _sqlite(expr: str) -> str:
+    """The SQLite form of a permitted-update condition. ``COALESCE(..., 0)``: a comparison with NULL counts as not
+    permitted, so ``WHEN NOT`` fires (a NULL ``WHEN`` would let the update through)."""
+    return "COALESCE((" + expr.replace("IS NOT DISTINCT FROM", "IS") + "), 0)"
+
+
+SKILLS_IMMUTABLE_SQLITE = (
+    *(f"CREATE TRIGGER {t}_no_{op.lower()} BEFORE {op} ON {t} "
+      + _SQLITE_ABORT.format(f"{t} rows are immutable (R-92)")
+      for t in ("skills", "skill_version_approvals", "skill_review_flags", "agent_role_profile_skills",
+                "agent_role_profile_approvals") for op in ("UPDATE", "DELETE")),
+    "CREATE TRIGGER skill_version_steps BEFORE UPDATE ON skill_versions WHEN NOT ("
+    + _sqlite(_SKILL_VERSION_SAME + " AND " + _governed_steps("superseded_by_version_id")) + ") "
+    + _SQLITE_ABORT.format("a skill version changes only proposed, reviewed, approved, retired (R-92)"),
+    "CREATE TRIGGER skill_versions_no_delete BEFORE DELETE ON skill_versions "
+    + _SQLITE_ABORT.format("skill_versions rows are immutable (R-92)"),
+    "CREATE TRIGGER agent_role_profile_steps BEFORE UPDATE ON agent_role_profiles WHEN NOT ("
+    + _sqlite(_ROLE_PROFILE_SAME + " AND " + _governed_steps("superseded_by_profile_id")) + ") "
+    + _SQLITE_ABORT.format("a role profile changes only proposed, reviewed, approved, retired (R-92)"),
+    "CREATE TRIGGER agent_role_profiles_no_delete BEFORE DELETE ON agent_role_profiles "
+    + _SQLITE_ABORT.format("agent_role_profiles rows are immutable (R-92)"),
+    "CREATE TRIGGER agent_profile_attachment_detach BEFORE UPDATE ON agent_profile_attachments WHEN NOT ("
+    + _sqlite(_ATTACHMENT_DETACH) + ") " + _SQLITE_ABORT.format("an attachment changes only by being detached (R-101)"),
+    "CREATE TRIGGER agent_profile_attachments_no_delete BEFORE DELETE ON agent_profile_attachments "
+    + _SQLITE_ABORT.format("agent_profile_attachments rows are immutable (R-101)"),
+)
+
+
+def _skill_trigger_table(stmt: str):
+    import re
+    m = re.search(r" ON ([a-z_]+) ", stmt)
+    # trigger functions go with ``users``, which every skill registry table references and so is created first
+    return Base.metadata.tables[m.group(1) if m and not stmt.startswith("CREATE FUNCTION") else "users"]
+
+
+for _stmt in SKILLS_IMMUTABLE_PG:
+    event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in SKILLS_IMMUTABLE_SQLITE:
+    event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))

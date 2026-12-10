@@ -207,7 +207,10 @@ def test_no_route_reactivates_or_deletes_an_agent(engine):
     agent_routes = {(m, r.path) for r in _routes(engine) if "/agents" in r.path for m in r.methods}
     assert agent_routes == {("GET", AGENTS), ("POST", AGENTS), ("GET", f"{AGENTS}/{{agent_id}}"),
                             ("POST", f"{AGENTS}/{{agent_id}}/revoke"),
-                            ("GET", f"{ORG}/access-preview/agents/{{agent_id}}")}
+                            ("GET", f"{ORG}/access-preview/agents/{{agent_id}}"),
+                            # MVP-2 slice 7 (R-101): attach or detach a role profile; the agent row is not changed
+                            ("POST", f"{AGENTS}/{{agent_id}}/role-profile"),
+                            ("POST", f"{AGENTS}/{{agent_id}}/role-profile/detach")}
 
 
 def test_person_with_an_active_agent_cannot_be_deactivated_until_it_is_revoked(api, oa, engine):

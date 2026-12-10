@@ -951,3 +951,55 @@ from test_simulator import (  # noqa: E402,F401
     test_the_shipped_spoken_templates_pass_for_every_golden_answer,
     test_two_concurrent_sends_of_one_event_id_record_one_response,
 )
+
+
+def test_skill_registry_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration e5b19c3a7d42 (R-92, R-101), up from d2a7c4e91f06: the eight tables and their triggers appear; a skill
+    row can be added and then neither changed nor deleted; the downgrade raises and changes nothing. The schema is
+    rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError
+
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "d2a7c4e91f06")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            command.upgrade(PG.alembic_config(conn), "e5b19c3a7d42")
+            tables = set(conn.scalars(text("select tablename from pg_tables where schemaname = 'public'")))
+            from qms_os.models import SKILL_TABLES
+            assert set(SKILL_TABLES) <= tables
+            conn.execute(text("insert into skills (skill_key, title, created_by_id, created_at) values "
+                              "('k', 'Fixture skill', :u, now())"), {"u": user})
+        for sql in ("update skills set title = 'x'", "delete from skills"):
+            with pytest.raises(DBAPIError), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "d2a7c4e91f06")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "e5b19c3a7d42"
+            assert conn.scalar(text("select count(*) from skills")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+# The skill registry and role profiles (MVP-2 slice 7): the same tests on PostgreSQL, with pg-fts behind the answers.
+from test_skills import (  # noqa: E402,F401
+    populated,
+    sk,
+    test_a_new_version_supersedes_the_old_only_when_approved,
+    test_a_profile_lists_only_approved_unflagged_skills_no_wider_than_its_ceiling,
+    test_a_profile_only_narrows_an_agents_ceiling,
+    test_a_role_profile_is_proposed_reviewed_and_approved_with_its_digest,
+    test_a_skill_version_with_every_manifest_field_is_proposed_reviewed_and_approved_by_its_process_owner,
+    test_an_attached_profile_does_not_change_what_the_agent_is_answered,
+    test_no_access_decision_reads_the_skill_or_profile_tables,
+    test_obsoleting_the_source_document_flags_the_skill_for_review,
+    test_only_the_process_owner_approves_with_a_fresh_step_up_and_the_exact_digest,
+    test_skill_registry_rows_refuse_changes_and_deletion_in_the_database,
+    test_superseding_the_source_revision_flags_the_skill_for_review_without_changing_it,
+    test_the_author_is_refused_as_reviewer_and_as_approver,
+    test_the_guard_catches_a_mutation_that_reads_the_registry,
+)

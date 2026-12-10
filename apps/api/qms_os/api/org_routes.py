@@ -235,3 +235,26 @@ def revoke_agent(agent_id: int, body: AgentRevoke, u: User = Depends(org_admin),
 def agent_access_preview(agent_id: int, u: User = Depends(org_admin), s: Session = Depends(get_session)):
     """What the agent can and cannot read, from the same functions that decide the reads (R-48, D11)."""
     return ACC.agent_preview(s, get_or_404(s, AgentProfile, agent_id))
+
+
+# ---------- role profiles on agents (MVP-2 slice 7; R-92, R-101) ----------
+
+class RoleProfileAttach(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role_profile_id: int
+
+
+@router.post("/agents/{agent_id}/role-profile")
+def attach_role_profile(agent_id: int, body: RoleProfileAttach, u: User = Depends(org_admin),
+                        s: Session = Depends(get_session)):
+    """Attach an approved role profile; refused when its ceiling is wider than the agent's (it only narrows)."""
+    from ..skills import service as SK
+
+    return SK.attachment_row(SK.attach_profile(s, u, agent_id, body.role_profile_id))
+
+
+@router.post("/agents/{agent_id}/role-profile/detach")
+def detach_role_profile(agent_id: int, u: User = Depends(org_admin), s: Session = Depends(get_session)):
+    from ..skills import service as SK
+
+    return SK.attachment_row(SK.detach_profile(s, u, agent_id))
