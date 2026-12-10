@@ -262,7 +262,8 @@ rest of slice 4 and slice 5 (the extractive cited-answer service, which the Admi
 2026-12-09) are merged (pull request #53, `4254e29`; R-99 accepted with it). Slice 6 is merged (pull request #54,
 `1d09734`; R-100 accepted with it). Slice 7 is merged (pull request #55, `80b52f8`; R-101 accepted with it, Admin,
 2026-12-10). Slice 8 (the WeKnora spike) is not started: it needs WeKnora's own containers, new external services whose
-scope (R-16) is not decided; slice 9 not started. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
+scope (R-16) is not decided (options A, B and C proposed in R-16 on 2026-12-10, with the images in
+`docs/UPSTREAMS.md`, *WeKnora spike images*); slice 9 not started. Scope and exit as in `docs/SPECIFICATION.md` line 162: "WeKnora
 ingestion + citations for mixed document fixtures, QMS evidence, initial skills/quality+project Hermes profiles and
 Telegram text simulator. Exit: exact cited answer, approved revision filter, cross-role denial." The design is
 `docs/adr/0009-mvp2-controlled-documents-and-cited-answers.md` (Proposed). Every slice uses synthetic fixtures
@@ -285,7 +286,7 @@ approved, as R-37 did for MVP-1. "Golden questions" are G1 to G17 in ADR 0009, s
 Decisions before slice 1: ADR 0009 and R-83 to R-95 were accepted by the Admin on 2026-12-08 (pull request #49). Its
 five open questions were answered by the Admin on 2026-12-08 (formats, statuses, provisional threshold and chunk size,
 obsoletion, no department scope) and are written into the ADR and the rows. Still owed for later, unchanged: R-15 before any real document; R-16 for the
-spike's services; R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
+spike's services (options proposed 2026-12-10); R-25, R-27 and the benchmark thresholds before any live model; R-4 named owners.
 
 ## Not approved / out of scope
 

@@ -78,7 +78,15 @@ Each item says how it was verified.
     at `v0.8.2` defines several services, A27) pulled and run on this host: new external services, whose container
     scope (R-16) is not decided and whose image licences are not verified (C-102). The task says to stop on a new
     external service, so no image was pulled and nothing was installed or run. The Admin decides R-16 and authorises
-    the pulls (exact images and digests) before the spike can start.
+    the pulls (exact images and digests) before the spike can start. **R-16 options (2026-12-10, on
+    `docs/r16-weknora-decision`, documentation only, nothing pulled or run):** the five default-set images (no compose
+    profile: `weknora-app`, `weknora-ui`, `weknora-docreader`, `paradedb/paradedb`, `redis`) read from WeKnora's
+    repository at `3e8b0bfc` and the registries with tag, index and amd64 digests, licence from the source, purpose,
+    ports and offline use (`docs/UPSTREAMS.md`, *WeKnora spike images*; C-102 now verified for those five). Findings:
+    ParadeDB and EbookLib (inside `docreader`) are AGPL-3.0; the sandbox can be switched on in WeKnora's settings
+    screen; no compose switch turns skill installation off; an `internal` network publishes no ports (not tried).
+    Options A (full default set), B (reduced set, no UI) and C (defer slice 8, do slice 9 first) in R-16;
+    recommendation C now, then B, re-pinned.
   - **Slice 9: not started**, because the task stops at slice 8. Its evidence also needs CI runs of the branch, which
     need a push.
 - **MVP-2 slice 6 (2026-12-09, merged as `1d09734`, pull request #54; mode `simulated`, synthetic only):** `qms_os/channels/`:
@@ -256,7 +264,7 @@ Each item says how it was verified.
 - Python 3.11 on PostgreSQL: `test-py311` covers the SQLite suite only; no local 3.11 interpreter is installed.
 - Upstream matrix (`docs/UPSTREAMS.md`, *Claims register*): Ollama outbound calls beyond the source at `0d0720e5`;
   `gemma4:12b` audio; Tier C feature claims (Hermes, Hindsight, WeKnora); Digital-Secretary; Telegram terms; the
-  licences of the images in WeKnora's compose file. Model fit on the 12 GB VRAM host is a measurement (slice 4).
+  licences of the images in WeKnora's compose file beyond the five default-set images (read 2026-12-10). Model fit on the 12 GB VRAM host is a measurement (slice 4).
 - All live integrations (mail, Telegram, model providers/Ollama, Hermes, WeKnora, Hindsight).
 - Model-provider contract: simulated providers only; Ollama's cloud-tag naming rule, any real endpoint, whether an
   `org_private` endpoint is private, keys, spend caps and speech providers. The gateway is an application-level
@@ -278,7 +286,8 @@ Each item says how it was verified.
   it).
 - **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
 - **Slice 8 blocked on the Admin:** R-16 (container scope for WeKnora's services) and authorisation to pull and run
-  the pinned images; see *Verified state*.
+  the pinned images; see *Verified state*. R-16 now lists options A, B and C (Proposed, 2026-12-10; recommendation C
+  now, then B), including the AGPL-3.0 finding for ParadeDB and EbookLib.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
   the one named exception for migration `c4e8a1f05b27` (`REVIEWED_CHANGES` in `tests/test_migrations_static.py`).
 - **Branch clean-up (proposal, nothing deleted):** `feat/mvp2-documents` is now also squash-merged (pull request #50). These local branches have upstream `[gone]` and their tip trees
@@ -313,8 +322,9 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 
 1. The Admin reviews `docs/r16-weknora-decision` (R-101 Accepted; R-16 options) and decides whether to push it and
    open a pull request.
-2. The Admin decides R-16 for the WeKnora spike's services and authorises the image pulls; then slice 8 (R-84), then
-   slice 9 (exit evidence, R-95), which also needs CI runs of the branch.
+2. The Admin decides R-16 (options A, B or C) for the WeKnora spike's services. With C: slice 9 (exit evidence,
+   R-95, which also needs CI runs of the branch), then slice 8 later; with A or B: authorise the exact image pulls,
+   then slice 8 (R-84), then slice 9.
 3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).

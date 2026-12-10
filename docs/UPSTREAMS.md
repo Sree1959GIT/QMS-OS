@@ -376,7 +376,69 @@ https://api.github.com/repos/Tencent/WeKnora/contents/licenses?ref=3e8b0bfc80b84
   that the notices, `LICENSE` and `licenses/` must accompany redistributed backend and desktop packages.
 - Scope: this covers WeKnora's own code and the components it lists. The images in its `docker-compose.yml` (ParadeDB,
   Redis, MinIO, SearXNG, Neo4j, Qdrant, Milvus, Weaviate, Doris, Dex, Langfuse) carry their own licences, which are
-  **not verified**; the spike (ROADMAP slice 3b, R-22) decides which of them would be used.
+  **not verified**; the spike (ROADMAP slice 3b, R-22) decides which of them would be used. The images the slice 8
+  spike would need are listed in the next section (read 2026-12-10); the others stay not verified.
+
+### WeKnora spike images (read 2026-12-10)
+
+Read on 2026-12-10, metadata only: nothing was pulled, installed or run. Sources: `docker-compose.yml` and the
+Dockerfiles at `3e8b0bfc80b845b2d4b2ed683994748741450a97` (tag `v0.8.2`, A27) through the GitHub API; for each image
+the Docker Hub tags API (`hub.docker.com/v2/repositories/<repo>/tags/<tag>`), whose `digest` equals the
+`Docker-Content-Digest` header of the registry's manifest response (`registry-1.docker.io/v2/<repo>/manifests/<tag>`,
+anonymous pull token); the linux/amd64 manifest and its config blob (labels, environment, exposed ports; no layer
+downloaded). Licences: the licence file at the component's tag, read with the GitHub licence API (SPDX identifier as
+GitHub detects it, blob SHA). What the files state; not a legal opinion. An image's licence here is its main
+component's; every image also holds a base distribution and packages under their own licences, not listed.
+
+- **Default set.** Five compose services have no `profiles` key and so start with a plain `docker compose up`:
+  `frontend`, `app`, `docreader`, `postgres` and `redis`. Every other service has one (`sandbox` and `mcp`: `full`;
+  `odl-hybrid`; `searxng` with `searxng-init`; `minio`; `neo4j`; `qdrant`; `milvus`; `weaviate`; `doris` for
+  `doris-fe` and `doris-be`; `dex`; `langfuse` for its five services). The default retrieval store is the
+  `postgres` service (`RETRIEVE_DRIVER` default `postgres`) and the default file store is local (`STORAGE_TYPE`
+  default `local`), so no vector database or object store is in the default set.
+- **Source match.** The three WeKnora images carry `org.opencontainers.image.revision`
+  `3e8b0bfc80b845b2d4b2ed683994748741450a97` and `org.opencontainers.image.version` `v0.8.2`, the A27 pin; their
+  `org.opencontainers.image.licenses` label is `NOASSERTION`. The ParadeDB and Redis images carry no revision label,
+  so which source commit built them is not verified.
+- **Newer releases.** WeKnora `v0.8.3` (2026-10-14), `v0.9.0` (2026-10-29) and `v0.9.1` (2026-11-24) exist. This list
+  is for the A27 pin; a new pin needs a new read. The `v0.8.2` release has no binary assets.
+
+| Image (compose service) | Tag | Index digest | linux/amd64 digest; compressed size | Licence (source read) | What it does | Network and ports (compose at the tag) | Offline |
+|---|---|---|---|---|---|---|---|
+| `wechatopenai/weknora-app` (`app`) | `v0.8.2` (compose default `${WEKNORA_VERSION:-latest}`) | `sha256:bc8a534799fcb54045100daf4bc5db86270b38ae45c5f761c410c50b4dcd6cdc` | `sha256:c58836f2b161d33133d4e952a5b0c0f3c6b1332bb9d119da2911bd1e122977db`; 579 MB | WeKnora MIT with listed exceptions (A27; `LICENSE` blob `14d7c9f96b125cd6c4bd18084a5cd0f8c2c29361`, which GitHub reports as `NOASSERTION`); the image also holds DuckDB, the anydoc engine (`WITH_ANYDOC=1`), a browser-skill build, `uv`/`uvx`, Python 3 and a licence bundle (`Dockerfile.app`), not read | Go backend: REST API on 8080, ingestion through `docreader`, retrieval, chat, agent and skill features, database migrations at start | publishes `8080` on all host interfaces (`${APP_PORT:-8080}:8080`); bridge network `WeKnora-network` (not `internal`); `extra_hosts` `host.docker.internal:host-gateway`; `OLLAMA_BASE_URL` default `http://host.docker.internal:11434` (`OLLAMA_OPTIONAL` default `true`); `LANGFUSE_HOST` default `https://cloud.langfuse.com`, used only when Langfuse keys are set; reads `.env` (`env_file`) | not verified. Nothing in the compose file needs the internet at start; an embedding or chat model needs a reachable endpoint (whether retrieval works with no embedding model is C-100); skill download from GitHub, `uvx` and web search would need egress |
+| `wechatopenai/weknora-ui` (`frontend`) | `v0.8.2` | `sha256:83cfd9272e1219b5b5729f89d9c3f8d15a16e1b8cc17cacf638153cc0417290f` | `sha256:1b362a1411b338e6ec4c8c9547a019e5c8e20b41a4fee2aa11fc0eda677f70c2`; 32 MB | WeKnora MIT as above; base `nginx:1.30.3-alpine` (`frontend/Dockerfile`, pinned by digest there): nginx BSD-2-Clause (`LICENSE` at `release-1.30.3`, blob `4366554533723cee5e155e317b0eb014867c1f0a`) | nginx serving the built web UI and proxying to `app:8080` | publishes `80` on all host interfaces (`${FRONTEND_PORT:-80}:80`); `WeKnora-network` | static files; whether the UI loads anything from the internet is not verified |
+| `wechatopenai/weknora-docreader` (`docreader`) | `v0.8.2` | `sha256:3c36e7e738ba515315523876d8041f9bb02809145a4e3b331e2550e4bff98b7a` | `sha256:179fdb979298e83387b68f5a3c54a98fd36a35c7eeec03776981e4693618e887`; 1,580 MB | WeKnora MIT as above; Python 3.10.18 with LibreOffice and Playwright WebKit (`Dockerfile.docreader`); locked dependencies (`docreader/uv.lock`) include markitdown 0.1.3 (MIT, `LICENSE` on `main`), textract 1.5.0 (MIT, `LICENSE` on `master`), opendataloader-pdf 2.4.7 (Apache-2.0, `LICENSE` on `main`), trafilatura (Apache-2.0, `LICENSE` on `master`) and **EbookLib 0.20 (AGPL-3.0, `LICENSE.txt` at tag `v0.20`, blob `dba13ed2ddf783ee8118c6a581dbf75305f816a3`)**; the other dependencies not read | gRPC document parser (PDF, Office, e-book, HTML and URL import) used by `app`; `app` waits for it to be healthy | `50051` exposed on `WeKnora-network` only, not published ("ships without auth/TLS", compose comment); `extra_hosts` host gateway; its own SSRF whitelist settings for URL fetching | parsing a local file: not verified (no network call is named in the compose file); URL import needs egress |
+| `paradedb/paradedb` (`postgres`) | `v0.22.6-pg17` | `sha256:58bf87d2a6f1e72f56590b0f0ae1467e82c3f99ca203dde646672c8ac13148b2` | `sha256:3b8e10c460ef82b8afdc5bbc8699ee32779b334069243c011d3c4a3f642b6b52`; 522 MB | **AGPL-3.0** (`LICENSE` at tag `v0.22.6` → `0b5f5714895d3226ae9025f04f5867cf6e63215d`, blob `0ad25db4bd1d86c452db3f9602ccdbe172438f52`); PostgreSQL 17.9 (image environment `PG_VERSION=17.9-1.pgdg13+1`; also `POSTGIS_VERSION_MAJOR=3`) | WeKnora's own database and default retrieval store (PostgreSQL with ParadeDB's extensions); not the QMS OS authority and separate from its `postgres:17.11` (R-21) | `5432` on `WeKnora-network` only, not published; credentials from `DB_USER`, `DB_PASSWORD`, `DB_NAME` | yes, as far as read (a database server with a local volume) |
+| `redis` (`redis`; Docker official image `library/redis`) | `7.0-alpine` (Redis 7.0.15, image environment `REDIS_VERSION`; tag last updated 2024-09-08) | `sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2` | `sha256:0a34d7c44fe60c6ba273c0cddc26d1571a5ccd69280623a66b70393231a9eed9`; 14 MB | BSD-3-Clause (`COPYING` at tag `7.0.15` → `f35f36a265403c07b119830aa4bb3b7d71653ec9`, blob `a381681a1c2524ed586c6a87dfeb9ccdf1e86ded`); image packaging `docker-library/redis` BSD-3-Clause (`LICENSE` on `master`) | task queue and stream state for `app` | `6379` on `WeKnora-network` only, not published; `--requirepass ${REDIS_PASSWORD}`, append-only file in the container (no volume named) | yes, as far as read |
+
+Not in the default set and not needed for the spike (nothing more read): `wechatopenai/weknora-sandbox:v0.8.2` (profile
+`full`; index `sha256:cd19e2c4ad4c72746aba52216ae3f1117c45272c347e6b1bd61545b5f8854f6f`, amd64
+`sha256:8aac94dd74e99b9897fe0d411d52493a05e551c52ad3af779f6ebbb548b87969`, 196 MB; user `root`, command `python3`),
+used only when the app starts per-session code containers; `mcp` and `odl-hybrid` (built locally, no published
+image); the other profiles' images (A27 row). A local model for embeddings would be a provider entry under ADR 0005:
+`ollama/ollama:0.40.0` is already pinned (Ollama rows above, `compose.yaml` service `ollama-bench`); no embedding model
+is chosen, and fetching one needs `ollama.com` at set-up time and its own weights licence and digest entry.
+
+Configuration at the tag that bears on R-84 (compose defaults and comments only; WeKnora's code was not read, so C-100
+stays not verified):
+
+- **Sandbox.** `WEKNORA_SANDBOX_DOCKER_ENABLED` defaults to `false`. The comments say a system administrator can also
+  switch it on in the settings screen, taking effect at once, and that it needs the host's `docker.sock` mounted,
+  which "equals host root". So the variable alone does not keep it off; not mounting `docker.sock` is the boundary
+  the compose file shows.
+- **Skills and agent tools.** Skill bundles can be uploaded as a zip or fetched from a GitHub source
+  (`MAX_SKILL_BUNDLE_SIZE_MB`, on `frontend` and `app`); the compose file shows no switch that turns skill
+  installation off. MCP tool calls of the agent wait for human approval and fail closed by default
+  (`WEKNORA_AGENT_TOOL_APPROVAL_FAIL_OPEN`).
+- **Network.** `WeKnora-network` is a plain bridge, so containers have egress; `app` and `docreader` add the host
+  gateway. An internal network (`internal: true`) removes egress, but Docker does not publish ports from a container
+  attached only to an internal network, so a host-side adapter needs either a client container on that network or a
+  second network for `app` that gives it a route out (Docker behaviour as understood; Docker's documentation was not read in this session and it was not tried on this
+  host).
+- **Secrets and defaults.** `app` requires a `.env` file (`env_file`) and takes `DB_PASSWORD`, `REDIS_PASSWORD`,
+  `SYSTEM_AES_KEY`, `JWT_SECRET` and others; `LOG_LEVEL` defaults to `debug` and `TZ` to `Asia/Shanghai`.
+- **Download size.** The default set is about 2.7 GB compressed for linux/amd64 (579 + 32 + 1,580 + 522 + 14 MB),
+  before the Ollama image and an embedding model; uncompressed size not read.
 
 ## Named, not adopted, not inspected (Tier D)
 
@@ -470,14 +532,14 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-53 | `UPSTREAMS.md:128` | The vendored list is SecLists 10k at commit `913b3273`, MIT | verified | commit and file SHA-256 recorded, 2026-10-06 | MVP-1 (authentication) |
 | C-54 | `UPSTREAMS.md:135` | The authentication packages make no network calls | not verified | packages' source not reviewed (labelled in place) | MVP-1 (authentication) |
 | C-55 | `UPSTREAMS.md:141`; `UPSTREAMS.md:193`; `adr/0003-auth-dev-identity.md:114` | These packages ship compiled code on Windows | verified | local installs from PyPI wheels, 2026-10-06 and 2026-10-07; whether the code is signed: not verified (labelled in place) | MVP-0 (local development) |
-| C-56 | `HANDOFF.md:191` | Smart App Control blocked SQLAlchemy's unsigned `_row_cy` | verified | Code Integrity events 3033/3077, observed 2026-10-06 | MVP-0 (local development) |
+| C-56 | `HANDOFF.md:199` | Smart App Control blocked SQLAlchemy's unsigned `_row_cy` | verified | Code Integrity events 3033/3077, observed 2026-10-06 | MVP-0 (local development) |
 | C-57 | `UPSTREAMS.md:144` | cryptography's OpenSSL fixes arrive only through new releases | not verified | no source recorded (labelled in place) | Production-2 (durable upgrades) |
 | C-58 | `UPSTREAMS.md:160` | gitleaks 8.30.1 archive SHA-256 and tag commit | verified | release checksums file and tag, read 2026-10-06 | MVP-0 (CI job `secret-scan`) |
 | C-59 | `UPSTREAMS.md:160` | gitleaks is licensed MIT | not verified | no source recorded (labelled in place) | MVP-0 (CI job `secret-scan`) |
 | C-60 | `UPSTREAMS.md:166` | gitleaks downloads nothing at scan time; `--redact` keeps values out of the log | not verified | no source recorded (labelled in place) | MVP-0 (CI job `secret-scan`) |
 | C-61 | `UPSTREAMS.md:169` | gitleaks finds no leaks in the history and detects a fake key outside the allow-list | verified | local runs, 2026-10-06 | MVP-0 (CI job `secret-scan`) |
 | C-62 | `UPSTREAMS.md:171` | actionlint is licensed MIT | not verified — flagged | no source recorded; local check only, no stage uses it; Admin: kept as labelled (R-28) | none |
-| C-63 | `UPSTREAMS.md:161`; `DECISIONS.md:61`; `HANDOFF.md:196` | The pinned image is PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) | verified | `select version()` on the local container, 2026-10-05 and 2026-10-10; CI job `postgres` | MVP-1 (PostgreSQL) |
+| C-63 | `UPSTREAMS.md:161`; `DECISIONS.md:61`; `HANDOFF.md:204` | The pinned image is PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) | verified | `select version()` on the local container, 2026-10-05 and 2026-10-10; CI job `postgres` | MVP-1 (PostgreSQL) |
 | C-64 | `UPSTREAMS.md:161` | The postgres image is under the PostgreSQL Licence | not verified | no source recorded (labelled in place) | MVP-1 (PostgreSQL) |
 | C-65 | `UPSTREAMS.md:162` | actions/checkout and setup-python are licensed MIT | not verified | no source recorded (labelled in place) | MVP-0 (CI) |
 | C-66 | `UPSTREAMS.md:189` | ruff and mypy make no network calls | not verified — flagged | no source recorded; development tools only; Admin: kept as labelled (R-28) | none |
@@ -492,7 +554,7 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-75 | `UPSTREAMS.md:317`; `BENCHMARK-PLAN.md:27`; `BENCHMARK-PLAN.md:63`; `ROADMAP.md:48` | Native API accepts per-request `num_ctx`; a new value reloads the model; OpenAI-compatible routes cannot set it | verified | source and docs at `0d0720e5`, read 2026-10-10 | slice 4 runs |
 | C-76 | `UPSTREAMS.md:318` | Ollama binds 127.0.0.1:11434 by default | verified | docs.ollama.com/faq, read 2026-10-07 | slice 4 runs; MVP-2 and later |
 | C-77 | `UPSTREAMS.md:319` | Ollama does not see prompts when run locally | not verified | documentation statement only (`docs/faq.mdx:161` at `0d0720e5`, 2026-10-10); not checked at runtime | before the first live Ollama adapter |
-| C-78 | `UPSTREAMS.md:320`; `DECISIONS.md:84`; `HANDOFF.md:264`; `adr/0005-provider-contract-and-egress.md:54` | The daemon contacts ollama.com by default (recommendations, cloud-model cache), signed with the installation key | verified | source at `0d0720e5`, read 2026-10-10 | before the first live Ollama adapter (R-27) |
+| C-78 | `UPSTREAMS.md:320`; `DECISIONS.md:84`; `HANDOFF.md:272`; `adr/0005-provider-contract-and-egress.md:54` | The daemon contacts ollama.com by default (recommendations, cloud-model cache), signed with the installation key | verified | source at `0d0720e5`, read 2026-10-10 | before the first live Ollama adapter (R-27) |
 | C-79 | `UPSTREAMS.md:321` | `OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud` turns that off | verified | source and docs at `0d0720e5`, read 2026-10-10; set in `ollama-bench` (Admin check, 2026-10-12) | before the first live Ollama adapter (R-27) |
 | C-80 | `UPSTREAMS.md:322` | No other outbound calls or analytics in Ollama | not verified | grep of the tag's own code only, 2026-10-10; dependencies and runtime not verified (as stated) | before the first live Ollama adapter |
 | C-81 | `UPSTREAMS.md:323`; `DECISIONS.md:73` | The desktop app checks ollama.com for updates hourly; no setting disables the check; Docker image runs `ollama serve` | verified | FAQ and source at `0d0720e5`, read 2026-10-10 | before any shared deployment (R-16 note) |
@@ -513,10 +575,10 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-96 | `BENCHMARK-PLAN.md:330` | Response field names of `POST /api/chat` | verified | source at `0d0720e5`, read 2026-10-13 (live behaviour not verified) | slice 4 runs |
 | C-97 | `BENCHMARK-PLAN.md:334`; `BENCHMARK-PLAN.md:337`; `BENCHMARK-PLAN.md:338` | Whether `eval_count` counts thinking tokens; duration units; `/api/tags` digest vs `ollama list` ID | not verified | as stated in the plan | slice 4 runs |
 | C-98 | `UPSTREAMS.md:350` | WeKnora `v0.8.2` (commit `3e8b0bfc`) is licensed MIT, with listed exceptions | verified | `LICENSE` at the tag, read 2026-10-07; notices read 2026-10-09 | slice 3b; MVP-2 |
-| C-99 | `UPSTREAMS.md:350` | Services and images in WeKnora's `docker-compose.yml` | verified | `docker-compose.yml` at the tag, read 2026-10-07 (which are optional profiles: not verified) | slice 3b; MVP-2 |
+| C-99 | `UPSTREAMS.md:350` | Services and images in WeKnora's `docker-compose.yml` | verified | `docker-compose.yml` at the tag, read 2026-10-07; which are optional profiles read 2026-12-10 | slice 3b; MVP-2 |
 | C-100 | `UPSTREAMS.md:350` | WeKnora model defaults; retrieval and ACL features | not verified | not researched (R-28: no Tier C claim for its own sake) | slice 3b; MVP-2 |
 | C-101 | `UPSTREAMS.md:366` | WeKnora's third-party notices and `licenses/` files | verified | files at `3e8b0bfc`, read 2026-10-09 | slice 3b; MVP-2 |
-| C-102 | `UPSTREAMS.md:378` | Licences of the images in WeKnora's compose file | not verified | not read | slice 3b; MVP-2 |
+| C-102 | `UPSTREAMS.md:378`; `UPSTREAMS.md:382` | Licences of the images in WeKnora's compose file | verified | the five default-set images only: licence files at the components' tags and registry metadata, read 2026-12-10 (the other profiles' images not verified) | MVP-2 slice 8 |
 | C-103 | `UPSTREAMS.md:351` | Hermes agent `v2026.9.24` (commit `f97608f1`) is licensed MIT | verified | `LICENSE` at the tag, read 2026-10-07 | MVP-2 |
 | C-104 | `UPSTREAMS.md:351` | Hermes skills, `skills.write_approval`, Telegram gateway | not verified | not researched (R-28) | MVP-2 |
 | C-105 | `UPSTREAMS.md:352` | Hindsight `v0.10.2` (commit `5fc4ce20`) is licensed MIT; README image `:latest` | verified | `LICENSE` and README at the tag, read 2026-10-07 | MVP-4 |
@@ -525,8 +587,8 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-108 | `UPSTREAMS.md:355`; `DECISIONS.md:77` | edge-tts sends text to a Microsoft online service | verified | `src/edge_tts/constants.py` and README at the tag, read 2026-10-07 | only if an admin enables it (R-20) |
 | C-109 | `UPSTREAMS.md:356` | Digital-Secretary version, licence and modules | not verified | not researched (R-28) | MVP-3 |
 | C-110 | `UPSTREAMS.md:357` | Telegram Bot API terms; voice notes as files; outbound-only polling | not verified | not researched (R-28) | MVP-2 (text simulator), MVP-3 |
-| C-111 | `UPSTREAMS.md:388` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
-| C-112 | `UPSTREAMS.md:393` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
+| C-111 | `UPSTREAMS.md:450` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
+| C-112 | `UPSTREAMS.md:455` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
 | C-113 | `LOCAL-RUNTIME.md:41` | Docker Desktop's default disk-image location and setting | not verified | no source recorded (labelled in place) | MVP-0 (local runtime) |
 | C-114 | `DECISIONS.md:62` | psycopg is LGPL-3.0-only (same claim as the psycopg row above) | not verified | package metadata only, 2026-10-05 | MVP-1 (PostgreSQL as the authority) |
 | C-115 | `adr/0003-auth-dev-identity.md:23` | argon2-cffi defaults are 64 MiB, 3 passes, 4 lanes | not verified | no source recorded (labelled in place) | MVP-1 (authentication) |
@@ -539,10 +601,10 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-122 | `BENCHMARK-PLAN.md:166` | Compose resolves variables for the whole file | not verified | no source recorded (labelled in place) | slice 4 runs |
 | C-123 | `BENCHMARK-PLAN.md:167` | `docker compose down -v` in `reset-db.bat` may delete the benchmark models volume | not verified | not tested (as stated) | slice 4 runs |
 | C-124 | `BENCHMARK-PLAN.md:173`; `BENCHMARK-PLAN.md:177` | Smoke test: pull, one-word reply, `ollama ps`, `nvidia-smi` (one sample) | verified | Admin-supplied output, 2026-10-12 (not a benchmark result) | slice 4 runs |
-| C-125 | `HANDOFF.md:187` | The R-3 compiled dependencies install on Linux (CI) | verified | CI step results, read 2026-10-06 (log not read) | MVP-1 (authentication) |
-| C-126 | `HANDOFF.md:265` | Whether the PostgreSQL digest is a multi-arch index | not verified — flagged | not checked; only amd64 hosts are used; Admin: kept as labelled (R-28) | none |
-| C-127 | `BENCHMARK-PLAN.md:108`; `HANDOFF.md:250` | Memory inside a container is capped by the Docker Desktop allocation | not verified | no source recorded | slice 4 runs |
-| C-128 | `HANDOFF.md:246` | Compose ignores the unused `POSTGRES_TAG` in `.env` | not verified | no source recorded | MVP-0 (local runtime) |
+| C-125 | `HANDOFF.md:195` | The R-3 compiled dependencies install on Linux (CI) | verified | CI step results, read 2026-10-06 (log not read) | MVP-1 (authentication) |
+| C-126 | `HANDOFF.md:273` | Whether the PostgreSQL digest is a multi-arch index | not verified — flagged | not checked; only amd64 hosts are used; Admin: kept as labelled (R-28) | none |
+| C-127 | `BENCHMARK-PLAN.md:108`; `HANDOFF.md:258` | Memory inside a container is capped by the Docker Desktop allocation | not verified | no source recorded | slice 4 runs |
+| C-128 | `HANDOFF.md:254` | Compose ignores the unused `POSTGRES_TAG` in `.env` | not verified | no source recorded | MVP-0 (local runtime) |
 | C-129 | `UPSTREAMS.md:81` | LGPL-3.0 obligations for psycopg (internal use conveys nothing; notices and replaceability on delivery) | not verified — flagged | licence interpretation; the note itself says it is not legal advice; no stage delivers QMS OS to another organisation; Admin: kept as labelled (R-28) | none |
 | C-130 | `UPSTREAMS.md:88` | pg8000 is BSD-licensed | not verified — flagged | no source recorded; pg8000 is not adopted; Admin: kept as labelled (R-28) | none |
 | C-131 | `UPSTREAMS.md:211` | react 19.3.0 is licensed MIT | not verified | package metadata only (secondary), read 2026-10-15; primary source not read | MVP-1 (admin web UI, slice 10) |
@@ -571,6 +633,8 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-154 | `UPSTREAMS.md:274`; `MVP1-EXIT.md:134` | The Vite development server's proxy passes the session cookie and the `X-QMS-CSRF` header to the API | not verified | not tested: the browser tests use the production build on one origin, not the development server (Admin decision, 2026-10-21) | development only (no stage needs it) |
 | C-155 | `UPSTREAMS.md:280`; `MVP1-EXIT.md:136` | The Linux runner no longer installs the musl platform builds since the lockfile records `libc` | not verified | expected from pnpm's `libc` handling; shown by the `e2e` job's log, which needs a GitHub sign-in (not read) | MVP-1 (admin web UI, slice 10) |
 | C-156 | `UPSTREAMS.md:275`; `DEMO.md:261` | Chromium keeps and sends the Secure session cookie set over plain http://127.0.0.1 | verified | browser test `apps/admin-web/e2e/signin.spec.ts`: local run 2026-10-21 (Windows 11, Chromium 153) and CI: pull request #42 run 39562347176 (#88, ubuntu-24.04) and `main` run 39562889995 (#89), job `e2e`, step "Browser tests" succeeded (job and step conclusions from the GitHub public API, 2026-10-21; the test log was not read); Chromium only, loopback only | MVP-1 (admin web UI, slice 10b) |
+| C-157 | `UPSTREAMS.md:425`; `UPSTREAMS.md:429` | WeKnora's sandbox can be switched on in its settings screen; skill bundles can be fetched from GitHub | verified | compose defaults and comments at `3e8b0bfc`, read 2026-12-10 (WeKnora's code not read; C-100 stays open) | MVP-2 slice 8 |
+| C-158 | `UPSTREAMS.md:435` | Docker publishes no ports from a container attached only to an internal network | not verified | not read in Docker's documentation and not tried on this host | MVP-2 slice 8 |
 
-Counts: 70 verified, 76 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
-by the Admin on 2026-10-13; 156 in all.
+Counts: 72 verified, 76 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
+by the Admin on 2026-10-13; 158 in all.
