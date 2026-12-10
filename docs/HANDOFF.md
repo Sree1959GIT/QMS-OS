@@ -9,19 +9,23 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `c38e0eb` (squash merge of pull request #56, 2026-12-10 02:34 UTC,
-  documentation only: R-101 marked Accepted, the R-16 options for the slice 8 spike and the Admin's choice of option
-  C; its own CI run 48455264779, all eight jobs passed, read with `gh pr checks 56`), on top of `80b52f8` (pull
-  request #55, slice 7). **R-16 option C Accepted** (Admin, 2026-12-10, via pull request #56): slice 8 deferred,
-  slice 9 next. Work in progress: branch `feat/mvp2-slice9-exit` from `c38e0eb` (slice 9, see *Verified state*).
+- Baseline recorded here: `main` at `a4352e4` (squash merge of pull request #57, 2026-12-10 05:14 UTC, read with
+  `gh pr view 57`: MVP-2 slice 9, `docs/MVP2-EXIT.md`; its CI run 48464977316 on head `455d3b1`, all eight jobs
+  `success`), on top of `c38e0eb` (pull request #56, R-16 option C Accepted: slice 8 deferred). Work in progress:
+  branch `docs/mvp2-exit-mvp3-plan` from `a4352e4`, documentation only, pushed with a pull request to `main` (Admin
+  authorised, 2026-12-10; not merged): R-102 Accepted; R-103 declaring MVP-2 met; the extra CI skip explained; ADR
+  0010, the MVP-3 decision pack. The Admin chose the recommended option for R-103 to R-114 on 2026-12-10; they and
+  ADR 0010 stay Proposed and become Accepted when that pull request merges.
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
   2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53); slice 6 merged (pull
-  request #54); slice 7 merged (pull request #55); R-16 option C accepted with pull request #56 (slice 8 deferred); slice 9 in
-  progress.
+  request #54); slice 7 merged (pull request #55); R-16 option C accepted with pull request #56 (slice 8 deferred); slice 9
+  merged (pull request #57, R-102 Accepted with it). **MVP-2 met on the Admin's choice (R-103; Accepted on merge of
+  the pull request)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. MVP-3: not started; its
+  decision pack is ADR 0010 with R-104 to R-114, options chosen by the Admin 2026-12-10, Accepted on merge.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -91,7 +95,18 @@ Each item says how it was verified.
     slice 9 comes next; option B stays the plan for slice 8 later, re-pinned to the WeKnora release current then,
     with the image list re-read and the pulls authorised first. R-16 option C was Accepted when pull request #56
     merged (`c38e0eb`, 2026-12-10).
-  - **Slice 9: in progress** on `feat/mvp2-slice9-exit` (R-16 option C). Scope and exit, quoted from *MVP-2 plan* in
+  - **After slice 9 (2026-12-10, on `docs/mvp2-exit-mvp3-plan`, documentation only):** R-102 marked Accepted (pull
+    request #57 merged as `a4352e4`); R-103 (Proposed) declares MVP-2 met on `docs/MVP2-EXIT.md` and CI run
+    48464977316, slice 8 listed as an open item, not claimed. The extra CI skip (37 against 36 on SQLite; 1 against
+    0 on PostgreSQL) is `tests/test_evidence.py::test_rename_publish_never_replaces_on_windows`, Windows-only
+    (`skipif(os.name != "nt")`), found by mapping the skip positions in the CI progress lines of jobs `test`,
+    `test-py311` and `postgres` (`gh run view --log --job`) to the local `--collect-only` order and checked against
+    a local `-rs` run; recorded in `docs/MVP2-EXIT.md`, *Why CI skips one more test*; no test code changed.
+    ADR 0010 (Proposed) is the MVP-3 decision pack: slices with exit criteria, voice golden cases V1 to V11 and
+    R-104 to R-114 (Proposed), each item marked as from ROADMAP, the specification, `docs/MVP2-EXIT.md` or new.
+    The Admin then chose the recommended option for each (R-103 declare met now; R-104 B; R-105 B; R-106 B; R-107 A; R-108 A; R-109 A; R-110 A; R-111 A; R-112 A then B; R-113 A; R-114 A before slice 6); recorded in the rows and in ADR 0010,
+    *Admin's choices*; Accepted when the pull request merges.
+  - **Slice 9: done** (pull request #57, merged as `a4352e4`; R-16 option C). History of the slice: Scope and exit, quoted from *MVP-2 plan* in
     `docs/ROADMAP.md` before anything else of slice 9 was written (2026-12-10):
     - Slice 9: "MVP-2 exit evidence and review (documentation; (h); R-95)". Exit: "`docs/MVP2-EXIT.md` has an
       evidence row per exit criterion with test names, the PostgreSQL run of the golden set, CI runs and what is not
@@ -315,10 +330,15 @@ Each item says how it was verified.
   as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
   it).
 - **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
-- **R-102 (MVP-2 exit evidence choices, slice 9):** Proposed (Claude Code, 2026-12-10); the Admin decides. Pull
-  request #57 states that merging it accepts R-102.
-- **MVP-2 exit:** evidence in `docs/MVP2-EXIT.md`; not declared met; the Admin decides (WeKnora spike deferred
-  under R-16).
+- **R-102 (MVP-2 exit evidence choices, slice 9):** Accepted (Admin, 2026-12-10, via pull request #57, merged as
+  `a4352e4`).
+- **R-103 (MVP-2 exit declared met):** the Admin chose to declare MVP-2 met now (2026-12-10); Accepted on merge of
+  the pull request. Evidence in `docs/MVP2-EXIT.md`; slice 8 (WeKnora spike) deferred under R-16 option C and listed
+  as an open item, not claimed.
+- **MVP-3 decision pack:** ADR 0010 and R-104 to R-114; the Admin chose the recommended option for each on
+  2026-12-10 (R-103 declare met now; R-104 B; R-105 B; R-106 B; R-107 A; R-108 A; R-109 A; R-110 A; R-111 A; R-112 A then B; R-113 A; R-114 A before slice 6); Accepted on merge. Still open: the B8 thresholds and a named model before R-105 or
+  R-106 option A; the AGPL-3.0 judgement and image pulls before slice 8; read access for the R-114 review before
+  slice 6.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -354,13 +374,13 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. Done: pull request #56 merged (`c38e0eb`; R-101 Accepted; R-16 option C Accepted).
-2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95; R-102 Proposed) on `feat/mvp2-slice9-exit`, pull
-   request #57 to `main`, ready for review (CI run 48464977316 all green); the Admin reviews it, decides R-102
-   (merging accepts it) and decides whether MVP-2 is met.
-3. Slice 8 later, as R-16 option B: re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+1. Done: pull request #57 merged (`a4352e4`; slice 9; R-102 Accepted).
+2. The Admin reviews and merges the pull request for `docs/mvp2-exit-mvp3-plan` (pushed, not merged); merging
+   accepts R-103 to R-114 and ADR 0010 with the options chosen on 2026-12-10.
+3. After the merge: MVP-3 slice 1 as in ADR 0010, on synthetic fixtures, `simulated` or `test` only.
+4. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-4. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+5. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
