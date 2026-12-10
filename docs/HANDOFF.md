@@ -115,7 +115,9 @@ Each item says how it was verified.
       `1147 passed, 1 warning in 1005.42s`; `pnpm run build` then `pnpm run e2e` `11 passed (2.3m)`;
       `scripts\run-lint.bat` clean (mypy 106 source files); claims-register and housekeeping "findings: 0";
       gitleaks 8.30.1 `dir` on `docs`, `apps/api/qms_superadmin` and `apps/api/tests` (one folder each): "no leaks
-      found". All exit 0. CI of the branch: recorded after the push (next commit). CI job logs are now readable
+      found". All exit 0. CI of the branch: pull request #57, run 48464977316 on `455d3b1`, all eight jobs `success` (test and
+      test-py311 `918 passed, 37 skipped`; postgres `1146 passed, 1 skipped`; e2e `11 passed`), recorded in
+      `docs/MVP2-EXIT.md`. CI job logs are now readable
       with the authenticated `gh` CLI (summary lines read; per-test lists not read).
 - **MVP-2 slice 6 (2026-12-09, merged as `1d09734`, pull request #54; mode `simulated`, synthetic only):** `qms_os/channels/`:
   the `InboundAgentEvent` / `DualPayloadAgentResponse` contract (`contract.py`), the simulator (`simulator.py`) over
@@ -313,7 +315,8 @@ Each item says how it was verified.
   as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
   it).
 - **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
-- **R-102 (MVP-2 exit evidence choices, slice 9):** Proposed (Claude Code, 2026-12-10); the Admin decides.
+- **R-102 (MVP-2 exit evidence choices, slice 9):** Proposed (Claude Code, 2026-12-10); the Admin decides. Pull
+  request #57 states that merging it accepts R-102.
 - **MVP-2 exit:** evidence in `docs/MVP2-EXIT.md`; not declared met; the Admin decides (WeKnora spike deferred
   under R-16).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
@@ -352,8 +355,9 @@ Each item says how it was verified.
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
 1. Done: pull request #56 merged (`c38e0eb`; R-101 Accepted; R-16 option C Accepted).
-2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95; R-102 Proposed) on `feat/mvp2-slice9-exit`, draft pull
-   request to `main`; the Admin reviews it, decides R-102 and decides whether MVP-2 is met.
+2. Slice 9: MVP-2 exit evidence (`docs/MVP2-EXIT.md`, R-95; R-102 Proposed) on `feat/mvp2-slice9-exit`, pull
+   request #57 to `main`, ready for review (CI run 48464977316 all green); the Admin reviews it, decides R-102
+   (merging accepts it) and decides whether MVP-2 is met.
 3. Slice 8 later, as R-16 option B: re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 4. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,

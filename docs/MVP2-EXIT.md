@@ -114,8 +114,24 @@ database, not `pg-fts`; the filter and re-check they mutate are QMS OS's own cod
 
 ## CI on this branch
 
-Not yet run: the branch is pushed with a draft pull request to `main` after this commit, and the run is recorded
-here in the next commit.
+Pull request #57 (`feat/mvp2-slice9-exit` to `main`), CI run 48464977316 (#121, event `pull_request`, head
+`455d3b1`, 2026-12-10 03:31 to 03:37 UTC), read with `gh run view 48464977316 --json jobs` and the summary lines of
+`gh run view 48464977316 --log --job <id>`. All eight jobs concluded `success`:
+
+| Job | Conclusion | Summary line from the log |
+|---|---|---|
+| lint | success | (no test summary) |
+| secret-scan | success | (no test summary) |
+| types | success | (no test summary) |
+| frontend | success | (no test summary) |
+| test | success | `918 passed, 37 skipped, 1 warning in 191.83s` |
+| test-py311 | success | `918 passed, 37 skipped, 1 warning in 174.69s` |
+| postgres | success | `1146 passed, 1 skipped, 1 warning in 328.02s` |
+| e2e | success | `11 passed (1.5m)` |
+
+The run is of `455d3b1`, the commit before this record; this commit changes documentation only. CI skips one test
+more than the local run (37 against 36), and the CI `postgres` job skips one that the local full run does not; which
+tests those are was not read (per-test lists not read).
 
 ## Not verified
 
