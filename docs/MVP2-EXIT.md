@@ -1,6 +1,6 @@
 # QMS OS — MVP-2 exit evidence
 
-Slice 9 of the *MVP-2 plan* in `docs/ROADMAP.md` (documentation; ADR 0009 (h); R-95; choices in R-102, Proposed).
+Slice 9 of the *MVP-2 plan* in `docs/ROADMAP.md` (documentation; ADR 0009 (h); R-95; choices in R-102, Accepted by the Admin on 2026-12-10 via pull request #57).
 This file gives the evidence for each MVP-2 exit criterion and scope item, what is deferred and what is not
 verified. **It does not declare MVP-2 met; the Admin decides** (as for MVP-0, R-29, and MVP-1, R-82). The grouping
 of open items below is Claude Code's proposal.
