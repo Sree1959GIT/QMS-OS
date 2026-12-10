@@ -9,18 +9,18 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `1d09734` (squash merge of pull request #54, MVP-2 slice 6, the agent-channel
-  contract, chat simulator and consistency check; R-100 Accepted by the Admin 2026-12-09 with it), on top of `4254e29`
-  (pull request #53, slices 4 (rest) and 5). Work in progress: branch `feat/mvp2-slices7-9` from `1d09734` (local, not
-  pushed): R-100 marked Accepted, then MVP-2 slice 7 (R-101 Proposed); slices 8 and 9 not started (see *Verified
-  state*). Re-verify branch, HEAD and working tree with Git at
-  session start; this file may be stale.
+- Baseline recorded here: `main` at `80b52f8` (squash merge of pull request #55, 2026-12-10: R-100 marked Accepted
+  and MVP-2 slice 7, the skill registry and role profiles; R-101 Accepted by the Admin 2026-12-10 with it), on top of
+  `1d09734` (pull request #54, slice 6). Work in progress: branch `docs/r16-weknora-decision` from `80b52f8` (local,
+  not pushed; documentation only): R-101 marked Accepted, then the R-16 options for the slice 8 spike (Proposed);
+  slices 8 and 9 not started (see *Verified state*). Re-verify branch, HEAD and working tree with Git at session
+  start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
   are in R-82 and the last section of `docs/MVP1-EXIT.md`. **MVP-2 approved** (ADR 0009, R-83 to R-95 accepted
   2026-12-08); slices 1 and 2 merged (pull request #50); slice 3 merged (pull request #51); slices 4 and 5 merged (pull request #53); slice 6 merged (pull
-  request #54); slice 7 done on `feat/mvp2-slices7-9` (not pushed); slices 8 and 9 not started.
+  request #54); slice 7 merged (pull request #55); slices 8 and 9 not started.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -28,7 +28,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-2 slices 7 to 9 (2026-12-09, local on `feat/mvp2-slices7-9`, not pushed).** The Admin's task: work through
+- **MVP-2 slices 7 to 9 (2026-12-09, on `feat/mvp2-slices7-9`; slice 7 merged as `80b52f8`, pull request #55,
+  2026-12-10).** The Admin's task: work through
   slices 7, 8 and 9 in order, stopping on a decision that changes security, access control, audit or retention, or on
   a new external service, paid API or credential. Scope and exit, quoted from *MVP-2 plan* in `docs/ROADMAP.md`:
   - Slice 7: "Hermes quality and project profiles and the skill registry as governed records ((f); R-92)". Exit: "A
@@ -50,7 +51,7 @@ Each item says how it was verified.
     and `POST /api/v1/org/agents/{id}/role-profile` and `.../role-profile/detach` (org admin); migration
     `e5b19c3a7d42` (eight additive tables, triggers, R-63 allowlist extended by name); `documents/service.py` flags
     skill versions when their source revision is superseded or made obsolete. Choices ADR 0009 (f) leaves open: R-101
-    (Proposed). Tests `apps/api/tests/test_skills.py` (36 on SQLite; 14 of them, plus the migration up/refused-down
+    (Accepted, Admin, 2026-12-10, via pull request #55). Tests `apps/api/tests/test_skills.py` (36 on SQLite; 14 of them, plus the migration up/refused-down
     test, also from `test_postgres.py`): every manifest field required; proposed by MA, reviewed and approved by the
     process owner; the author refused as reviewer (`self`) and as approver (`self`); non-owners `not_qualified`; stale
     step-up 401; wrong digest `digest_mismatch`; superseding FXD-01 rev B and obsoleting FXD-05 add flag rows while
@@ -71,7 +72,8 @@ Each item says how it was verified.
     `apps/api/tests` and `apps/api/migrations` (one folder each): "no leaks found". Known limits: the profile's
     narrower ceiling is a declared bound only (R-101; `agent_access` uses the agent's own ceiling); a skill's process
     owner is the department head until R-4; no list routes or UI; the statement-capture guard covers the functions it
-    calls, not code added later elsewhere. CI has not run this branch.
+    calls, not code added later elsewhere. CI: pull request #55's run 48450666850, all eight jobs passed (read with
+    `gh pr checks 55`, 2026-12-10; logs not read).
   - **Slice 8: not started (stopped).** Its pre-run conditions (R-84) need WeKnora's own containers (the compose file
     at `v0.8.2` defines several services, A27) pulled and run on this host: new external services, whose container
     scope (R-16) is not decided and whose image licences are not verified (C-102). The task says to stop on a new
@@ -274,11 +276,7 @@ Each item says how it was verified.
 - **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
   as slice 5; both were merged with pull request #53. Slice 6 was merged with pull request #54 (R-100 Accepted with
   it).
-- **R-101 (Proposed):** the skill registry and role profile choices ADR 0009 (f) leaves open (who proposes, reviews
-  and approves skill versions and role profiles, reads, attachment, flags, and reading "only narrows" together with
-  "no access decision reads the tables": a profile can never widen, and access decisions keep using the agent's own
-  ceiling). Security-relevant; it adds rules for new records and changes no existing grant or decision. The Admin
-  accepts or rejects it with the pull request.
+- **R-101:** Accepted by the Admin on 2026-12-10 via pull request #55 (slice 7 merged with it).
 - **Slice 8 blocked on the Admin:** R-16 (container scope for WeKnora's services) and authorisation to pull and run
   the pinned images; see *Verified state*.
 - **Migration guard exception:** recorded as R-97 (Admin, 2026-12-08): R-50 amended for DOCX, `mime` widened to 128,
@@ -313,8 +311,8 @@ Each item says how it was verified.
 
 No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
 
-1. The Admin reviews `feat/mvp2-slices7-9` (R-100 Accepted; slice 7; R-101 Proposed) and decides whether to push it
-   and open a pull request.
+1. The Admin reviews `docs/r16-weknora-decision` (R-101 Accepted; R-16 options) and decides whether to push it and
+   open a pull request.
 2. The Admin decides R-16 for the WeKnora spike's services and authorises the image pulls; then slice 8 (R-84), then
    slice 9 (exit evidence, R-95), which also needs CI runs of the branch.
 3. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
