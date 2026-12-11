@@ -18,6 +18,8 @@ Integration mode ``simulated``: no Telegram, Hermes or model provider is called.
 5. **Speech** (voice only; MVP-3 slice 3; ``channels/voice_answers.py``, R-110 A, R-117): when the caller passes
    ``speak``, it gets the checked response and returns the one to record (with its ``speech`` block, or ``held``).
    Text chat passes none, so its responses are unchanged.
+   The voice commands "read it" and "explain" (MVP-3 slice 4; ``channels/read_it.py``, R-109 A, R-118) read a stored
+   response; ``still_readable`` is the replay's read check for them.
 6. **Record** the response under its event id (``agent_channel_events``; the question text is not stored).
 """
 from __future__ import annotations
@@ -107,6 +109,12 @@ def _still_readable(s: Session, access: ACC.AccessSet, citations: list[dict]) ->
         if r is None or doc is None or not RS.can_read(access, doc, r):
             return False
     return True
+
+
+def still_readable(s: Session, person: User, citations: list[dict]) -> bool:
+    """Whether ``person`` may still read every cited revision, as a replay requires (the voice commands of slice 4
+    act for a person, never an agent)."""
+    return _still_readable(s, ACC.effective_access(s, person), citations)
 
 
 Speak = Callable[[Session, User, DualPayloadAgentResponse], DualPayloadAgentResponse]

@@ -242,14 +242,20 @@ def written_response(citations: list[Citation], historical: bool) -> str:
 
 
 def spoken_summary(citations: list[Citation]) -> str:
-    if len(citations) >= 2:
-        return (f"Two documents answer this: {citations[0].title} and {citations[1].title}. "
+    return spoken_summary_of([c.body() for c in citations])
+
+
+def spoken_summary_of(cites: list[dict]) -> str:
+    """The spoken-summary template over citation bodies (``Citation.body()``, as a channel response stores them): the
+    summary of every answer, and what the voice command "explain" composes again (MVP-3 slice 4; R-109 A)."""
+    if len(cites) >= 2:
+        return (f"Two documents answer this: {cites[0]['title']} and {cites[1]['title']}. "
                 "The written reply quotes both.")
-    c = citations[0]
-    if c.historical:
-        return (f"This comes from {c.title}, revision {c.locator.revision_label}, which took effect on "
-                f"{c.effective_date} and is now {c.revision_status}. The written reply has the exact wording.")
-    return (f"This comes from {c.title}, revision {c.locator.revision_label}, in effect since {c.effective_date}. "
+    c = cites[0]
+    if c["historical"]:
+        return (f"This comes from {c['title']}, revision {c['revision_label']}, which took effect on "
+                f"{c['effective_date']} and is now {c['revision_status']}. The written reply has the exact wording.")
+    return (f"This comes from {c['title']}, revision {c['revision_label']}, in effect since {c['effective_date']}. "
             "The written reply has the exact wording.")
 
 

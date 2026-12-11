@@ -25,7 +25,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
-  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 in progress on `feat/mvp3-slice4`.
+  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 done on `feat/mvp3-slice4` (pull request to `main`, not merged; R-118 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +33,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; in progress).** Scope and exit, quoted from ADR
+- **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
   0010, *Slices*, row 4 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 4: "Read-it and explain (R-109 A)". Exit: ""Read it" sends exactly the selected written text to
@@ -53,6 +53,61 @@ Each item says how it was verified.
     containers); R-108 strict (no transcript or agent output can approve, release or sign anything); a decision ADR
     0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped tests
     or weakened assertions.
+  - **Done locally** (mode `simulated`, synthetic only; no speech model, Telegram, token, download or container; no
+    migration: a command writes only audit events): `qms_os/channels/read_it.py` (the explicit commands `read_it` and
+    `explain` on the answer stored for a voice event, named by its `response_id`; only the speaker, by slice 2's
+    check; read it selects the whole written response or the K-th quoted passage with its citation, exactly as that
+    line stands in the written response; explain composes the spoken-summary template again from the stored
+    citations and runs the R-91 check; both send the text to the `simulated` synthesiser and hold on any byte
+    difference, as slice 3; the outage gives the text with speech `unavailable`); `answers.service.spoken_summary_of`
+    (the template over stored citation bodies; `spoken_summary` now calls it); `simulator.still_readable` (the
+    replay's read check); routes `POST /api/v1/simulator/voice/events/{event_id}/read-it` and `.../explain`; CLI
+    `voice-read-it`, `voice-explain`. Choices ADR 0010 leaves open: R-118 (Proposed). Tests
+    `apps/api/tests/test_voice_read_it.py`, per exit criterion: (1)
+    `test_read_it_sends_exactly_the_written_response_to_synthesis_verbatim` (V8, and V1 to V4: the synthesiser's
+    record equals the written response as UTF-8 bytes; the SHA-256 in the result and the audit event),
+    `test_read_it_with_a_citation_number_sends_that_quoted_passage_with_its_citation` (the golden citation strings;
+    a missing number `no_such_citation`), `test_read_it_selects_the_kth_passage_of_a_two_source_answer_...` and
+    `test_read_it_and_explain_are_only_on_the_explicit_command` (sending, confirming and answering with the command
+    functions patched to fail; routes refuse other fields, other paths and a citation for explain); (2)
+    `test_free_text_containing_read_it_is_answered_as_a_question_not_read` (seven voice messages corrected to words
+    with "read it" or "explain", and the same typed: each answered by the question path, each speaking its own
+    checked summary, never a written response; the command functions patched to fail) and
+    `test_mutation_taking_free_text_as_a_read_it_request_is_caught`; (3)
+    `test_explain_returns_the_template_summary_which_passes_the_consistency_check` (V9, and V1 to V4: equal to the
+    stored spoken summary and to the template, R-91 clean, sent byte for byte),
+    `test_an_explain_summary_contradicting_the_written_response_is_held_and_nothing_is_spoken` and
+    `test_mutation_removing_the_consistency_check_from_explain_is_caught`. Also: byte equality on both commands (an
+    added number, a trailing space, another SHA-256: held) and its mutation caught; a passage not found in the
+    written response held; the outage (health failing, none configured, synthesis failing) on both commands; only
+    the speaker (every other fixture person the 404, a revoked enrolment 403); the stored response named by its id
+    (`transcript_unverified`, `no_response`, `response_mismatch`, `nothing_to_read`); `not_readable_now` after the
+    MA grants are revoked; a repeated command synthesised and audited again with nothing stored;
+    `test_read_it_and_explain_change_no_approval_state_and_write_only_audit_events` (FXD-01 rev C pending; V6
+    answered; both commands write only `audit_events`, every other table equal row for row, `agent_channel_events`
+    included; MA then approves through the approval route) and the CLI. `read_it.py` is added to the voice import
+    guard. Eight hand mutations of `read_it.py` (the spoken summary read instead of the written text; explain
+    without the R-91 check; byte equality ignored; health ignored; the response id not bound; the wrong citation
+    chosen; a held response read; the read check skipped) each fail the file (9, 1, 6, 2, 2, 1, 1 and 1 tests; the
+    wrong-citation mutant survived until the two-source unit test was added), code restored, not committed.
+    Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, 2026-12-11): `scripts\run-tests.bat` `1076 passed, 36 skipped, 1
+    warning in 568.61s`; `scripts\run-pg-tests.bat` (marker) `337 passed, 1110 deselected`; `scripts\run-pg-tests.bat
+    full` `1447 passed, 1 warning in 1335.13s`; `pnpm run build` then `pnpm run e2e`
+    (`PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`, `QMS_E2E_PYTHON` the project venv) `11 passed (2.5m)`;
+    `scripts\run-lint.bat` ruff "All checks passed!" (after ruff's own import-order fix in `simulator_routes.py`),
+    mypy "Success: no issues found in 113 source files" (after a type annotation in `read_it.py`), image digest check
+    0 problems; claims-register and housekeeping "findings: 0" (after refreshing the claims register's line
+    references); gitleaks 8.30.1 `dir` on `docs`, `apps/api/qms_os` and `apps/api/tests` (one folder each): "no leaks
+    found". All exit 0. These results were written into this file after the run; claims-register, housekeeping and
+    gitleaks on `docs` were run again afterwards. CI has not run this branch. One new test's own expectation was
+    wrong on the first run (V3's quote is a table over several lines, so the passage is several whole lines, not
+    one); the test was corrected to check whole lines, which is what the code checks.
+    Documentation commit `57827b5` (same gates): `1038 passed, 36 skipped`; marker `300 passed`; full `1372 passed`;
+    e2e `11 passed (2.5m)`; lint, claims-register, housekeeping clean; gitleaks on `docs` clean.
+    Known limits: as R-118 (the speech is a placeholder hash, nothing audible; explain is the template, not a fresh
+    explanation; a repeated command is synthesised and audited again; no voice case has two sources, so the
+    two-source selection and template are tested on a synthetic stored body). Not in this slice: the restart test
+    (slice 5), the Telegram adapter (slice 6), the screens (slices 7 and 8).
 
 - **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `4db20c0`; merged as `12dc6c7`, pull request #61,
   2026-12-11; R-117 Accepted with it; CI run 48718583939, all eight jobs `pass`).** Scope and exit, quoted from ADR
@@ -593,6 +648,8 @@ Each item says how it was verified.
   request #60, merged as `cf1f4ba`).
 - **R-117 (voice answer and speech choices, MVP-3 slice 3):** Accepted (Admin, 2026-12-11, via pull request #61,
   merged as `12dc6c7`).
+- **R-118 (read-it and explain choices, MVP-3 slice 4):** Proposed (Claude Code, 2026-12-11); the Admin decides;
+  Accepted on merge of the slice 4 pull request if agreed.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -633,7 +690,8 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
 4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
 5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
-6. Slice 4 (read-it and explain; R-109 A) on `feat/mvp3-slice4`; then slice 5 (reboot recovery; R-111 A).
+6. The Admin reviews the pull request for `feat/mvp3-slice4` (MVP-3 slice 4, R-118 Proposed); merging accepts
+   R-118. Then slice 5 (reboot recovery; R-111 A).
 7. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 8. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
