@@ -58,7 +58,9 @@ test("people: create, change role, deactivate, reactivate; one's own record is r
     const email = `person-${account.email.slice(4, 12)}@fixture-org.example`;
 
     const create = page.getByRole("form", { name: "New person" });
-    await create.getByLabel("Name").fill("E2E Person");
+    // exact: the Department select's label holds every department's name, and the departments test above leaves
+    // "E2E Department Renamed" ("Name" inside "Renamed"), so a substring match finds two fields once they load
+    await create.getByLabel("Name", { exact: true }).fill("E2E Person");
     await create.getByLabel("Email").fill(email);
     await create.getByLabel("Role").selectOption("AUDITEE");
     await create.getByRole("button", { name: "Create person" }).click();

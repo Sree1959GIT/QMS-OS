@@ -9,13 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `84b44ac` (pull request #59 merged 2026-12-10 16:10:57 UTC, read with `gh pr
-  view 59`: MVP-3 slice 1, the e2e TOTP fix, R-115; head `720ea1a`; `84b44ac` is the merge commit `gh` reports, on
-  top of `af8fc3d`, and both have the head's tree (`git diff` empty); the pull request's CI run 48582009174, all
-  eight jobs `pass` with `gh pr checks 59`; `main` run 48589489417 on `84b44ac` `success`), on top of `469f7d9`
-  (pull request #58, documentation only: R-103 to R-114 and ADR 0010). **R-115 Accepted** (Admin, 2026-12-10, via
-  pull request #59). Work in progress: branch `feat/mvp3-slice2` from `84b44ac` (local; see *Verified state*).
-  Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `cf1f4ba` (pull request #60 merged 2026-12-11 02:35:10 UTC, read with `gh pr
+  view 60`: MVP-3 slice 2, R-116; head `c101ab7`; squash-merged; the pull request's CI run 48698394140, all eight
+  jobs `pass` with `gh pr checks 60`; `main` run 48699284620 on `cf1f4ba` `success`), on top of `84b44ac` (pull
+  request #59: MVP-3 slice 1, the e2e TOTP fix, R-115). **R-116 Accepted** (Admin, 2026-12-11, via pull request
+  #60). Work in progress: branch `feat/mvp3-slice3` from `cf1f4ba` (local; see *Verified state*). Re-verify branch,
+  HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
@@ -25,8 +24,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #57, R-102 Accepted with it). **MVP-2 declared met (R-103, Admin, 2026-12-10, Accepted via
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
-  `84b44ac`; R-115 Accepted with it); slice 2 done on `feat/mvp3-slice2` (pull request to `main`, not merged;
-  R-116 Proposed).
+  `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
+  3 in progress on `feat/mvp3-slice3`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -34,7 +33,45 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 2 (2026-12-10, on `feat/mvp3-slice2` from `0456338`; in progress).** Scope and exit, quoted from ADR
+- **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `cf1f4ba`; in progress).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 3 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
+  (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 3: "Voice answer and the `simulated` TTS, numerical consistency, audio outage (R-106 B, R-110 A)". Exit:
+    "V1 to V4 give the same written response as the typed question (G1, G5, G10, G11); the text sent to synthesis
+    equals the checked spoken summary byte for byte, with its SHA-256 recorded; mutations removing the
+    byte-equality check and the R-91 check are caught; a failing TTS health gives the written response with a
+    speech-unavailable status".
+  - From ADR 0010 (a): "The response is the existing `DualPayloadAgentResponse`; voice adds an optional `speech`
+    block (synthesis status, the exact text sent to synthesis, its SHA-256, and the audio's SHA-256 when
+    produced)." From (b), R-106 B: "A `simulated` TTS provider that records the exact text it was given and returns
+    a deterministic placeholder audio hash; no audio is played or sent"; "On an audio-service outage (adapter
+    `health` failing), the reply is the written response only, with a status saying speech is unavailable". From
+    (f): "the text sent to synthesis equals the checked `spoken_summary` (or, for read-it, the selected written
+    text) byte for byte, and its SHA-256 is recorded; a mismatch is `held`, nothing is spoken"; "numbers in the
+    confirmed transcript are kept as the speaker confirmed them"; the check's existing limits "are unchanged".
+    Voice golden cases: V1 to V4 "the same written response as" G1, G5, G10 and G11 (V4 "the no-authorised-source
+    reply, byte-equal to G11's"); V5 "after the speaker corrects it, answered as G16"; V10 "Written response with a
+    speech-unavailable status".
+  - The Admin's task (2026-12-11): exactly slice 3, nothing from later slices (no read-it or explain, restart test or
+    Telegram adapter); synthetic fixtures and `simulated` providers only (no real speech models, Telegram tokens,
+    downloads or containers); answers only through the existing guarded path that refuses unverified transcripts,
+    with the same retrieval, role filtering, citation re-check, "no authorised source" reply and spoken-summary
+    number check as text chat; R-108 strict (no transcript can approve, release or sign anything); a decision ADR
+    0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped
+    tests or weakened assertions.
+- **Browser-test locator clash: cause found and fixed (2026-12-11, on `feat/mvp3-slice3`, in the documentation
+  commit).** The first gate run of the documentation commit failed `e2e/org.spec.ts:52` ("people: create ...") at
+  line 61, `getByLabel("Name")`: "strict mode violation ... resolved to 2 elements", the Name input and the
+  Department select (10 other tests passed). **Cause:** a label match is a substring match by default; the
+  Department select's label text holds every department option, and the departments test that runs before it
+  renames its department to "E2E Department Renamed" ("Name" inside "Renamed"). The People screen renders the form
+  before its departments load (`src/People.tsx`), so the locator found one field or two depending on timing.
+  **Reproduced** with a throwaway spec (not committed): after the departments test, once that option is shown, the
+  old locator resolves to 2 elements and `exact: true` to 1. **Fix:** `getByLabel("Name", { exact: true })` at that
+  line; no retry, skip, longer timeout or weaker assertion; no application change.
+
+- **MVP-3 slice 2 (2026-12-10, on `feat/mvp3-slice2` from `0456338`; merged as `cf1f4ba`, pull request #60,
+  2026-12-11; R-116 Accepted with it; CI run 48698394140, all eight jobs `pass`, logs not read).** Scope and exit, quoted from ADR
   0010, *Slices*, row 2 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written:
   - Slice 2: "Transcript confirmation, correction and provenance (R-108 A)". Exit: "Nothing is answered from an
     `unverified` transcript; a correction is a new immutable version linked to the audio hash and the corrector;
@@ -469,8 +506,8 @@ Each item says how it was verified.
   slice 6.
 - **R-115 (voice channel choices, MVP-3 slice 1):** Accepted (Admin, 2026-12-10, via pull request #59, merged as
   `84b44ac`).
-- **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Proposed (Claude Code, 2026-12-10); the
-  Admin decides; Accepted on merge of the slice 2 pull request if agreed.
+- **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Accepted (Admin, 2026-12-11, via pull
+  request #60, merged as `cf1f4ba`).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -509,8 +546,8 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 1. Done: pull request #57 merged (`a4352e4`; slice 9; R-102 Accepted).
 2. Done: pull request #58 merged (`469f7d9`; R-103 to R-114 and ADR 0010 Accepted).
 3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
-4. The Admin reviews the pull request for `feat/mvp3-slice2` (MVP-3 slice 2, R-116 Proposed); merging accepts
-   R-116. Then slice 3 (voice answer, `simulated` TTS, numerical consistency, audio outage; R-106 B, R-110 A).
+4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted). Now: slice 3 on `feat/mvp3-slice3`
+   (voice answer, `simulated` TTS, numerical consistency, audio outage; R-106 B, R-110 A).
 5. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 6. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
