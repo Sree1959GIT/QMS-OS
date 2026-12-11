@@ -36,6 +36,16 @@ The answer to a decided transcript (MVP-3 slice 3; ADR 0010 (a), (b), (f); R-106
       print the answer (the same path as chat) with the simulated synthesiser's speech block, as JSON (ASCII).
       Exit codes: 0 answered or no authorised source (also the same request again); 2 refused, not found, unverified
       or a bad request; 3 held.
+
+The explicit commands on that answer (MVP-3 slice 4; ADR 0010 (e), (f); R-109 A, R-110 A, R-118), as its speaker,
+naming the response id the answer printed:
+
+  voice-read-it --event-id ID --channel-user-id N --response-id R [--citation K]
+      send the written response (or its K-th quoted passage with its citation) to the simulated synthesiser verbatim
+  voice-explain --event-id ID --channel-user-id N --response-id R
+      send the template summary, after the consistency check
+      Print the result as JSON (ASCII). Exit codes: 0 synthesised or speech unavailable; 2 refused, not found or a bad
+      request; 3 held.
 """
 from __future__ import annotations
 
@@ -58,6 +68,7 @@ from ..policy import Mode, load_context
 from ..providers.speech import default_speech_registry
 from ..services.common import ServiceError
 from ..timeutil import utcnow
+from . import read_it as RI
 from . import transcripts as TR
 from . import voice as VOICE
 from . import voice_answers as VA
@@ -106,6 +117,14 @@ def _parser() -> argparse.ArgumentParser:
             p.add_argument("--ack", nargs="*", default=[])
         if name == "voice-correct":
             p.add_argument("text")
+    for name, helptext in (("voice-read-it", "read the answer's written text aloud (simulated), as its speaker"),
+                           ("voice-explain", "speak the answer's template summary (simulated), as its speaker")):
+        p = sub.add_parser(name, help=helptext)
+        p.add_argument("--event-id", required=True)
+        p.add_argument("--channel-user-id", required=True)
+        p.add_argument("--response-id", required=True)
+        if name == "voice-read-it":
+            p.add_argument("--citation", type=int)
     return ap
 
 
@@ -124,6 +143,14 @@ def _voice(s, args, store, today: Callable[[], date]) -> tuple[int, dict | None]
         out = VA.answer(s, args.event_id, TR.Speaker(channel_user_id=args.channel_user_id), A.default_adapter(s),
                         on=today(), store=store, synthesizer=default_speech_registry(Mode.TEST).synthesizer())
         return (EXIT[out.body["status"]] if out.status_code == 200 else 2), out.body
+    if args.cmd in ("voice-read-it", "voice-explain"):
+        cmd = (RI.Command(RI.READ_IT, args.response_id, args.citation) if args.cmd == "voice-read-it"
+               else RI.Command(RI.EXPLAIN, args.response_id))
+        out = RI.speak(s, args.event_id, TR.Speaker(channel_user_id=args.channel_user_id), cmd,
+                       synthesizer=default_speech_registry(Mode.TEST).synthesizer())
+        if out.status_code != 200:
+            return 2, out.body
+        return (3 if out.body["status"] == "held" else 0), out.body
     if args.cmd in ("voice-show", "voice-confirm", "voice-correct"):
         who = TR.Speaker(channel_user_id=args.channel_user_id)
         if args.cmd == "voice-show":

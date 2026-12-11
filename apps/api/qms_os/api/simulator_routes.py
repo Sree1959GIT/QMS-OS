@@ -24,7 +24,13 @@ speaker, signed in, may use them; anyone else gets the 404 of an unknown event.
 ``POST /api/v1/simulator/voice/events/{event_id}/answer`` (MVP-3 slice 3; ADR 0010 (a), (b), (f); R-106 B, R-110 A,
 R-117): the answer to the speaker's decided transcript, through the same path as ``/chat`` (``channels/
 voice_answers.py``), with the ``simulated`` synthesiser's speech block; 409 while the transcript is unverified. Only
-the speaker, signed in. Nothing here approves, releases or signs anything."""
+the speaker, signed in.
+
+``POST /api/v1/simulator/voice/events/{event_id}/read-it`` and ``.../explain`` (MVP-3 slice 4; ADR 0010 (e), (f);
+R-109 A, R-110 A, R-118): the explicit commands on that answer, naming its ``response_id`` (read it: optionally one
+citation number). Read it sends the selected written text to the ``simulated`` synthesiser verbatim; explain sends the
+template summary after the consistency check (``channels/read_it.py``). No free text is taken as a command. Only the
+speaker, signed in. Nothing here approves, releases or signs anything."""
 from __future__ import annotations
 
 import base64
@@ -37,6 +43,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
+from ..channels import read_it as RI
 from ..channels import simulator as SIM
 from ..channels import transcripts as TR
 from ..channels import voice as VOICE
@@ -156,3 +163,28 @@ def voice_answer(request: Request, event_id: str = EVENT_ID, u: User = Depends(c
                  adapter: RetrievalAdapter = Depends(retrieval_adapter)):
     return _out(VA.answer(s, event_id, TR.Speaker(signed_in=u), adapter, on=d,
                           store=request.app.state.evidence_store, synthesizer=request.app.state.speech.synthesizer()))
+
+
+class VoiceReadItIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    response_id: str = ID
+    citation: int | None = Field(default=None, ge=1, le=RI.MAX_CITATION)
+
+
+class VoiceExplainIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    response_id: str = ID
+
+
+@router.post("/voice/events/{event_id}/read-it")
+def voice_read_it(body: VoiceReadItIn, request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
+                  s: Session = Depends(get_session)):
+    return _out(RI.speak(s, event_id, TR.Speaker(signed_in=u), RI.Command(RI.READ_IT, body.response_id, body.citation),
+                         synthesizer=request.app.state.speech.synthesizer()))
+
+
+@router.post("/voice/events/{event_id}/explain")
+def voice_explain(body: VoiceExplainIn, request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
+                  s: Session = Depends(get_session)):
+    return _out(RI.speak(s, event_id, TR.Speaker(signed_in=u), RI.Command(RI.EXPLAIN, body.response_id),
+                         synthesizer=request.app.state.speech.synthesizer()))

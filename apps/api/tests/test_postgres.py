@@ -1094,6 +1094,28 @@ from test_voice_answers import (  # noqa: E402,F401
     va,
 )
 
+# Read-it and explain (MVP-3 slice 4): the same tests on PostgreSQL, with pg-fts.
+from test_voice_read_it import (  # noqa: E402,F401
+    test_a_citation_line_not_found_in_the_written_response_is_held,
+    test_a_command_is_refused_when_the_speaker_may_no_longer_read_the_source,
+    test_a_command_names_the_stored_response_of_a_decided_transcript,
+    test_a_repeated_command_is_synthesised_and_audited_again_and_stores_nothing,
+    test_an_audio_outage_gives_the_text_with_a_speech_unavailable_status,
+    test_an_explain_summary_contradicting_the_written_response_is_held_and_nothing_is_spoken,
+    test_explain_returns_the_template_summary_which_passes_the_consistency_check,
+    test_free_text_containing_read_it_is_answered_as_a_question_not_read,
+    test_mutation_removing_the_byte_equality_check_from_the_commands_is_caught,
+    test_mutation_removing_the_consistency_check_from_explain_is_caught,
+    test_mutation_taking_free_text_as_a_read_it_request_is_caught,
+    test_only_the_speaker_may_ask_for_read_it_or_explain,
+    test_read_it_and_explain_are_only_on_the_explicit_command,
+    test_read_it_and_explain_change_no_approval_state_and_write_only_audit_events,
+    test_read_it_sends_exactly_the_written_response_to_synthesis_verbatim,
+    test_read_it_with_a_citation_number_sends_that_quoted_passage_with_its_citation,
+    test_speech_that_is_not_the_selected_text_byte_for_byte_is_held,
+    test_the_cli_reads_it_and_explains_as_the_speaker,
+)
+
 # Transcript confirmation, correction and provenance (MVP-3 slice 2): the same tests on PostgreSQL.
 from test_voice_transcripts import (  # noqa: E402,F401
     no_answers,
