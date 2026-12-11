@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "QMS OS — internal audit, nonconformity/corrective action and risk management system of record"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi>=0.115",
+    # R-120: Depends(..., scope="function") (qms_os/api/deps.py, DB_SESSION); the floor is the tested version, older
+    # releases not checked
+    "fastapi>=0.141.1",
     "uvicorn>=0.30",
     "sqlalchemy>=2.0.36",
     "pydantic>=2.9",

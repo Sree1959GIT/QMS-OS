@@ -52,6 +52,14 @@ def get_session(request: Request) -> Iterator[Session]:
         s.close()
 
 
+# R-120 (MVP-3 slice 5): the request's transaction ends (commit or rollback) before the response is sent. FastAPI's
+# default "request" scope runs a yield dependency's exit code after the response has been sent, so a server stopped in
+# between would have told the client that a write succeeded which was never committed; the restart test
+# (tests/test_voice_restart_pg.py) found this. Every route and dependency takes its session through DB_SESSION;
+# tests/test_voice_recovery.py checks that none uses get_session otherwise.
+DB_SESSION = Depends(get_session, scope="function")
+
+
 def auth_ctx(request: Request) -> AS.AuthContext:
     return request.app.state.auth
 
@@ -97,12 +105,12 @@ def _human(p: Principal) -> User:
     return p.user
 
 
-def current_user(request: Request, s: Session = Depends(get_session), ctx: AS.AuthContext = Depends(auth_ctx)) -> User:
+def current_user(request: Request, s: Session = DB_SESSION, ctx: AS.AuthContext = Depends(auth_ctx)) -> User:
     """Level ``human``: a signed-in person."""
     return _human(_principal(request, s, ctx, allow_reenrollment=False))
 
 
-def current_principal(request: Request, s: Session = Depends(get_session),
+def current_principal(request: Request, s: Session = DB_SESSION,
                       ctx: AS.AuthContext = Depends(auth_ctx)) -> Principal:
     """Level ``human`` for the authentication endpoints that need the session itself; also usable while the person
     must re-enrol TOTP after a recovery-code sign-in."""
@@ -111,7 +119,7 @@ def current_principal(request: Request, s: Session = Depends(get_session),
     return p
 
 
-def step_up_principal(request: Request, s: Session = Depends(get_session),
+def step_up_principal(request: Request, s: Session = DB_SESSION,
                       ctx: AS.AuthContext = Depends(auth_ctx)) -> Principal:
     """Level ``human+step-up``: a signed-in person who entered a TOTP code within the step-up window. A recovery
     code never satisfies this. Not payload-bound approval (a later slice)."""
@@ -134,7 +142,7 @@ def account_admin(user: User = Depends(step_up_user)) -> User:
     return user
 
 
-def org_admin(user: User = Depends(step_up_user), s: Session = Depends(get_session)) -> User:
+def org_admin(user: User = Depends(step_up_user), s: Session = DB_SESSION) -> User:
     """Level ``human+step-up`` restricted to holders of the org admin permission (R-30, R-41): separate from the
     account admin platform role and from every QMS role."""
     from ..auth.permissions import holds_org_admin

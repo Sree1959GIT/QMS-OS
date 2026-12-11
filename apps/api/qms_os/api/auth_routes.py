@@ -11,12 +11,12 @@ from ..auth import service as AS
 from ..models import User
 from ..services.common import RuleViolation
 from .deps import (
+    DB_SESSION,
     SESSION_COOKIE,
     Principal,
     account_admin,
     auth_ctx,
     current_principal,
-    get_session,
     public,
     step_up_principal,
     step_up_user,
@@ -73,7 +73,7 @@ def _signed_in(response: Response, ctx: AS.AuthContext, user: User, issued: AS.I
 # ---------- public ----------
 
 @router.post("/auth/login")
-def login(body: LoginIn, response: Response, _: None = Depends(public), s: Session = Depends(get_session),
+def login(body: LoginIn, response: Response, _: None = Depends(public), s: Session = DB_SESSION,
           ctx: AS.AuthContext = Depends(auth_ctx)):
     user, issued = AS.login(s, ctx, body.email, body.password, body.code)
     return _signed_in(response, ctx, user, issued)
@@ -81,19 +81,19 @@ def login(body: LoginIn, response: Response, _: None = Depends(public), s: Sessi
 
 @router.post("/auth/login/recovery")
 def login_recovery(body: RecoveryLoginIn, response: Response, _: None = Depends(public),
-                   s: Session = Depends(get_session), ctx: AS.AuthContext = Depends(auth_ctx)):
+                   s: Session = DB_SESSION, ctx: AS.AuthContext = Depends(auth_ctx)):
     user, issued = AS.login_with_recovery_code(s, ctx, body.email, body.password, body.recovery_code)
     return _signed_in(response, ctx, user, issued) | {"totp_reenrollment_required": True}
 
 
 @router.post("/auth/setup")
-def setup(body: SetupIn, _: None = Depends(public), s: Session = Depends(get_session),
+def setup(body: SetupIn, _: None = Depends(public), s: Session = DB_SESSION,
           ctx: AS.AuthContext = Depends(auth_ctx)):
     return AS.setup_password(s, ctx, body.token, body.verification_code, body.password)
 
 
 @router.post("/auth/setup/confirm")
-def setup_confirm(body: SetupConfirmIn, _: None = Depends(public), s: Session = Depends(get_session),
+def setup_confirm(body: SetupConfirmIn, _: None = Depends(public), s: Session = DB_SESSION,
                   ctx: AS.AuthContext = Depends(auth_ctx)):
     return {"recovery_codes": AS.setup_confirm(s, ctx, body.token, body.code)}
 
@@ -109,7 +109,7 @@ def _hints(s: Session, user: User) -> dict:
 
 
 @router.get("/auth/session")
-def session_info(request: Request, p: Principal = Depends(current_principal), s: Session = Depends(get_session),
+def session_info(request: Request, p: Principal = Depends(current_principal), s: Session = DB_SESSION,
                  ctx: AS.AuthContext = Depends(auth_ctx)):
     """The signed-in person, the session and, for a cookie session, its CSRF token again (R-67), so the UI can keep
     the token in memory only and recover it after a reload. The API sends no CORS headers, so a page on another origin
@@ -127,7 +127,7 @@ def session_info(request: Request, p: Principal = Depends(current_principal), s:
 
 
 @router.post("/auth/logout")
-def logout(response: Response, p: Principal = Depends(current_principal), s: Session = Depends(get_session),
+def logout(response: Response, p: Principal = Depends(current_principal), s: Session = DB_SESSION,
            ctx: AS.AuthContext = Depends(auth_ctx)):
     if p.session is None:
         raise RuleViolation("no session to end")
@@ -137,7 +137,7 @@ def logout(response: Response, p: Principal = Depends(current_principal), s: Ses
 
 
 @router.post("/auth/step-up")
-def step_up(body: CodeIn, p: Principal = Depends(current_principal), s: Session = Depends(get_session),
+def step_up(body: CodeIn, p: Principal = Depends(current_principal), s: Session = DB_SESSION,
             ctx: AS.AuthContext = Depends(auth_ctx)):
     if p.session is None:
         raise RuleViolation("no session to confirm")
@@ -152,7 +152,7 @@ def _may_reenrol(p: Principal, s: Session) -> None:
 
 
 @router.post("/auth/totp/reenroll")
-def reenroll(p: Principal = Depends(current_principal), s: Session = Depends(get_session),
+def reenroll(p: Principal = Depends(current_principal), s: Session = DB_SESSION,
              ctx: AS.AuthContext = Depends(auth_ctx)):
     _may_reenrol(p, s)
     return AS.reenroll_start(s, ctx, p.user, p.channel)
@@ -160,7 +160,7 @@ def reenroll(p: Principal = Depends(current_principal), s: Session = Depends(get
 
 @router.post("/auth/totp/reenroll/confirm")
 def reenroll_confirm(body: CodeIn, response: Response, p: Principal = Depends(current_principal),
-                     s: Session = Depends(get_session), ctx: AS.AuthContext = Depends(auth_ctx)):
+                     s: Session = DB_SESSION, ctx: AS.AuthContext = Depends(auth_ctx)):
     _may_reenrol(p, s)
     codes, sign_in_required = AS.reenroll_confirm(s, ctx, p.user, p.session, body.code, p.channel)
     if sign_in_required:
@@ -169,14 +169,14 @@ def reenroll_confirm(body: CodeIn, response: Response, p: Principal = Depends(cu
 
 
 @router.post("/auth/password")
-def change_password(body: PasswordIn, p: Principal = Depends(step_up_principal), s: Session = Depends(get_session),
+def change_password(body: PasswordIn, p: Principal = Depends(step_up_principal), s: Session = DB_SESSION,
                     ctx: AS.AuthContext = Depends(auth_ctx)):
     AS.change_password(s, ctx, p.user, p.session, body.current_password, body.new_password, p.channel)
     return {"ok": True}
 
 
 @router.post("/auth/recovery-codes")
-def recovery_codes(u: User = Depends(step_up_user), s: Session = Depends(get_session),
+def recovery_codes(u: User = Depends(step_up_user), s: Session = DB_SESSION,
                    ctx: AS.AuthContext = Depends(auth_ctx)):
     return {"recovery_codes": AS.regenerate_recovery_codes(s, ctx, u, s.info.get("channel", "web"))}
 
@@ -194,45 +194,45 @@ def _action_row(a, *, token: str | None = None, code: str | None = None) -> dict
 
 
 @router.get("/admin/accounts")
-def accounts(u: User = Depends(account_admin), s: Session = Depends(get_session)):
+def accounts(u: User = Depends(account_admin), s: Session = DB_SESSION):
     return AS.account_rows(s)
 
 
 @router.post("/admin/accounts/{user_id}/invite")
-def invite(user_id: int, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def invite(user_id: int, u: User = Depends(account_admin), s: Session = DB_SESSION,
            ctx: AS.AuthContext = Depends(auth_ctx)):
     issued = AS.invite(s, ctx, u, user_id, s.info["channel"])
     return _action_row(issued.action, token=issued.link_token, code=issued.code)
 
 
 @router.post("/admin/accounts/{user_id}/reset")
-def request_reset(user_id: int, body: ResetIn, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def request_reset(user_id: int, body: ResetIn, u: User = Depends(account_admin), s: Session = DB_SESSION,
                   ctx: AS.AuthContext = Depends(auth_ctx)):
     issued = AS.request_reset(s, ctx, u, user_id, body.identity_proof, s.info["channel"])
     return _action_row(issued.action, code=issued.code)
 
 
 @router.post("/admin/account-actions/{action_id}/approve")
-def approve_account_action(action_id: int, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def approve_account_action(action_id: int, u: User = Depends(account_admin), s: Session = DB_SESSION,
                            ctx: AS.AuthContext = Depends(auth_ctx)):
     action, token = AS.approve_account_action(s, ctx, u, action_id, s.info["channel"])
     return _action_row(action, token=token)
 
 
 @router.post("/admin/accounts/{user_id}/disable")
-def disable(user_id: int, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def disable(user_id: int, u: User = Depends(account_admin), s: Session = DB_SESSION,
             ctx: AS.AuthContext = Depends(auth_ctx)):
     return {"status": AS.set_disabled(s, ctx, u, user_id, True, s.info["channel"]).status}
 
 
 @router.post("/admin/accounts/{user_id}/enable")
-def enable(user_id: int, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def enable(user_id: int, u: User = Depends(account_admin), s: Session = DB_SESSION,
            ctx: AS.AuthContext = Depends(auth_ctx)):
     return {"status": AS.set_disabled(s, ctx, u, user_id, False, s.info["channel"]).status}
 
 
 @router.post("/admin/accounts/{user_id}/unlock")
-def unlock(user_id: int, u: User = Depends(account_admin), s: Session = Depends(get_session),
+def unlock(user_id: int, u: User = Depends(account_admin), s: Session = DB_SESSION,
            ctx: AS.AuthContext = Depends(auth_ctx)):
     AS.unlock(s, ctx, u, user_id, s.info["channel"])
     return {"ok": True}

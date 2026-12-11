@@ -9,13 +9,13 @@ from sqlalchemy.orm import Session
 
 from ..evidence import service as EV
 from ..models import User
-from .deps import current_user, get_session
+from .deps import DB_SESSION, current_user
 
 router = APIRouter(prefix="/api/v1/evidence")
 
 
 @router.get("/{sha256}")
-def evidence(sha256: str, request: Request, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def evidence(sha256: str, request: Request, u: User = Depends(current_user), s: Session = DB_SESSION):
     if request.app.state.evidence_store is None:
         raise EV.NotFound(EV.NOT_FOUND)
     return EV.object_row(EV.readable_object(s, u, sha256))
@@ -23,7 +23,7 @@ def evidence(sha256: str, request: Request, u: User = Depends(current_user), s: 
 
 @router.get("/{sha256}/content")
 def evidence_content(sha256: str, request: Request, u: User = Depends(current_user),
-                     s: Session = Depends(get_session)):
+                     s: Session = DB_SESSION):
     row, data = EV.read_content(s, request.app.state.evidence_store, u, sha256)
     return Response(content=data, media_type=row.mime,
                     headers={"X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment",

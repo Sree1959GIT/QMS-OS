@@ -27,7 +27,7 @@ from ..auth import totp as T
 from ..models import ORG_ADMIN, AuthIdentity, PlatformPermission, User, UserCredential
 from ..policy import Mode
 from ..services.common import NotFound
-from .deps import get_session, public
+from .deps import DB_SESSION, public
 
 router = APIRouter(prefix="/api/v1/test")
 
@@ -39,7 +39,7 @@ class BootstrapIn(BaseModel):
 
 @router.post("/bootstrap")
 def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depends(public),
-              s: Session = Depends(get_session)):
+              s: Session = DB_SESSION):
     if request.app.state.policy_ctx.mode is not Mode.TEST:
         raise NotFound("Not Found")
     role = (body or BootstrapIn()).role

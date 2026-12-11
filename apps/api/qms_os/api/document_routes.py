@@ -16,7 +16,7 @@ from ..documents import service as D
 from ..models import Document, DocumentRevision, User
 from ..services import access as ACC
 from ..services.common import Forbidden
-from .deps import current_user, get_session, step_up_user, today
+from .deps import DB_SESSION, current_user, step_up_user, today
 
 router = APIRouter(prefix="/api/v1/documents")
 
@@ -66,7 +66,7 @@ def _revision_result(s: Session, u: User, doc: Document, r: DocumentRevision) ->
 # ---------- documents ----------
 
 @router.get("")
-def documents(on: date | None = None, u: User = Depends(current_user), s: Session = Depends(get_session),
+def documents(on: date | None = None, u: User = Depends(current_user), s: Session = DB_SESSION,
               d: date = Depends(today)):
     """The documents the caller may read, each with its revision in effect on ``on`` (default: today)."""
     when = on or d
@@ -74,7 +74,7 @@ def documents(on: date | None = None, u: User = Depends(current_user), s: Sessio
 
 
 @router.post("")
-def create_document(body: DocumentIn, u: User = Depends(current_user), s: Session = Depends(get_session),
+def create_document(body: DocumentIn, u: User = Depends(current_user), s: Session = DB_SESSION,
                     d: date = Depends(today)):
     doc = D.create_document(s, u, doc_ref=body.doc_ref, title=body.title,
                             owning_department_id=body.owning_department_id, classification=body.classification)
@@ -85,14 +85,14 @@ def create_document(body: DocumentIn, u: User = Depends(current_user), s: Sessio
 
 
 @router.get("/revisions/{revision_id}")
-def revision(revision_id: int, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def revision(revision_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     _, r = D.require_revision(s, u, revision_id)
     return D.revision_row(r)
 
 
 @router.get("/{document_id}")
 def document(document_id: int, on: date | None = None, u: User = Depends(current_user),
-             s: Session = Depends(get_session), d: date = Depends(today)):
+             s: Session = DB_SESSION, d: date = Depends(today)):
     doc = D.require_document(s, u, document_id)
     visible = D.readable_revisions(s, u, doc)
     o = D.obsoletion_of(s, doc)
@@ -105,7 +105,7 @@ def document(document_id: int, on: date | None = None, u: User = Depends(current
 
 @router.post("/{document_id}/revisions")
 def create_revision(document_id: int, body: RevisionIn, u: User = Depends(current_user),
-                    s: Session = Depends(get_session)):
+                    s: Session = DB_SESSION):
     doc = D.require_document(s, u, document_id)
     r = D.create_revision(s, u, doc.id, revision_label=body.revision_label, evidence_sha256=body.evidence_sha256,
                           classification=body.classification, effective_date=body.effective_date,
@@ -115,34 +115,34 @@ def create_revision(document_id: int, body: RevisionIn, u: User = Depends(curren
 
 @router.patch("/revisions/{revision_id}")
 def update_revision(revision_id: int, body: RevisionChange, u: User = Depends(current_user),
-                    s: Session = Depends(get_session)):
+                    s: Session = DB_SESSION):
     doc, _ = D.require_revision(s, u, revision_id)
     r = D.update_revision(s, u, revision_id, body.model_dump(exclude_unset=True))
     return _revision_result(s, u, doc, r)
 
 
 @router.post("/revisions/{revision_id}/submit")
-def submit_revision(revision_id: int, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def submit_revision(revision_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     doc, _ = D.require_revision(s, u, revision_id)
     return _revision_result(s, u, doc, D.submit_revision(s, u, revision_id))
 
 
 @router.post("/revisions/{revision_id}/withdraw")
-def withdraw_revision(revision_id: int, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def withdraw_revision(revision_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     doc, _ = D.require_revision(s, u, revision_id)
     return _revision_result(s, u, doc, D.withdraw_revision(s, u, revision_id))
 
 
 @router.post("/revisions/{revision_id}/approve")
 def approve_revision(revision_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                     s: Session = Depends(get_session)):
+                     s: Session = DB_SESSION):
     doc, _ = D.require_revision(s, u, revision_id)
     return _revision_result(s, u, doc, D.approve_revision(s, u, revision_id, digest=body.digest))
 
 
 @router.post("/revisions/{revision_id}/reject")
 def reject_revision(revision_id: int, body: ReasonIn, u: User = Depends(step_up_user),
-                    s: Session = Depends(get_session)):
+                    s: Session = DB_SESSION):
     doc, _ = D.require_revision(s, u, revision_id)
     return _revision_result(s, u, doc, D.reject_revision(s, u, revision_id, body.reason))
 
@@ -151,13 +151,13 @@ def reject_revision(revision_id: int, body: ReasonIn, u: User = Depends(step_up_
 
 @router.post("/{document_id}/obsoletion")
 def propose_obsoletion(document_id: int, body: ReasonIn, u: User = Depends(current_user),
-                       s: Session = Depends(get_session)):
+                       s: Session = DB_SESSION):
     doc = D.require_document(s, u, document_id)
     return D.obsoletion_row(D.propose_obsoletion(s, u, doc.id, body.reason))
 
 
 @router.post("/{document_id}/obsoletion/approve")
 def approve_obsoletion(document_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                       s: Session = Depends(get_session)):
+                       s: Session = DB_SESSION):
     doc = D.require_document(s, u, document_id)
     return D.obsoletion_row(D.approve_obsoletion(s, u, doc.id, digest=body.digest))
