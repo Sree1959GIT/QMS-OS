@@ -15,6 +15,11 @@ later, without a contract change.
   (the original in the evidence store), ``audio_mime`` and ``duration_ms``, all three or none, and its ``text`` is
   the confirmed transcript only. The three fields enter the idempotency digest only when present, so the digest of
   every text event is unchanged.
+- Speech (MVP-3 slice 3; ADR 0010 (a), (f); R-106 B, R-110 A, R-117): a voice response may carry a ``speech`` block,
+  added only when present (so every text response's body is unchanged): ``status`` ``synthesised`` (with ``text``,
+  the exact text sent to synthesis, its ``text_sha256`` and the audio's ``audio_sha256``, a placeholder when
+  simulated), ``unavailable`` (the written response only, with a ``reason``) or ``not_spoken`` (nothing was sent to
+  synthesis). A refused or held response never carries speech text or audio.
 """
 from __future__ import annotations
 
@@ -34,6 +39,7 @@ MAX_TEXT = 500                                     # as POST /api/v1/answers
 MAX_VOICE_MS = 60_000                              # declared duration of a voice message (R-115)
 REFUSAL_REASONS = ("unknown_principal", "inactive_principal", "unknown_agent", "inactive_agent", "event_conflict",
                    "not_readable_now")
+SPEECH_STATUSES = ("synthesised", "unavailable", "not_spoken")
 
 
 @dataclass(frozen=True)
@@ -108,12 +114,18 @@ class DualPayloadAgentResponse:
     generated_by: str               # "extractive/1"; "none" when refused
     integration_mode: str           # simulated
     trace_id: str
+    speech: dict | None = None      # voice only (MVP-3 slice 3; R-110 A, R-117); see the module docstring
 
     def __post_init__(self):
         assert self.policy_status in POLICY_STATUSES, self.policy_status
         assert self.approval_state in APPROVAL_STATES, self.approval_state
         if self.policy_status in ("refused", "held"):
             assert not (self.written_response or self.spoken_summary or self.citations), "refused/held carry no text"
+        if self.speech is not None:
+            assert self.speech.get("status") in SPEECH_STATUSES, self.speech.get("status")
+            spoken = self.speech["status"] == "synthesised"
+            assert spoken == ("text" in self.speech) == ("audio_sha256" in self.speech), "speech text and audio"
+            assert not (spoken and self.policy_status in ("refused", "held")), "refused/held carry no speech"
 
     def body(self) -> dict:
         return {"event_id": self.event_id, "response_id": self.response_id,
@@ -121,10 +133,10 @@ class DualPayloadAgentResponse:
                 "citations": [dict(c) for c in self.citations], "policy_status": self.policy_status,
                 "approval_state": self.approval_state, "revision_filter": self.revision_filter,
                 "generated_by": self.generated_by, "integration_mode": self.integration_mode,
-                "trace_id": self.trace_id}
+                "trace_id": self.trace_id, **({"speech": dict(self.speech)} if self.speech is not None else {})}
 
     @classmethod
     def from_body(cls, b: dict) -> DualPayloadAgentResponse:
         return cls(b["event_id"], b["response_id"], b["written_response"], b["spoken_summary"],
                    tuple(b["citations"]), b["policy_status"], b["approval_state"], b["revision_filter"],
-                   b["generated_by"], b["integration_mode"], b["trace_id"])
+                   b["generated_by"], b["integration_mode"], b["trace_id"], b.get("speech"))

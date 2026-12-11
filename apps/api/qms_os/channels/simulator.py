@@ -15,13 +15,17 @@ Integration mode ``simulated``: no Telegram, Hermes or model provider is called.
    the application clock's date and the event's historical flag; its audit event carries the event id.
 4. **Consistency check** (``channels/consistency.py``, R-91). A failure gives ``held``: no written response, no
    spoken summary and no citations are released (R-100), and ``channel.response.held`` records the rule codes.
-5. **Record** the response under its event id (``agent_channel_events``; the question text is not stored).
+5. **Speech** (voice only; MVP-3 slice 3; ``channels/voice_answers.py``, R-110 A, R-117): when the caller passes
+   ``speak``, it gets the checked response and returns the one to record (with its ``speech`` block, or ``held``).
+   Text chat passes none, so its responses are unchanged.
+6. **Record** the response under its event id (``agent_channel_events``; the question text is not stored).
 """
 from __future__ import annotations
 
 import hashlib
 import unicodedata
 import uuid
+from collections.abc import Callable
 from datetime import date
 
 from sqlalchemy import select
@@ -105,8 +109,11 @@ def _still_readable(s: Session, access: ACC.AccessSet, citations: list[dict]) ->
     return True
 
 
+Speak = Callable[[Session, User, DualPayloadAgentResponse], DualPayloadAgentResponse]
+
+
 def handle(s: Session, event: InboundAgentEvent, adapter: RetrievalAdapter, *, on: date,
-           store: EvidenceStore | None = None) -> DualPayloadAgentResponse:
+           store: EvidenceStore | None = None, speak: Speak | None = None) -> DualPayloadAgentResponse:
     reason, person, agent = _principal(s, event)
     if reason is not None or person is None:
         return refuse(s, event, reason or "unknown_principal", person)
@@ -137,6 +144,8 @@ def handle(s: Session, event: InboundAgentEvent, adapter: RetrievalAdapter, *, o
         resp = DualPayloadAgentResponse(event.event_id, _new_id(), ans.written_response, ans.spoken_summary,
                                         citations, ans.policy_status, APPROVAL_STATE, ans.revision_filter,
                                         ans.generated_by, INTEGRATION_MODE, _new_id())
+    if speak is not None:
+        resp = speak(s, person, resp)
     row = AgentChannelEvent(channel=event.channel, event_id=event.event_id,
                             channel_message_id=event.channel_message_id, session_id=event.session_id,
                             person_id=person.id, agent_profile_id=agent.id if agent else None,

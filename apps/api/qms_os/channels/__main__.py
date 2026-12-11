@@ -29,6 +29,13 @@ event came from (only the speaker; anyone else gets the answer for an unknown ev
   voice-confirm --event-id ID --channel-user-id N --version V --text-sha256 H [--ack c1 ...]
   voice-correct --event-id ID --channel-user-id N --version V --text-sha256 H TEXT
       Exit codes: 0 done (or the same request again); 2 refused, not found or a bad request.
+
+The answer to a decided transcript (MVP-3 slice 3; ADR 0010 (a), (b), (f); R-106 B, R-110 A, R-117), as its speaker:
+
+  voice-answer --event-id ID --channel-user-id N
+      print the answer (the same path as chat) with the simulated synthesiser's speech block, as JSON (ASCII).
+      Exit codes: 0 answered or no authorised source (also the same request again); 2 refused, not found, unverified
+      or a bad request; 3 held.
 """
 from __future__ import annotations
 
@@ -53,6 +60,7 @@ from ..services.common import ServiceError
 from ..timeutil import utcnow
 from . import transcripts as TR
 from . import voice as VOICE
+from . import voice_answers as VA
 from . import voice_fixtures as VF
 from .contract import CHANNEL_SIMULATOR, DualPayloadAgentResponse, InboundAgentEvent, PrincipalRef
 from .simulator import EventInProgress, handle, refuse
@@ -86,11 +94,12 @@ def _parser() -> argparse.ArgumentParser:
     voice.add_argument("--session-id", default="cli")
     for name, helptext in (("voice-show", "print a voice transcript as its speaker sees it"),
                            ("voice-confirm", "confirm a voice transcript as its speaker"),
-                           ("voice-correct", "correct a voice transcript as its speaker")):
+                           ("voice-correct", "correct a voice transcript as its speaker"),
+                           ("voice-answer", "answer a confirmed or corrected voice transcript as its speaker")):
         p = sub.add_parser(name, help=helptext)
         p.add_argument("--event-id", required=True)
         p.add_argument("--channel-user-id", required=True)
-        if name != "voice-show":
+        if name not in ("voice-show", "voice-answer"):
             p.add_argument("--version", type=int, required=True)
             p.add_argument("--text-sha256", required=True)
         if name == "voice-confirm":
@@ -100,7 +109,7 @@ def _parser() -> argparse.ArgumentParser:
     return ap
 
 
-def _voice(s, args, store) -> tuple[int, dict | None]:
+def _voice(s, args, store, today: Callable[[], date]) -> tuple[int, dict | None]:
     if args.cmd == "voice-enrol":
         person = s.scalar(select(User).where(func.lower(User.email) == args.person_email.strip().lower()))
         if person is None:
@@ -111,6 +120,10 @@ def _voice(s, args, store) -> tuple[int, dict | None]:
     if args.cmd == "voice-revoke":
         row = VOICE.revoke(s, args.channel_user_id, args.reason)
         return 0, {"enrolment_id": row.id, "revoked": True}
+    if args.cmd == "voice-answer":
+        out = VA.answer(s, args.event_id, TR.Speaker(channel_user_id=args.channel_user_id), A.default_adapter(s),
+                        on=today(), store=store, synthesizer=default_speech_registry(Mode.TEST).synthesizer())
+        return (EXIT[out.body["status"]] if out.status_code == 200 else 2), out.body
     if args.cmd in ("voice-show", "voice-confirm", "voice-correct"):
         who = TR.Speaker(channel_user_id=args.channel_user_id)
         if args.cmd == "voice-show":
@@ -152,7 +165,7 @@ def main(argv: list[str] | None = None, env=None, today: Callable[[], date] = da
             with make_sessionmaker(engine)() as s:
                 s.info.update(actor_kind="operator", channel="cli")
                 if args.cmd != "chat":
-                    rc, body = _voice(s, args, store)
+                    rc, body = _voice(s, args, store, today)
                     s.commit()
                     print(json.dumps(body, ensure_ascii=True, sort_keys=True), file=out)
                     return rc
