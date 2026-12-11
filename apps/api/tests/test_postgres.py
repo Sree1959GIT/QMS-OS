@@ -1056,6 +1056,47 @@ from test_commit_before_response import (  # noqa: E402,F401
     test_the_ordering_check_tells_the_two_scopes_apart,
 )
 
+# The Telegram adapter in mode test against a local fake Bot API (MVP-3 slice 6): the same tests on PostgreSQL, with
+# pg-fts.
+from test_telegram_adapter import (  # noqa: E402,F401
+    test_a_base_url_that_is_not_127_0_0_1_is_refused_before_anything_connects,
+    test_a_batch_is_handled_in_order_each_update_in_its_own_transaction,
+    test_a_bot_api_answer_that_is_not_ok_stops_the_poll,
+    test_a_down_recogniser_stores_nothing_and_says_so,
+    test_a_failed_send_leaves_the_update_unacknowledged_and_the_next_poll_replays_it,
+    test_a_failure_in_one_update_keeps_the_earlier_ones_and_acknowledges_nothing_after_them,
+    test_a_file_path_from_get_file_that_could_leave_the_fake_is_refused,
+    test_a_held_answer_sends_a_fixed_notice_and_no_answer_text,
+    test_a_known_display_name_with_an_unenrolled_id_is_refused,
+    test_a_long_written_response_comes_back_in_parts_that_join_to_it,
+    test_a_refused_sender_gets_nothing_downloaded_answered_or_sent,
+    test_a_revoked_enrolment_or_an_inactive_person_is_refused,
+    test_a_telegram_message_saying_approve_changes_no_approval_state,
+    test_a_telegram_voice_message_is_answered_only_after_its_speaker_confirms_it,
+    test_a_text_update_maps_to_an_inbound_agent_event_and_its_written_response_comes_back,
+    test_a_voice_update_is_received_unverified_and_its_receipt_comes_back,
+    test_an_acknowledged_update_is_not_delivered_again,
+    test_an_enrolled_sender_gets_a_fixed_notice_for_a_message_that_is_not_handled,
+    test_an_original_larger_than_1_mib_is_refused_before_or_while_downloading,
+    test_an_update_delivered_again_after_a_restart_gives_one_work_item_and_the_same_reply,
+    test_an_update_id_reused_for_another_message_is_refused_not_replayed,
+    test_an_update_list_the_adapter_does_not_accept_stops_the_poll_and_nothing_is_handled,
+    test_audio_that_is_not_a_synthetic_fixture_is_refused_and_nothing_is_stored,
+    test_check_peer_refuses_a_connection_that_is_not_to_127_0_0_1,
+    test_every_connection_is_to_127_0_0_1_and_checked_before_the_request,
+    test_mutation_skipping_the_peer_check_is_caught,
+    test_no_display_name_is_stored_or_audited,
+    test_only_a_direct_message_from_an_enrolled_numeric_id_is_accepted,
+    test_split_for_telegram_keeps_every_character_within_the_limit,
+    test_the_accepted_base_url_is_exactly_http_127_0_0_1_and_a_port,
+    test_the_adapter_has_no_token_and_reads_none,
+    test_the_adapter_names_no_telegram_host_and_no_other_address,
+    test_the_cli_enrols_and_revokes_on_the_telegram_test_channel,
+    test_the_display_name_is_never_read,
+    test_the_same_update_with_another_display_name_is_a_replay_not_a_new_message,
+    tg,
+)
+
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.
 from test_voice import (  # noqa: E402,F401
     test_a_display_name_alone_is_refused_with_no_text,

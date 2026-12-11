@@ -9,12 +9,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `93507a0` (pull request #62 merged 2026-12-11 09:29:51 UTC, read with `gh pr
-  view 62`: MVP-3 slice 4, R-118; head `3598ea8`; squash-merged; the pull request's CI run 48751731569, attempt 1,
-  all eight jobs `pass` with `gh pr checks 62`; `main` run 48754618678 on `93507a0` in progress when read), on top
-  of `12dc6c7` (pull request #61: MVP-3 slice 3, R-117). **R-118 Accepted** (Admin, 2026-12-11, via pull request
-  #62). Work in progress: branch `feat/mvp3-slice5` from `93507a0` (see *Verified state*). Re-verify branch, HEAD
-  and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `8fbaa57` (pull request #63 merged 2026-12-11 11:46:43 UTC, read with `gh pr
+  view 63`: MVP-3 slice 5, R-119 and R-120; head `ceaaa0d`; squash-merged; the pull request's CI run 48774578126,
+  all eight jobs `pass` with `gh pr checks 63`; `main` run 48776236882 on `8fbaa57` `success`), on top of `93507a0`
+  (pull request #62: MVP-3 slice 4, R-118). **R-119 and R-120 Accepted** (Admin, 2026-12-11, via pull request #63).
+  Work in progress: branch `feat/mvp3-slice6` from `8fbaa57`, slice 6, pull request to `main` not merged (see
+  *Verified state*). Re-verify branch, HEAD and
+  working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
@@ -25,7 +26,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
-  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 in progress on `feat/mvp3-slice5`.
+  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
+  `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 done on `feat/mvp3-slice6`, pull request to `main` not
+  merged (R-121 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +36,85 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
+- **MVP-3 slice 6 (2026-12-11, on `feat/mvp3-slice6` from `8fbaa57`; done on the branch, pull request to `main`, not merged; mode `test`, synthetic only).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 6 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
+  (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 6: "Telegram adapter, `test`, against a local fake Bot API (R-104 B; R-114 A first)". Exit: "The adapter
+    maps synthetic updates to `InboundAgentEvent` and back; enrolled numeric ids only; the display name is ignored;
+    update ids are idempotent; every connection is to `127.0.0.1` (asserted); no token is read".
+  - From ADR 0010 (a), R-104 B: "a Telegram adapter in mode `test` against a local fake Bot API on `127.0.0.1` with
+    synthetic updates; no token, no network egress"; the rules carried from section 8: "direct messages from
+    enrolled numeric user ids only; identity never taken from a display name; update id and session id preserved; a
+    repeated update yields one work item (journey 3)". From (j), R-114: "**A before slice 6** (the Telegram
+    adapter)": "The Admin gives read access through an authorised GitHub read path; Claude Code reviews its licence,
+    speech dependency and adapter shape and records only the facts in `docs/UPSTREAMS.md` (no code copied); MVP-3
+    designs then cite it." *Carried prerequisites*: "Live Telegram | Telegram terms read; token storage outside the
+    repository; the Admin's authorisation of the exact bot" (not proposed in MVP-3).
+  - Owed by the Admin? Read access for the R-114 review: granted 2026-12-11 and used (`gh`, read only); the review is
+    in `docs/UPSTREAMS.md`, *Digital-Secretary review* (A19 at `7cf6701e`, MIT; nothing copied). Nothing else: slice
+    6 uses no bot, token, Telegram service or speech model.
+  - The Admin's task (2026-12-11): exactly slice 6, nothing from later slices (no screens, WeKnora spike or exit
+    evidence); synthetic fixtures and `simulated` providers only (no live Telegram bot, bot token or network call to
+    Telegram; no real speech model, download or container); R-108 strict (no transcript, Telegram message or agent
+    output can approve, release or sign anything); the Digital-Secretary repository read only (never cloned into
+    this repository, no push, issue or comment; any local copy under `D:\QMS-OS-TEMP`; no code copied without
+    checking its licence); a decision ADR 0010 does not settle becomes the next R-number (Proposed) with the
+    conservative option; no retries, skipped tests, longer blind timeouts or weaker assertions.
+  - Done (mode `test`; no migration): `qms_os/channels/telegram_test.py`, channel `telegram-test`. It long-polls a
+    local fake Bot API (`getUpdates` with the offset and timeout 0, `getFile`, a file download, `sendMessage`) over
+    `http.client`; the base URL must match `http://127.0.0.1:<port>` exactly and each connection's peer is checked to
+    be 127.0.0.1 before its request is sent; paths are `/test-bot/...`, with no token anywhere. Only a direct message
+    from a numeric id enrolled on `telegram-test` for an active person, not a bot, is handled; the display name, user
+    name and language code are never read or stored. A text message becomes an `InboundAgentEvent` (event id
+    `tg-<update_id>`, session `tg-chat-<chat id>`) through `simulator.handle`, and its written response (in parts of at
+    most 4096 characters that join to it) or a fixed notice for a held answer goes back; a voice message goes to
+    `voice.receive` and its `unverified` receipt goes back. Each update is committed in its own transaction before
+    anything is sent, and acknowledged (offset) only after its replies are sent; a redelivered update replays the
+    stored result with no second work item. Voice follow-ups (confirm, correct, answer, read it, explain) stay CLI
+    commands, now with `--channel telegram-test`. Refusals are audited `telegram.update.refused` with a reason and the
+    update id only. Choices ADR 0010 leaves open: **R-121 (Proposed)**. The fake is `tests/telegram_fake.py` (on
+    127.0.0.1, a port the system chooses); tests are `tests/test_telegram_adapter.py`, also run on PostgreSQL from
+    `test_postgres.py`.
+  - The exit, criterion by criterion (test names in `tests/test_telegram_adapter.py`): maps synthetic updates to
+    `InboundAgentEvent` and back (`test_a_text_update_maps_to_an_inbound_agent_event_and_its_written_response_comes_back`,
+    `test_a_voice_update_is_received_unverified_and_its_receipt_comes_back`); enrolled numeric ids only
+    (`test_only_a_direct_message_from_an_enrolled_numeric_id_is_accepted`,
+    `test_a_revoked_enrolment_or_an_inactive_person_is_refused`); the display name is ignored
+    (`test_the_display_name_is_never_read`, `test_a_known_display_name_with_an_unenrolled_id_is_refused`,
+    `test_no_display_name_is_stored_or_audited`); update ids are idempotent
+    (`test_an_update_delivered_again_after_a_restart_gives_one_work_item_and_the_same_reply`,
+    `test_the_same_update_with_another_display_name_is_a_replay_not_a_new_message`,
+    `test_an_update_id_reused_for_another_message_is_refused_not_replayed`); every connection is to 127.0.0.1
+    (`test_every_connection_is_to_127_0_0_1_and_checked_before_the_request`,
+    `test_a_base_url_that_is_not_127_0_0_1_is_refused_before_anything_connects`,
+    `test_check_peer_refuses_a_connection_that_is_not_to_127_0_0_1`); no token is read
+    (`test_the_adapter_has_no_token_and_reads_none`). R-108: `test_a_telegram_message_saying_approve_changes_no_approval_state`.
+  - Hand mutations (each applied alone to the adapter, the file restored and compared byte for byte afterwards):
+    any id accepted, display name read, peer check skipped, acknowledge before send, a token read from the
+    environment, no cross-kind conflict check, no inactive-person check, forwarded messages accepted, a newline
+    dropped when splitting, a refused text answered: each failed at least one test. Two survived the first run and
+    the tests were strengthened: group chats accepted (the only group case had another chat id; cases with the
+    sender's own id and type `group`, `channel` or none were added) and `localhost` accepted (then caught only by a
+    second, overlapping check; after the change below the pattern is the only check and the mutant fails
+    `test_a_base_url_that_is_not_127_0_0_1_is_refused_before_anything_connects`).
+  - Found by the gates and fixed in the adapter, not in the test: `test_knowledge_module.py::test_no_runtime_dependency_on_reference_repository`
+    forbids `urllib` in the package; the adapter used `urllib.parse.urlsplit` for the base URL. It now matches the
+    whole string with one pattern (`BASE_URL`), which is stricter; port 65536, a leading zero, a trailing newline,
+    a double slash, a leading space and an upper-case scheme were added to the refused cases.
+  - Gates on the final tree (2026-12-11; see *Not verified* for what they do not cover): `scripts\run-tests.bat` 1232 passed, 37
+    skipped; `scripts\run-pg-tests.bat` (marker) 498 passed; `scripts\run-pg-tests.bat full` 1764 passed;
+    `scripts\run-lint.bat` ruff and mypy (115 files) clean, image digest check 0 problems; `pnpm run build` and `pnpm
+    run e2e` 11 passed; claims register and housekeeping 0 findings after the register refresh; gitleaks `dir` on
+    `docs`, `apps/api/qms_os`, `apps/api/tests` and `apps/api/qms_superadmin`, one path each, no leaks. The one
+    warning in each run is starlette's deprecation of `httpx` in its test client (installed packages, not this
+    slice). Only the result numbers in this item were written after the runs; the tests that read the docs were run
+    again on that change.
+  - Known limits: nothing starts the adapter (no runner, no polling CLI, no HTTP route for `telegram-test` events);
+    no Telegram command or button; a voice message's reply is the receipt only, the answer needs the CLI; mode `test`
+    is not a live integration and no Telegram terms, bot or token were used or verified.
+
+- **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; merged as `8fbaa57`, pull request #63,
+  2026-12-11; R-119 and R-120 Accepted with it; CI run 48774578126, all eight jobs `pass`).** Scope and exit, quoted from ADR
   0010, *Slices*, row 5 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 5: "Reboot recovery (R-111 A)". Exit: "With the API server as a separate process on PostgreSQL, stopping
@@ -111,8 +192,9 @@ Each item says how it was verified.
     (one path each): "no leaks found". All exit 0. These results were written into this file after the run;
     claims-register, housekeeping and gitleaks on `docs` were run again afterwards. An earlier gate run of the slice
     (SQLite `1110 passed, 37 skipped`, marker `342 passed`) was stopped during the full PostgreSQL suite when the two
-    new in-process test files were added to `test_postgres.py`; the run above is on the final tree. CI has not run
-    this branch.
+    new in-process test files were added to `test_postgres.py`; the run above is on the final tree. CI: pull
+    request #63's run 48774578126 on `ceaaa0d`, all eight jobs `pass` (`gh pr checks 63`, 2026-12-11; logs not read);
+    `main` run 48776236882 on `8fbaa57` `success`.
     Documentation commit `75ed019` (same gates): `scripts\run-tests.bat` `1076 passed, 36 skipped`; marker `337
     passed`; full `1447 passed`; e2e `11 passed (2.5m)`; lint, claims-register, housekeeping clean; gitleaks on `docs`
     clean.
@@ -669,6 +751,10 @@ Each item says how it was verified.
   where the Admin pasted a log. Database-level append-only enforcement on `audit_events` does not exist
   (application code and `tests/test_no_retention.py` only). TLS to a non-local database is not configured. The API
   server process has run only against the migrated PostgreSQL test database; `qms_os.seed` supports SQLite only.
+- Telegram (MVP-3 slice 6, R-121): mode `test` only, against the local fake in `tests/telegram_fake.py`. No live
+  bot, token, Telegram service, Telegram terms review or network path beyond 127.0.0.1 has been used or verified; the
+  fake's answers follow the published Bot API method names, not a recorded Telegram exchange. Nothing starts the
+  adapter outside the tests.
 - Agents (R-48, R-49): no agent can authenticate or call the API in MVP-1; no runtime, tool, Telegram, mailbox or
   credential exists for an agent.
 - Interim evidence store (R-50 to R-54): **open item:** true append-only enforcement (the triggers stop
@@ -730,8 +816,8 @@ Each item says how it was verified.
   as an open item, not claimed.
 - **MVP-3 decision pack:** ADR 0010 and R-104 to R-114 Accepted (Admin, 2026-12-10, via pull request #58), with the
   recommended option for each (R-103 declare met now; R-104 B; R-105 B; R-106 B; R-107 A; R-108 A; R-109 A; R-110 A; R-111 A; R-112 A then B; R-113 A; R-114 A before slice 6). Still open: the B8 thresholds and a named model before R-105 or
-  R-106 option A; the AGPL-3.0 judgement and image pulls before slice 8; read access for the R-114 review before
-  slice 6.
+  R-106 option A; the AGPL-3.0 judgement and image pulls before slice 8. Read access for the R-114 review: granted
+  2026-12-11 and used.
 - **R-115 (voice channel choices, MVP-3 slice 1):** Accepted (Admin, 2026-12-10, via pull request #59, merged as
   `84b44ac`).
 - **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Accepted (Admin, 2026-12-11, via pull
@@ -741,8 +827,9 @@ Each item says how it was verified.
 - **R-118 (read-it and explain choices, MVP-3 slice 4):** Accepted (Admin, 2026-12-11, via pull request #62,
   merged as `93507a0`).
 - **R-119 (reboot recovery choices, MVP-3 slice 5) and R-120 (the request's transaction ends before its response is
-  sent; every route):** Proposed (Claude Code, 2026-12-11); the Admin decides; Accepted on merge of the slice 5 pull
-  request if agreed.
+  sent; every route):** Accepted (Admin, 2026-12-11, via pull request #63, merged as `8fbaa57`).
+- **R-121 (Telegram adapter choices, MVP-3 slice 6):** Proposed (Claude Code, 2026-12-11); the Admin decides on
+  merge of the slice 6 pull request.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -784,12 +871,12 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
 5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
 6. Done: pull request #62 merged (`93507a0`; MVP-3 slice 4; R-118 Accepted).
-7. The Admin reviews the pull request for `feat/mvp3-slice5` (MVP-3 slice 5; R-119 and R-120 Proposed); merging
-   accepts them. Then slice 6 (the Telegram adapter, `test`), which needs the Admin's read access for the R-114
-   Digital-Secretary review first.
-8. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+7. Done: pull request #63 merged (`8fbaa57`; MVP-3 slice 5; R-119 and R-120 Accepted).
+8. The Admin reviews the slice 6 pull request (`feat/mvp3-slice6`; the Telegram adapter, `test`) and decides
+   R-121; then MVP-3 slice 7 (the admin web list screens) on its own branch.
+9. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-9. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+10. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 

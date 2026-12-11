@@ -46,6 +46,12 @@ naming the response id the answer printed:
       send the template summary, after the consistency check
       Print the result as JSON (ASCII). Exit codes: 0 synthesised or speech unavailable; 2 refused, not found or a bad
       request; 3 held.
+
+The Telegram adapter in mode test (MVP-3 slice 6; ADR 0010 (a); R-104 B, R-121) has its own channel, telegram-test:
+every voice-enrol, voice-revoke, voice-show, voice-confirm, voice-correct, voice-answer, voice-read-it and
+voice-explain command takes --channel telegram-test to act on its enrolments and on the voice messages it received
+(default: simulator-voice, the simulated voice channel). The adapter itself is not started from here: it runs only
+against a local fake Bot API (qms_os/channels/telegram_test.py).
 """
 from __future__ import annotations
 
@@ -75,8 +81,14 @@ from . import voice_answers as VA
 from . import voice_fixtures as VF
 from .contract import CHANNEL_SIMULATOR, DualPayloadAgentResponse, InboundAgentEvent, PrincipalRef
 from .simulator import EventInProgress, handle, refuse
+from .telegram_test import CHANNEL_TELEGRAM_TEST
 
 EXIT = {"answered": 0, "no_authorised_source": 0, "refused": 2, "held": 3}
+VOICE_CHANNELS = (VOICE.CHANNEL_VOICE_SIMULATOR, CHANNEL_TELEGRAM_TEST)
+
+
+def _channel_option(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--channel", choices=VOICE_CHANNELS, default=VOICE.CHANNEL_VOICE_SIMULATOR)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -93,9 +105,11 @@ def _parser() -> argparse.ArgumentParser:
     enrol = sub.add_parser("voice-enrol", help="enrol a numeric channel user id for a person (simulated channel)")
     enrol.add_argument("--channel-user-id", required=True)
     enrol.add_argument("--person-email", required=True)
+    _channel_option(enrol)
     rev = sub.add_parser("voice-revoke", help="revoke a channel user id's enrolment (simulated channel)")
     rev.add_argument("--channel-user-id", required=True)
     rev.add_argument("--reason", required=True)
+    _channel_option(rev)
     voice = sub.add_parser("voice", help="send a synthetic voice fixture and print the receipt")
     voice.add_argument("--fixture", required=True, choices=sorted(VF.BY_ID))
     voice.add_argument("--channel-user-id")
@@ -110,6 +124,7 @@ def _parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=helptext)
         p.add_argument("--event-id", required=True)
         p.add_argument("--channel-user-id", required=True)
+        _channel_option(p)
         if name not in ("voice-show", "voice-answer"):
             p.add_argument("--version", type=int, required=True)
             p.add_argument("--text-sha256", required=True)
@@ -123,6 +138,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("--event-id", required=True)
         p.add_argument("--channel-user-id", required=True)
         p.add_argument("--response-id", required=True)
+        _channel_option(p)
         if name == "voice-read-it":
             p.add_argument("--citation", type=int)
     return ap
@@ -133,34 +149,35 @@ def _voice(s, args, store, today: Callable[[], date]) -> tuple[int, dict | None]
         person = s.scalar(select(User).where(func.lower(User.email) == args.person_email.strip().lower()))
         if person is None:
             raise ValueError("no person with that e-mail address")
-        row = VOICE.enrol(s, args.channel_user_id, person)
+        row = VOICE.enrol(s, args.channel_user_id, person, channel=args.channel)
         return 0, {"enrolment_id": row.id, "channel": row.channel, "channel_user_id": row.channel_user_id,
                    "person_id": row.person_id}
     if args.cmd == "voice-revoke":
-        row = VOICE.revoke(s, args.channel_user_id, args.reason)
+        row = VOICE.revoke(s, args.channel_user_id, args.reason, channel=args.channel)
         return 0, {"enrolment_id": row.id, "revoked": True}
     if args.cmd == "voice-answer":
         out = VA.answer(s, args.event_id, TR.Speaker(channel_user_id=args.channel_user_id), A.default_adapter(s),
-                        on=today(), store=store, synthesizer=default_speech_registry(Mode.TEST).synthesizer())
+                        on=today(), store=store, synthesizer=default_speech_registry(Mode.TEST).synthesizer(),
+                        channel=args.channel)
         return (EXIT[out.body["status"]] if out.status_code == 200 else 2), out.body
     if args.cmd in ("voice-read-it", "voice-explain"):
         cmd = (RI.Command(RI.READ_IT, args.response_id, args.citation) if args.cmd == "voice-read-it"
                else RI.Command(RI.EXPLAIN, args.response_id))
         out = RI.speak(s, args.event_id, TR.Speaker(channel_user_id=args.channel_user_id), cmd,
-                       synthesizer=default_speech_registry(Mode.TEST).synthesizer())
+                       synthesizer=default_speech_registry(Mode.TEST).synthesizer(), channel=args.channel)
         if out.status_code != 200:
             return 2, out.body
         return (3 if out.body["status"] == "held" else 0), out.body
     if args.cmd in ("voice-show", "voice-confirm", "voice-correct"):
         who = TR.Speaker(channel_user_id=args.channel_user_id)
         if args.cmd == "voice-show":
-            out = TR.view(s, args.event_id, who)
+            out = TR.view(s, args.event_id, who, args.channel)
         elif args.cmd == "voice-confirm":
             out = TR.confirm(s, args.event_id, who, version=args.version, text_sha256_shown=args.text_sha256,
-                             acknowledged=args.ack)
+                             acknowledged=args.ack, channel=args.channel)
         else:
             out = TR.correct(s, args.event_id, who, version=args.version, text_sha256_shown=args.text_sha256,
-                             text=args.text)
+                             text=args.text, channel=args.channel)
         return (0 if out.status_code == 200 else 2), out.body
     case = VF.BY_ID[args.fixture]
     event_id = args.event_id or f"cli-voice-{uuid.uuid4().hex}"

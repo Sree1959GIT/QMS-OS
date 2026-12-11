@@ -353,7 +353,7 @@ verified** unless a note below names the file read.
 | — | Object store | **no product chosen** (Admin decision R-15; a slice 1 blocker) | — | — | — |
 | — | Speech recognition and text to speech | none named in the specification | — | — | — |
 | — | edge-tts (`rany2/edge-tts`, the repository named in its PyPI metadata) | `7.2.8` (2026-03-22), `4bdb8e4c6ea62f151a45a3fceb4cf6ff696bb89f` | LGPL-3.0 for all files except `src/edge_tts/srt_composer.py` (MIT), per `LICENSE` | n/a | **Privacy finding (verified from source):** `src/edge_tts/constants.py` at the tag sets `BASE_URL = "speech.platform.bing.com/consumer/speech/synthesize/readaloud"` and `WSS_URL = f"wss://{BASE_URL}/edge/v1?TrustedClientToken=…"`, and the README says it uses "Microsoft Edge's online text-to-speech service". Text to be spoken is therefore sent to a Microsoft online service: unsuitable for confidential text; local TTS stays the default (specification §8). Admin decision R-20 (2026-10-09): not used for confidential content, off by default, any use needs Admin approval, and if enabled it is a `third_party_cloud` provider with an opt-in, a UI notice and an audit log entry |
-| A19 | Digital-Secretary | not verified (owner's repository; its location is not recorded in this repository) | not verified | — | Telegram voice UX modules; actual speech dependency |
+| A19 | Digital-Secretary | default branch `main` at `7cf6701ee8792d9f7bd9f7218ef20de26a7cda2a` (2026-05-24; project version `0.1.0` in `pyproject.toml`), read 2026-12-11 (R-114); owner's repository, its location kept outside this repository | MIT (`LICENSE` at that commit) | none in the repository; its recogniser downloads model weights on first use (their licence not read) | Reviewed for R-114: see *Digital-Secretary review* below; nothing copied |
 | A20 | Telegram Bot API | a hosted service, not a release | service terms, not verified | — | voice notes are asynchronous files; long polling is outbound only: not verified |
 
 ### WeKnora third-party notices (read 2026-10-09)
@@ -439,6 +439,53 @@ stays not verified):
   `SYSTEM_AES_KEY`, `JWT_SECRET` and others; `LOG_LEVEL` defaults to `debug` and `TZ` to `Asia/Shanghai`.
 - **Download size.** The default set is about 2.7 GB compressed for linux/amd64 (579 + 32 + 1,580 + 522 + 14 MB),
   before the Ollama image and an embedding model; uncompressed size not read.
+
+### Digital-Secretary review (R-114; read 2026-12-11)
+
+ADR 0010 (j), R-114 A: the licence, the speech dependency and the adapter shape, reviewed before the Telegram adapter
+(MVP-3 slice 6). Facts only; **no code, text or identifier was copied** into this repository.
+
+- **How it was read.** Through the authorised GitHub read path (`gh`, the Admin's read access, 2026-12-11), read
+  only: the default branch `main` at `7cf6701ee8792d9f7bd9f7218ef20de26a7cda2a` (latest commit 2026-05-24), its file tree, then single files
+  fetched with `gh api` into a scratch folder outside this repository (`D:\QMS-OS-TEMP`). Not cloned; nothing pushed;
+  no issue or comment opened. Not run: every statement below is from the files, not from behaviour.
+- **Files read:** `LICENSE`, `pyproject.toml`, `requirements.txt`, `antidote/channels/base.py`,
+  `antidote/channels/stt.py`, `antidote/channels/tts.py`, `antidote/channels/telegram.py`; searched only (token and
+  secret handling): `antidote/main.py`, `antidote/config.py`, `antidote/security/secrets.py`.
+- **Licence:** MIT (`LICENSE`, a copyright notice of the owner; the repository's licence as GitHub reports it is the
+  same). The licences of its dependencies were not read.
+- **Speech dependency** (the A19 question): recognition with `faster-whisper` (`>=1.0.0`, not pinned) on the CPU,
+  model size `base` by default, its weights downloaded from Hugging Face on first use, the audio decoded by the
+  library itself (`stt.py`); synthesis with `edge-tts` (`>=7.0.0`), Microsoft's online service (`tts.py`; C-108).
+- **Adapter shape:** an abstract channel with `start(on_message)`, `send(message)` and `stop()`; an incoming message
+  (text, sender id, sender display name, chat id, time, media, a voice flag) and an outgoing message (text, chat id,
+  media, reply-to) (`base.py`). Telegram through `python-telegram-bot` (`>=21.0`) by long polling, started with
+  pending updates dropped; private chats only; any private sender accepted; a voice file downloaded to the system
+  temporary folder and recognised, the recognised text then answered as the message; the written reply always sent,
+  then for a voice message a separately composed spoken summary as a voice note; "read it" and "explain" recognised
+  by matching the whole normalised message against fixed phrase lists; a long reply split into parts of at most
+  4,096 characters at paragraph, line or word boundaries; the bot token read from an encrypted local file, falling
+  back to an environment variable (`telegram.py`, `config.py`).
+
+| Pattern | Here | Why |
+|---|---|---|
+| A narrow channel interface, inbound and outbound message types | **Reused as a pattern** (no code): the adapter maps an update to the existing `InboundAgentEvent` or voice message, and the response or receipt back to a message | the contract already exists (ADR 0009 (e), R-115) |
+| Private chats only | **Reused** | specification section 8 |
+| The written reply always sent; speech composed separately | **Reused as a pattern**; already R-90 and R-117 | specification section 8 |
+| Long polling, outbound only | **Reused** against the local fake Bot API only | R-104 B |
+| A long reply split at line boundaries under 4,096 characters | **Reused as a pattern** (own code); Telegram's own limit not verified here | a written answer must arrive whole |
+| Any private sender accepted | **Rejected**: enrolled numeric user ids only | specification section 8; R-115 |
+| The display name carried and logged | **Rejected**: never read | specification section 8 |
+| Update id unused; pending updates dropped at start | **Rejected**: the update id is the idempotency key; nothing is dropped, an unacknowledged update is delivered again and replayed | journey 3 and 6; R-111 |
+| Recognised text answered at once | **Rejected**: the speaker confirms or corrects first | R-108 A |
+| Read it and explain from free-text phrase matching; explain written by a model | **Rejected**: explicit commands only; explain is the template | R-109 A, R-89 |
+| `faster-whisper` (a model download and an audio decoder) and `edge-tts` (an online service) | **Rejected** for MVP-3: `simulated` recogniser and synthesiser | R-105 B, R-106 B, R-107 A, R-20 |
+| Bot token from an encrypted file or the environment | **Rejected**: the test adapter has no token and reads none | R-104 B |
+| Voice files in the system temporary folder; recognised text in the log | **Rejected**: the evidence store by hash; audit events hold ids and hashes only | R-107 A, R-115; CLAUDE.md |
+| Markdown first, plain text on any error, send errors swallowed | **Rejected**: plain text; a failed send stops the poll, so the update is delivered again | no lost reply |
+
+Not verified: the dependencies' licences and installed versions; Telegram's message limit and voice format (A20); any
+behaviour of the reviewed code.
 
 ## Named, not adopted, not inspected (Tier D)
 
@@ -533,14 +580,14 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-53 | `UPSTREAMS.md:128` | The vendored list is SecLists 10k at commit `913b3273`, MIT | verified | commit and file SHA-256 recorded, 2026-10-06 | MVP-1 (authentication) |
 | C-54 | `UPSTREAMS.md:135` | The authentication packages make no network calls | not verified | packages' source not reviewed (labelled in place) | MVP-1 (authentication) |
 | C-55 | `UPSTREAMS.md:141`; `UPSTREAMS.md:193`; `adr/0003-auth-dev-identity.md:114` | These packages ship compiled code on Windows | verified | local installs from PyPI wheels, 2026-10-06 and 2026-10-07; whether the code is signed: not verified (labelled in place) | MVP-0 (local development) |
-| C-56 | `HANDOFF.md:638` | Smart App Control blocked SQLAlchemy's unsigned `_row_cy` | verified | Code Integrity events 3033/3077, observed 2026-10-06 | MVP-0 (local development) |
+| C-56 | `HANDOFF.md:720` | Smart App Control blocked SQLAlchemy's unsigned `_row_cy` | verified | Code Integrity events 3033/3077, observed 2026-10-06 | MVP-0 (local development) |
 | C-57 | `UPSTREAMS.md:144` | cryptography's OpenSSL fixes arrive only through new releases | not verified | no source recorded (labelled in place) | Production-2 (durable upgrades) |
 | C-58 | `UPSTREAMS.md:160` | gitleaks 8.30.1 archive SHA-256 and tag commit | verified | release checksums file and tag, read 2026-10-06 | MVP-0 (CI job `secret-scan`) |
 | C-59 | `UPSTREAMS.md:160` | gitleaks is licensed MIT | not verified | no source recorded (labelled in place) | MVP-0 (CI job `secret-scan`) |
 | C-60 | `UPSTREAMS.md:166` | gitleaks downloads nothing at scan time; `--redact` keeps values out of the log | not verified | no source recorded (labelled in place) | MVP-0 (CI job `secret-scan`) |
 | C-61 | `UPSTREAMS.md:169` | gitleaks finds no leaks in the history and detects a fake key outside the allow-list | verified | local runs, 2026-10-06 | MVP-0 (CI job `secret-scan`) |
 | C-62 | `UPSTREAMS.md:171` | actionlint is licensed MIT | not verified — flagged | no source recorded; local check only, no stage uses it; Admin: kept as labelled (R-28) | none |
-| C-63 | `UPSTREAMS.md:161`; `DECISIONS.md:61`; `HANDOFF.md:643` | The pinned image is PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) | verified | `select version()` on the local container, 2026-10-05 and 2026-10-10; CI job `postgres` | MVP-1 (PostgreSQL) |
+| C-63 | `UPSTREAMS.md:161`; `DECISIONS.md:61`; `HANDOFF.md:725` | The pinned image is PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) | verified | `select version()` on the local container, 2026-10-05 and 2026-10-10; CI job `postgres` | MVP-1 (PostgreSQL) |
 | C-64 | `UPSTREAMS.md:161` | The postgres image is under the PostgreSQL Licence | not verified | no source recorded (labelled in place) | MVP-1 (PostgreSQL) |
 | C-65 | `UPSTREAMS.md:162` | actions/checkout and setup-python are licensed MIT | not verified | no source recorded (labelled in place) | MVP-0 (CI) |
 | C-66 | `UPSTREAMS.md:189` | ruff and mypy make no network calls | not verified — flagged | no source recorded; development tools only; Admin: kept as labelled (R-28) | none |
@@ -555,7 +602,7 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-75 | `UPSTREAMS.md:317`; `BENCHMARK-PLAN.md:27`; `BENCHMARK-PLAN.md:63`; `ROADMAP.md:55` | Native API accepts per-request `num_ctx`; a new value reloads the model; OpenAI-compatible routes cannot set it | verified | source and docs at `0d0720e5`, read 2026-10-10 | slice 4 runs |
 | C-76 | `UPSTREAMS.md:318` | Ollama binds 127.0.0.1:11434 by default | verified | docs.ollama.com/faq, read 2026-10-07 | slice 4 runs; MVP-2 and later |
 | C-77 | `UPSTREAMS.md:319` | Ollama does not see prompts when run locally | not verified | documentation statement only (`docs/faq.mdx:161` at `0d0720e5`, 2026-10-10); not checked at runtime | before the first live Ollama adapter |
-| C-78 | `UPSTREAMS.md:320`; `DECISIONS.md:84`; `HANDOFF.md:711`; `adr/0005-provider-contract-and-egress.md:54` | The daemon contacts ollama.com by default (recommendations, cloud-model cache), signed with the installation key | verified | source at `0d0720e5`, read 2026-10-10 | before the first live Ollama adapter (R-27) |
+| C-78 | `UPSTREAMS.md:320`; `DECISIONS.md:84`; `HANDOFF.md:797`; `adr/0005-provider-contract-and-egress.md:54` | The daemon contacts ollama.com by default (recommendations, cloud-model cache), signed with the installation key | verified | source at `0d0720e5`, read 2026-10-10 | before the first live Ollama adapter (R-27) |
 | C-79 | `UPSTREAMS.md:321` | `OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud` turns that off | verified | source and docs at `0d0720e5`, read 2026-10-10; set in `ollama-bench` (Admin check, 2026-10-12) | before the first live Ollama adapter (R-27) |
 | C-80 | `UPSTREAMS.md:322` | No other outbound calls or analytics in Ollama | not verified | grep of the tag's own code only, 2026-10-10; dependencies and runtime not verified (as stated) | before the first live Ollama adapter |
 | C-81 | `UPSTREAMS.md:323`; `DECISIONS.md:73` | The desktop app checks ollama.com for updates hourly; no setting disables the check; Docker image runs `ollama serve` | verified | FAQ and source at `0d0720e5`, read 2026-10-10 | before any shared deployment (R-16 note) |
@@ -586,10 +633,10 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-106 | `UPSTREAMS.md:352` | Hindsight embedding defaults, Hermes plugin, `bank_id_template` | not verified | not researched (R-28) | MVP-4 |
 | C-107 | `UPSTREAMS.md:355` | edge-tts `7.2.8` is LGPL-3.0 (one MIT file) | verified | `LICENSE` at the tag, read 2026-10-07 | only if an admin enables it (R-20) |
 | C-108 | `UPSTREAMS.md:355`; `DECISIONS.md:77` | edge-tts sends text to a Microsoft online service | verified | `src/edge_tts/constants.py` and README at the tag, read 2026-10-07 | only if an admin enables it (R-20) |
-| C-109 | `UPSTREAMS.md:356` | Digital-Secretary version, licence and modules | not verified | not researched (R-28) | MVP-3 |
+| C-109 | `UPSTREAMS.md:356` | Digital-Secretary version, licence and modules | verified | `LICENSE`, `pyproject.toml` and `antidote/channels/` at `7cf6701e`, read 2026-12-11 (R-114) | MVP-3 slice 6 |
 | C-110 | `UPSTREAMS.md:357` | Telegram Bot API terms; voice notes as files; outbound-only polling | not verified | not researched (R-28) | MVP-2 (text simulator), MVP-3 |
-| C-111 | `UPSTREAMS.md:450` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
-| C-112 | `UPSTREAMS.md:455` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
+| C-111 | `UPSTREAMS.md:497` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
+| C-112 | `UPSTREAMS.md:502` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
 | C-113 | `LOCAL-RUNTIME.md:41` | Docker Desktop's default disk-image location and setting | not verified | no source recorded (labelled in place) | MVP-0 (local runtime) |
 | C-114 | `DECISIONS.md:62` | psycopg is LGPL-3.0-only (same claim as the psycopg row above) | not verified | package metadata only, 2026-10-05 | MVP-1 (PostgreSQL as the authority) |
 | C-115 | `adr/0003-auth-dev-identity.md:23` | argon2-cffi defaults are 64 MiB, 3 passes, 4 lanes | not verified | no source recorded (labelled in place) | MVP-1 (authentication) |
@@ -602,10 +649,10 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-122 | `BENCHMARK-PLAN.md:166` | Compose resolves variables for the whole file | not verified | no source recorded (labelled in place) | slice 4 runs |
 | C-123 | `BENCHMARK-PLAN.md:167` | `docker compose down -v` in `reset-db.bat` may delete the benchmark models volume | not verified | not tested (as stated) | slice 4 runs |
 | C-124 | `BENCHMARK-PLAN.md:173`; `BENCHMARK-PLAN.md:177` | Smoke test: pull, one-word reply, `ollama ps`, `nvidia-smi` (one sample) | verified | Admin-supplied output, 2026-10-12 (not a benchmark result) | slice 4 runs |
-| C-125 | `HANDOFF.md:634` | The R-3 compiled dependencies install on Linux (CI) | verified | CI step results, read 2026-10-06 (log not read) | MVP-1 (authentication) |
-| C-126 | `HANDOFF.md:712` | Whether the PostgreSQL digest is a multi-arch index | not verified — flagged | not checked; only amd64 hosts are used; Admin: kept as labelled (R-28) | none |
-| C-127 | `BENCHMARK-PLAN.md:108`; `HANDOFF.md:697` | Memory inside a container is capped by the Docker Desktop allocation | not verified | no source recorded | slice 4 runs |
-| C-128 | `HANDOFF.md:693` | Compose ignores the unused `POSTGRES_TAG` in `.env` | not verified | no source recorded | MVP-0 (local runtime) |
+| C-125 | `HANDOFF.md:716` | The R-3 compiled dependencies install on Linux (CI) | verified | CI step results, read 2026-10-06 (log not read) | MVP-1 (authentication) |
+| C-126 | `HANDOFF.md:798` | Whether the PostgreSQL digest is a multi-arch index | not verified — flagged | not checked; only amd64 hosts are used; Admin: kept as labelled (R-28) | none |
+| C-127 | `BENCHMARK-PLAN.md:108`; `HANDOFF.md:783` | Memory inside a container is capped by the Docker Desktop allocation | not verified | no source recorded | slice 4 runs |
+| C-128 | `HANDOFF.md:779` | Compose ignores the unused `POSTGRES_TAG` in `.env` | not verified | no source recorded | MVP-0 (local runtime) |
 | C-129 | `UPSTREAMS.md:81` | LGPL-3.0 obligations for psycopg (internal use conveys nothing; notices and replaceability on delivery) | not verified — flagged | licence interpretation; the note itself says it is not legal advice; no stage delivers QMS OS to another organisation; Admin: kept as labelled (R-28) | none |
 | C-130 | `UPSTREAMS.md:88` | pg8000 is BSD-licensed | not verified — flagged | no source recorded; pg8000 is not adopted; Admin: kept as labelled (R-28) | none |
 | C-131 | `UPSTREAMS.md:211` | react 19.3.0 is licensed MIT | not verified | package metadata only (secondary), read 2026-10-15; primary source not read | MVP-1 (admin web UI, slice 10) |
@@ -637,5 +684,5 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-157 | `UPSTREAMS.md:425`; `UPSTREAMS.md:429` | WeKnora's sandbox can be switched on in its settings screen; skill bundles can be fetched from GitHub | verified | compose defaults and comments at `3e8b0bfc`, read 2026-12-10 (WeKnora's code not read; C-100 stays open) | MVP-2 slice 8 |
 | C-158 | `UPSTREAMS.md:435` | Docker publishes no ports from a container attached only to an internal network | not verified | not read in Docker's documentation and not tried on this host | MVP-2 slice 8 |
 
-Counts: 72 verified, 76 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
+Counts: 73 verified, 75 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
 by the Admin on 2026-10-13; 158 in all.
