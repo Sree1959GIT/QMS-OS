@@ -93,7 +93,8 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.state.auth = AuthContext(box=box, limits=auth_limits or AuthLimits(), now=now)
     app.state.test_identity = identity_provider
     app.state.providers = ProviderGateway(default_registry(policy_ctx.mode), app.state.sessionmaker)
-    app.state.speech = default_speech_registry(policy_ctx.mode)     # MVP-3 slice 1: simulated only (R-115)
+    # MVP-3 slice 1: simulated only (R-115); slice 5: an outage only when QMS_SIMULATED_SPEECH_OUTAGE asks (R-119)
+    app.state.speech = default_speech_registry(policy_ctx.mode, os.environ if env is None else env)
     app.state.evidence_store = _evidence_store(policy_ctx.mode, os.environ if env is None else env, evidence_store)
     app.state.retrieval_adapter = None          # tests may set a factory (session -> RetrievalAdapter); answer_routes
 

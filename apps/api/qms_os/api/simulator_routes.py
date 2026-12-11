@@ -30,7 +30,11 @@ the speaker, signed in.
 R-109 A, R-110 A, R-118): the explicit commands on that answer, naming its ``response_id`` (read it: optionally one
 citation number). Read it sends the selected written text to the ``simulated`` synthesiser verbatim; explain sends the
 template summary after the consistency check (``channels/read_it.py``). No free text is taken as a command. Only the
-speaker, signed in. Nothing here approves, releases or signs anything."""
+speaker, signed in. Nothing here approves, releases or signs anything.
+
+``GET /api/v1/simulator/voice/status`` (MVP-3 slice 5; ADR 0010 (g); R-111 A, R-119): the voice channel's degraded
+state as this server process sees it (``channels/voice_status.py``): the recogniser and synthesiser up, down or not
+configured, the evidence store configured or not, and what that means. Signed-in humans; read-only."""
 from __future__ import annotations
 
 import base64
@@ -48,13 +52,14 @@ from ..channels import simulator as SIM
 from ..channels import transcripts as TR
 from ..channels import voice as VOICE
 from ..channels import voice_answers as VA
+from ..channels import voice_status as VS
 from ..channels.contract import CHANNEL_SIMULATOR, ID_PATTERN, MAX_TEXT, MAX_VOICE_MS, InboundAgentEvent, PrincipalRef
 from ..evidence.contract import AUDIO_MAX_BYTES
 from ..models import User
 from ..retrieval.contract import RetrievalAdapter
 from ..services.common import RuleViolation
 from .answer_routes import retrieval_adapter
-from .deps import current_user, get_session, today
+from .deps import DB_SESSION, current_user, today
 
 router = APIRouter(prefix="/api/v1/simulator")
 ID = Field(min_length=1, max_length=128, pattern=f"^{ID_PATTERN.pattern}$")
@@ -79,7 +84,7 @@ class ChatIn(BaseModel):
 
 
 @router.post("/chat")
-def chat(body: ChatIn, request: Request, u: User = Depends(current_user), s: Session = Depends(get_session),
+def chat(body: ChatIn, request: Request, u: User = Depends(current_user), s: Session = DB_SESSION,
          d: date = Depends(today), adapter: RetrievalAdapter = Depends(retrieval_adapter)):
     event = InboundAgentEvent(
         event_id=body.event_id, channel=CHANNEL_SIMULATOR, channel_message_id=body.channel_message_id or body.event_id,
@@ -102,7 +107,7 @@ class VoiceIn(BaseModel):
 
 
 @router.post("/voice")
-def voice(body: VoiceIn, request: Request, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def voice(body: VoiceIn, request: Request, u: User = Depends(current_user), s: Session = DB_SESSION):
     try:
         audio = base64.b64decode(body.audio_base64, validate=True)
     except (binascii.Error, ValueError):
@@ -114,6 +119,11 @@ def voice(body: VoiceIn, request: Request, u: User = Depends(current_user), s: S
     receipt = VOICE.receive(s, msg, request.app.state.evidence_store, request.app.state.speech.recognizer(),
                             signed_in=u)
     return JSONResponse(status_code=403 if receipt["status"] == "refused" else 200, content=receipt)
+
+
+@router.get("/voice/status")
+def voice_status(request: Request, _: User = Depends(current_user)):
+    return VS.status(request.app.state.speech, request.app.state.evidence_store)
 
 
 EVENT_ID = PathParam(min_length=1, max_length=128, pattern=f"^{ID_PATTERN.pattern}$")
@@ -139,27 +149,27 @@ def _out(o: TR.Outcome) -> JSONResponse:
 
 
 @router.get("/voice/events/{event_id}")
-def voice_view(event_id: str = EVENT_ID, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def voice_view(event_id: str = EVENT_ID, u: User = Depends(current_user), s: Session = DB_SESSION):
     return _out(TR.view(s, event_id, TR.Speaker(signed_in=u)))
 
 
 @router.post("/voice/events/{event_id}/confirm")
 def voice_confirm(body: VoiceConfirmIn, event_id: str = EVENT_ID, u: User = Depends(current_user),
-                  s: Session = Depends(get_session)):
+                  s: Session = DB_SESSION):
     return _out(TR.confirm(s, event_id, TR.Speaker(signed_in=u), version=body.version,
                            text_sha256_shown=body.text_sha256, acknowledged=body.acknowledged))
 
 
 @router.post("/voice/events/{event_id}/correct")
 def voice_correct(body: VoiceCorrectIn, event_id: str = EVENT_ID, u: User = Depends(current_user),
-                  s: Session = Depends(get_session)):
+                  s: Session = DB_SESSION):
     return _out(TR.correct(s, event_id, TR.Speaker(signed_in=u), version=body.version,
                            text_sha256_shown=body.text_sha256, text=body.text))
 
 
 @router.post("/voice/events/{event_id}/answer")
 def voice_answer(request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
-                 s: Session = Depends(get_session), d: date = Depends(today),
+                 s: Session = DB_SESSION, d: date = Depends(today),
                  adapter: RetrievalAdapter = Depends(retrieval_adapter)):
     return _out(VA.answer(s, event_id, TR.Speaker(signed_in=u), adapter, on=d,
                           store=request.app.state.evidence_store, synthesizer=request.app.state.speech.synthesizer()))
@@ -178,13 +188,13 @@ class VoiceExplainIn(BaseModel):
 
 @router.post("/voice/events/{event_id}/read-it")
 def voice_read_it(body: VoiceReadItIn, request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
-                  s: Session = Depends(get_session)):
+                  s: Session = DB_SESSION):
     return _out(RI.speak(s, event_id, TR.Speaker(signed_in=u), RI.Command(RI.READ_IT, body.response_id, body.citation),
                          synthesizer=request.app.state.speech.synthesizer()))
 
 
 @router.post("/voice/events/{event_id}/explain")
 def voice_explain(body: VoiceExplainIn, request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
-                  s: Session = Depends(get_session)):
+                  s: Session = DB_SESSION):
     return _out(RI.speak(s, event_id, TR.Speaker(signed_in=u), RI.Command(RI.EXPLAIN, body.response_id),
                          synthesizer=request.app.state.speech.synthesizer()))

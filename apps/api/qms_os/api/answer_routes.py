@@ -16,7 +16,7 @@ from ..answers import service as A
 from ..models import User
 from ..retrieval.contract import RetrievalAdapter
 from ..services import access as ACC
-from .deps import current_user, get_session, today
+from .deps import DB_SESSION, current_user, today
 
 router = APIRouter(prefix="/api/v1/answers")
 
@@ -34,7 +34,7 @@ class QuestionIn(BaseModel):
         return self
 
 
-def retrieval_adapter(request: Request, s: Session = Depends(get_session)) -> RetrievalAdapter:
+def retrieval_adapter(request: Request, s: Session = DB_SESSION) -> RetrievalAdapter:
     """The configured adapter (``app.state.retrieval_adapter``, a factory taking the session; tests only), else
     ``answers.service.default_adapter``."""
     factory = request.app.state.retrieval_adapter
@@ -42,7 +42,7 @@ def retrieval_adapter(request: Request, s: Session = Depends(get_session)) -> Re
 
 
 @router.post("")
-def ask(body: QuestionIn, request: Request, u: User = Depends(current_user), s: Session = Depends(get_session),
+def ask(body: QuestionIn, request: Request, u: User = Depends(current_user), s: Session = DB_SESSION,
         d: date = Depends(today), adapter: RetrievalAdapter = Depends(retrieval_adapter)):
     ans = A.answer(s, adapter, ACC.effective_access(s, u), body.question, actor=u, on=d, historical=body.historical,
                    as_of=body.as_of, store=request.app.state.evidence_store)

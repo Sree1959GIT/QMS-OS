@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..knowledge import KnowledgeError, KnowledgeService
 from ..models import User
 from ..rules.findings import Role
-from .deps import current_user, get_session, step_up_user
+from .deps import DB_SESSION, current_user, step_up_user
 
 router = APIRouter(prefix="/api/v1/knowledge")
 
@@ -32,7 +32,7 @@ def _wrap(fn):
 
 
 @router.get("/sources")
-def sources(s: Session = Depends(get_session), u: User = Depends(current_user)):
+def sources(s: Session = DB_SESSION, u: User = Depends(current_user)):
     return [{"id": x.id, "name": x.name, "kind": x.kind, "description": x.description} for x in _svc(s).sources()]
 
 
@@ -43,7 +43,7 @@ class SourceIn(BaseModel):
 
 
 @router.post("/sources")
-def add_source(body: SourceIn, s: Session = Depends(get_session), u: User = Depends(current_user)):
+def add_source(body: SourceIn, s: Session = DB_SESSION, u: User = Depends(current_user)):
     if Role(u.role) is not Role.MA:
         raise HTTPException(403, "requires role MA")
     src = _wrap(lambda: _svc(s).add_source(body.name, body.kind, body.description))
@@ -51,7 +51,7 @@ def add_source(body: SourceIn, s: Session = Depends(get_session), u: User = Depe
 
 
 @router.get("/items")
-def items(q: str = "", include_unapproved: bool = False, s: Session = Depends(get_session),
+def items(q: str = "", include_unapproved: bool = False, s: Session = DB_SESSION,
           u: User = Depends(current_user)):
     if include_unapproved and Role(u.role) is not Role.MA:
         raise HTTPException(403, "only MA can list unapproved knowledge")
@@ -70,7 +70,7 @@ class ItemIn(BaseModel):
 
 
 @router.post("/items")
-def submit(body: ItemIn, s: Session = Depends(get_session), u: User = Depends(current_user)):
+def submit(body: ItemIn, s: Session = DB_SESSION, u: User = Depends(current_user)):
     if Role(u.role) in (Role.VIEWER,):
         raise HTTPException(403, "viewers cannot submit knowledge")
     return _row(_wrap(lambda: _svc(s).submit(captured_by=u.email, **body.model_dump())))
@@ -81,7 +81,7 @@ class DecisionIn(BaseModel):
 
 
 @router.post("/items/{item_id}/decide")
-def decide(item_id: int, body: DecisionIn, s: Session = Depends(get_session), u: User = Depends(step_up_user)):
+def decide(item_id: int, body: DecisionIn, s: Session = DB_SESSION, u: User = Depends(step_up_user)):
     if Role(u.role) is not Role.MA:
         raise HTTPException(403, "requires role MA")
     svc = _svc(s)

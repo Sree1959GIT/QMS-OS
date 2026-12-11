@@ -33,7 +33,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; in progress).** Scope and exit, quoted from ADR
+- **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
   0010, *Slices*, row 5 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 5: "Reboot recovery (R-111 A)". Exit: "With the API server as a separate process on PostgreSQL, stopping
@@ -59,6 +59,67 @@ Each item says how it was verified.
     downloads or containers); R-108 strict (no transcript or agent output can approve, release or sign anything); a
     decision ADR 0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries,
     skipped tests or weakened assertions.
+  - **Done locally** (mode `simulated`, synthetic only; no speech model, Telegram, token, download or container; no
+    migration). **Found by the restart test and fixed (R-120, Proposed):** with FastAPI 0.141.1 the request's
+    `get_session` committed **after** the response had been sent (a `yield` dependency of the default `request`
+    scope); the first run stopped the server right after the voice receipt arrived and the event was not in the
+    database (`AttributeError: 'NoneType' object has no attribute 'id'` at the event lookup). Every route now takes
+    its session through `deps.DB_SESSION = Depends(get_session, scope="function")`, so the commit or rollback ends
+    before the response starts (167 uses, mechanical); the FastAPI floor in `apps/api/pyproject.toml` is now the
+    tested `0.141.1`. Slice code: the `simulated` recogniser has `health` and an `outage` switch
+    (`qms_os/providers/speech.py`); `QMS_SIMULATED_SPEECH_OUTAGE` starts a demo or test server with the recogniser
+    and/or synthesiser down (other values and operational mode refused at start-up; the CLI does not read it;
+    sealed from the terminal in `tests/conftest.py`); `voice.receive` refuses a new message with 503
+    `recognition_down` after the idempotency lookup and before anything is stored (the existing 503 now carries
+    `not_configured`); `qms_os/channels/voice_status.py` and `GET /api/v1/simulator/voice/status` (signed-in humans)
+    show the degraded state. Choices ADR 0010 leaves open: R-119 (Proposed). Tests, per exit criterion:
+    `apps/api/tests/test_voice_restart_pg.py` (marker `postgres`; the real server as a separate process in demo
+    mode on the PostgreSQL test database, stopped with `Popen.kill` and started again on the same database and
+    store): (1) `test_v11_a_pending_transcript_survives_a_restart_and_confirming_it_answers_as_v1` (after the
+    receipt: the transcript still pending and labelled, version 1 unchanged, the stored file still hashing to its
+    SHA-256; confirming it answers as the same question typed on the same server) and
+    `test_a_stored_response_not_fetched_survives_a_restart_and_the_replay_gives_it_with_no_second_work_item` (the
+    answer request sent and never read, the server stopped once its row is committed; after the restart the replay
+    returns that response byte for byte and read it reads it); (2) in both, the replayed update returns the stored
+    receipt and no row of any voice, evidence, answer or audit table is added; (3)
+    `test_a_down_recogniser_or_synthesiser_shows_a_degraded_state_after_a_restart` (recognition, synthesis, both:
+    the status `degraded` with the right adapter `down` and effects; a new message refused 503 with no row and no
+    file; stored receipts and responses still replayed; read it gives the written text with speech `unavailable`
+    when synthesis is down; the pending transcript can still be confirmed and answered; nothing outside the voice
+    records changed; `ok` again after a restart without the switch). `apps/api/tests/test_voice_recovery.py` (also
+    run on PostgreSQL from `test_postgres.py`, as is `test_commit_before_response.py`): the switch and its refusals, the status route for every combination, not configured, sign-in needed and
+    nothing written, health read once per request, the 503 with nothing stored or recognised, refusals before the
+    recogniser unchanged, the stored receipt while down, pending work decided and answered while both are down, and a
+    mutation removing the health check caught. `apps/api/tests/test_commit_before_response.py` (R-120). The import
+    guard now also reads `voice_status.py`. Hand mutations (code restored, not committed): the session scope set back
+    to `request` (restart test V11 failed 3 of 3 runs; `test_commit_before_response.py` 3 failed); the health check
+    removed (in-process file 2 failed; restart degraded cases 2 failed, after the new message was changed from V1 to
+    V4, whose recording the store did not already hold: with V1 the mutant survived, because the store is
+    content-addressed); status always `ok` (6 failed); the store ignored by the status (1); the outage switch ignored
+    by the app (17; restart degraded cases 3); the switch allowed in operational mode (1); the recogniser answering in
+    an outage (4). Two test-input mistakes on the way, fixed in the tests, not the code: a lookup that hid the missing
+    event behind an `AttributeError` (now an explicit assertion), and V3 (MA's recording) sent as the auditor, which
+    the server rightly refused as not enrolled.
+    Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, 2026-12-11): `scripts\run-tests.bat` `1110 passed, 37 skipped, 1
+    warning in 318.80s` (the new skip is the PostgreSQL-only restart module); `scripts\run-pg-tests.bat` (marker)
+    `376 passed, 1144 deselected`; `scripts\run-pg-tests.bat full` `1520 passed, 1 warning in 1402.15s`; `pnpm run
+    build` then `pnpm run e2e` (`PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`, `QMS_E2E_PYTHON` the
+    project venv) `11 passed (2.5m)`; `scripts\run-lint.bat` ruff "All checks passed!" (after ruff's own import-order
+    fixes in the new tests and `test_postgres.py`), mypy "Success: no issues found in 114 source files", image digest
+    check 0 problems; claims-register and housekeeping "findings: 0" (after refreshing the claims register's line
+    references); gitleaks 8.30.1 `dir` on `docs`, `apps/api/qms_os`, `apps/api/tests` and `apps/api/pyproject.toml`
+    (one path each): "no leaks found". All exit 0. These results were written into this file after the run;
+    claims-register, housekeeping and gitleaks on `docs` were run again afterwards. An earlier gate run of the slice
+    (SQLite `1110 passed, 37 skipped`, marker `342 passed`) was stopped during the full PostgreSQL suite when the two
+    new in-process test files were added to `test_postgres.py`; the run above is on the final tree. CI has not run
+    this branch.
+    Documentation commit `75ed019` (same gates): `scripts\run-tests.bat` `1076 passed, 36 skipped`; marker `337
+    passed`; full `1447 passed`; e2e `11 passed (2.5m)`; lint, claims-register, housekeeping clean; gitleaks on `docs`
+    clean.
+    Known limits: as R-119 and R-120 (an abrupt process stop, not a host reboot, power loss or PostgreSQL restart,
+    R-111 B not run; no stop inside a transaction; the server's clock is the host's date; a recogniser failing after
+    its health check leaves the original's file without a row; a commit whose response is never sent is seen only by a
+    replay). Not in this slice: the Telegram adapter (slice 6), the screens (slices 7 and 8).
 
 - **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; merged as `93507a0`, pull request #62,
   2026-12-11; R-118 Accepted with it; CI run 48751731569, all eight jobs `pass`).** Scope and exit, quoted from ADR
@@ -679,6 +740,9 @@ Each item says how it was verified.
   merged as `12dc6c7`).
 - **R-118 (read-it and explain choices, MVP-3 slice 4):** Accepted (Admin, 2026-12-11, via pull request #62,
   merged as `93507a0`).
+- **R-119 (reboot recovery choices, MVP-3 slice 5) and R-120 (the request's transaction ends before its response is
+  sent; every route):** Proposed (Claude Code, 2026-12-11); the Admin decides; Accepted on merge of the slice 5 pull
+  request if agreed.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -720,7 +784,9 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
 5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
 6. Done: pull request #62 merged (`93507a0`; MVP-3 slice 4; R-118 Accepted).
-7. MVP-3 slice 5 (reboot recovery; R-111 A) on `feat/mvp3-slice5`; then the Admin reviews its pull request.
+7. The Admin reviews the pull request for `feat/mvp3-slice5` (MVP-3 slice 5; R-119 and R-120 Proposed); merging
+   accepts them. Then slice 6 (the Telegram adapter, `test`), which needs the Admin's read access for the R-114
+   Digital-Secretary review first.
 8. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 9. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..models import User
 from ..skills import service as SK
-from .deps import current_user, get_session, step_up_user, today
+from .deps import DB_SESSION, current_user, step_up_user, today
 
 router = APIRouter(prefix="/api/v1")
 
@@ -61,7 +61,7 @@ def _version_result(s: Session, u: User, v) -> dict:
 # ---------- skill versions ----------
 
 @router.post("/skills/versions")
-def propose_skill_version(body: SkillVersionIn, u: User = Depends(current_user), s: Session = Depends(get_session),
+def propose_skill_version(body: SkillVersionIn, u: User = Depends(current_user), s: Session = DB_SESSION,
                           d: date = Depends(today)):
     data = body.model_dump()
     data["tests"] = [t.model_dump() for t in body.tests]
@@ -70,20 +70,20 @@ def propose_skill_version(body: SkillVersionIn, u: User = Depends(current_user),
 
 
 @router.get("/skills/versions/{version_id}")
-def skill_version(version_id: int, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def skill_version(version_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     return SK.version_row(s, SK.require_version(s, u, version_id))
 
 
 @router.post("/skills/versions/{version_id}/review")
 def review_skill_version(version_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                         s: Session = Depends(get_session)):
+                         s: Session = DB_SESSION):
     SK.require_version(s, u, version_id)
     return _version_result(s, u, SK.review_version(s, u, version_id, digest=body.digest))
 
 
 @router.post("/skills/versions/{version_id}/approve")
 def approve_skill_version(version_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                          s: Session = Depends(get_session)):
+                          s: Session = DB_SESSION):
     SK.require_version(s, u, version_id)
     return _version_result(s, u, SK.approve_version(s, u, version_id, digest=body.digest))
 
@@ -91,26 +91,26 @@ def approve_skill_version(version_id: int, body: DigestIn, u: User = Depends(ste
 # ---------- role profiles ----------
 
 @router.post("/agent-role-profiles")
-def propose_role_profile(body: RoleProfileIn, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def propose_role_profile(body: RoleProfileIn, u: User = Depends(current_user), s: Session = DB_SESSION):
     p = SK.propose_profile(s, u, profile_key=body.profile_key, purpose=body.purpose,
                            max_classification=body.max_classification, skill_version_ids=body.skill_version_ids)
     return SK.profile_row(s, p)
 
 
 @router.get("/agent-role-profiles/{profile_id}")
-def role_profile(profile_id: int, u: User = Depends(current_user), s: Session = Depends(get_session)):
+def role_profile(profile_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     return SK.profile_row(s, SK.require_profile(s, u, profile_id))
 
 
 @router.post("/agent-role-profiles/{profile_id}/review")
 def review_role_profile(profile_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                        s: Session = Depends(get_session)):
+                        s: Session = DB_SESSION):
     SK.require_profile(s, u, profile_id)
     return SK.profile_row(s, SK.review_profile(s, u, profile_id, digest=body.digest))
 
 
 @router.post("/agent-role-profiles/{profile_id}/approve")
 def approve_role_profile(profile_id: int, body: DigestIn, u: User = Depends(step_up_user),
-                         s: Session = Depends(get_session)):
+                         s: Session = DB_SESSION):
     SK.require_profile(s, u, profile_id)
     return SK.profile_row(s, SK.approve_profile(s, u, profile_id, digest=body.digest))

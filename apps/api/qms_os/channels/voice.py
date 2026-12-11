@@ -19,6 +19,10 @@ called. The HTTP route (``api/simulator_routes.py``, ``POST /api/v1/simulator/vo
    ``unverified``, labelled as an unverified voice transcript, with its clarification request (``clarify.py``).
    Nothing is answered: the speaker confirms or corrects it first (``transcripts.py``, slice 2, R-108, R-116);
    answers are slice 3.
+5. **Unavailable** (503, nothing stored or recognised): no evidence store or no recogniser configured (reason
+   ``not_configured``, R-115), or a recogniser whose ``health`` fails (reason ``recognition_down``, slice 5, R-119).
+   The health check comes after the idempotency lookup, so a repeated update already received still returns its
+   stored receipt while the recogniser is down.
 
 A voice event is the ``voice_events`` row; its work item is the transcript awaiting the speaker's confirmation (one
 ``voice_transcripts`` row, version 1), so one event has exactly one work item until the speaker acts on it."""
@@ -37,7 +41,7 @@ from ..evidence import service as EV
 from ..evidence.contract import AUDIO_TYPES, EvidenceStore
 from ..models import User, VoiceChannelEnrolment, VoiceEvent, VoiceTranscript
 from ..providers.contract import DataClass
-from ..providers.speech import NotRecognised, SpeechRecognizer
+from ..providers.speech import NotRecognised, RecognitionUnavailable, SpeechRecognizer
 from ..services.common import NotFound, RuleViolation, ServiceError, log
 from ..timeutil import utcnow
 from ..workflow.digest import dumps
@@ -60,8 +64,16 @@ class Conflict(ServiceError):
 
 
 class VoiceUnavailable(ServiceError):
-    """No evidence store or no speech recogniser is configured: nothing is stored or transcribed."""
+    """No evidence store or speech recogniser is configured (``not_configured``), or the recogniser is down
+    (``recognition_down``): nothing is stored or transcribed."""
     status_code = 503
+
+    def __init__(self, message: str, reason: str = "not_configured"):
+        super().__init__(message)
+        self.reason = reason
+
+    def body(self) -> dict:
+        return {"detail": str(self), "reason": self.reason}
 
 
 class AudioRefused(ServiceError):
@@ -182,6 +194,11 @@ def _receipt(msg: InboundVoiceMessage, audio_sha256: str, t: VoiceTranscript) ->
             "approval_notice": CL.APPROVAL_NOTICE if CL.has_approval_words(t.text) else None}
 
 
+def recognizer_down(recognizer: SpeechRecognizer) -> bool:
+    """R-119: the recogniser's ``health``, read once per new message, before anything is stored or recognised."""
+    return not recognizer.health()
+
+
 def receive(s: Session, msg: InboundVoiceMessage, store: EvidenceStore | None, recognizer: SpeechRecognizer | None,
             *, signed_in: User | None = None) -> dict:
     """The receipt (``status`` ``awaiting_confirmation`` or ``refused``). ``signed_in``: over HTTP, the signed-in
@@ -207,6 +224,9 @@ def receive(s: Session, msg: InboundVoiceMessage, store: EvidenceStore | None, r
         if len(earlier) == 1 and (earlier[0].person_id, earlier[0].request_sha256) == (person.id, digest):
             return dict(earlier[0].receipt)                     # the stored receipt; nothing written (R-90, R-115)
         return refuse(s, msg, "event_conflict", signed_in or person)
+    if recognizer_down(recognizer):                             # R-119: down, so nothing is stored or recognised
+        raise VoiceUnavailable("speech recognition is down; nothing was stored. Send the message again later",
+                               "recognition_down")
 
     try:
         with s.begin_nested():
@@ -217,6 +237,9 @@ def receive(s: Session, msg: InboundVoiceMessage, store: EvidenceStore | None, r
                                               data_class=DATA_CLASS)
             except NotRecognised as e:
                 raise AudioRefused(str(e)) from None
+            except RecognitionUnavailable:
+                raise VoiceUnavailable("speech recognition is down; nothing was stored. Send the message again "
+                                       "later", "recognition_down") from None
             transcript = VoiceTranscript(version_no=1, previous_id=None, audio_sha256=audio_sha256,
                                          provider_id=heard.provider_id, provider_version=heard.provider_version,
                                          integration_mode=heard.integration_mode, data_class=DATA_CLASS.value,

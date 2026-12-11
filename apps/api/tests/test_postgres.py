@@ -1048,6 +1048,14 @@ def test_voice_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
     require_schema_at_head(pg)
 
 
+# The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
+from test_commit_before_response import (  # noqa: E402,F401
+    test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
+    test_a_write_is_committed_before_its_response_starts,
+    test_no_route_or_dependency_takes_get_session_except_through_db_session,
+    test_the_ordering_check_tells_the_two_scopes_apart,
+)
+
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.
 from test_voice import (  # noqa: E402,F401
     test_a_display_name_alone_is_refused_with_no_text,
@@ -1114,6 +1122,27 @@ from test_voice_read_it import (  # noqa: E402,F401
     test_read_it_with_a_citation_number_sends_that_quoted_passage_with_its_citation,
     test_speech_that_is_not_the_selected_text_byte_for_byte_is_held,
     test_the_cli_reads_it_and_explains_as_the_speaker,
+)
+
+# The voice channel's degraded state and a down recogniser (MVP-3 slice 5): the same tests on PostgreSQL. The
+# server-process restart test is tests/test_voice_restart_pg.py.
+from test_voice_recovery import (  # noqa: E402,F401
+    test_a_new_message_while_the_recogniser_is_down_is_refused_and_nothing_is_stored,
+    test_a_recogniser_failing_after_its_health_check_is_503_and_stores_no_row,
+    test_a_repeated_update_gets_its_stored_receipt_while_the_recogniser_is_down,
+    test_any_other_outage_value_is_a_start_up_error,
+    test_mutation_skipping_the_recognisers_health_check_is_caught,
+    test_pending_work_can_still_be_decided_and_answered_while_both_adapters_are_down,
+    test_the_app_reads_the_outage_switch_from_its_environment,
+    test_the_outage_switch_is_refused_in_operational_mode,
+    test_the_outage_switch_starts_the_simulated_providers_down,
+    test_the_refusals_before_the_recogniser_are_unchanged_while_it_is_down,
+    test_the_status_needs_a_sign_in_and_writes_nothing,
+    test_the_status_reads_health_once_per_request,
+    test_the_status_route_shows_each_adapter_up_or_down_and_the_effects,
+    test_the_status_shows_what_is_not_configured,
+    test_without_a_store_or_recogniser_the_503_says_not_configured,
+    test_without_an_environment_nothing_is_down,
 )
 
 # Transcript confirmation, correction and provenance (MVP-3 slice 2): the same tests on PostgreSQL.
