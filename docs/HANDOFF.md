@@ -9,11 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `12dc6c7` (pull request #61 merged 2026-12-11 05:22:26 UTC, read with `gh pr
-  view 61`: MVP-3 slice 3, R-117; head `6fa8d68`; squash-merged; the pull request's CI run 48718583939, attempt 1,
-  all eight jobs `pass` with `gh pr checks 61`; `main` run 48720185919 on `12dc6c7` `success`, attempt 1), on top
-  of `cf1f4ba` (pull request #60: MVP-3 slice 2, R-116). **R-117 Accepted** (Admin, 2026-12-11, via pull request
-  #61). Work in progress: branch `feat/mvp3-slice4` from `12dc6c7` (see *Verified state*). Re-verify branch, HEAD
+- Baseline recorded here: `main` at `93507a0` (pull request #62 merged 2026-12-11 09:29:51 UTC, read with `gh pr
+  view 62`: MVP-3 slice 4, R-118; head `3598ea8`; squash-merged; the pull request's CI run 48751731569, attempt 1,
+  all eight jobs `pass` with `gh pr checks 62`; `main` run 48754618678 on `93507a0` in progress when read), on top
+  of `12dc6c7` (pull request #61: MVP-3 slice 3, R-117). **R-118 Accepted** (Admin, 2026-12-11, via pull request
+  #62). Work in progress: branch `feat/mvp3-slice5` from `93507a0` (see *Verified state*). Re-verify branch, HEAD
   and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -25,7 +25,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
-  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 done on `feat/mvp3-slice4` (pull request to `main`, not merged; R-118 Proposed).
+  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 in progress on `feat/mvp3-slice5`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +33,35 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
+- **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; in progress).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 5 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
+  (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 5: "Reboot recovery (R-111 A)". Exit: "With the API server as a separate process on PostgreSQL, stopping
+    and restarting it at the two points in (g) loses no pending transcript or stored response; a replayed update
+    after the restart gives the stored response and no second work item; a down ASR or TTS adapter shows a degraded
+    state".
+  - From ADR 0010 (g), R-111 A: "An automated test that starts the API server as a separate process on PostgreSQL
+    (as the startup smoke test does), stops it in the middle of the voice flow (after the audio is stored and before
+    the transcript is confirmed; and after a response is stored and before it is fetched), starts it again, and
+    shows that the pending items are still there, a replayed update gives the stored response and no second work
+    item, and an ASR or TTS adapter that is down shows a degraded state." Recommendation: "**A** as the exit evidence
+    (it runs in CI); B recorded as not verified until the Admin runs it" (B: "A manual host reboot drill, recorded in
+    a runbook"). Specification journey 6, as quoted there: "On reboot ... pending approval/work queue persist, sync
+    reconciles idempotently, operator sees explicit degraded state." Voice golden case V11: "V1 with the server
+    restarted before confirmation": "The `unverified` transcript is still pending after the restart; confirming it
+    answers as V1".
+  - Owed by the Admin? ADR 0010 lists as owed: the B8 thresholds and a named model (only before R-105 or R-106
+    option A), the AGPL-3.0 judgement and image pulls (slice 9) and read access for the R-114 review (before slice 6,
+    "slices 1 to 5 depend only on section 8"). Slice 5 needs none of them: it uses the `simulated` recogniser and
+    synthesiser, synthetic fixtures and the existing local PostgreSQL service; no image is pulled.
+  - The Admin's task (2026-12-11): exactly slice 5, nothing from later slices (no Telegram adapter, screens or
+    WeKnora spike); synthetic fixtures and `simulated` providers only (no real speech models, Telegram tokens,
+    downloads or containers); R-108 strict (no transcript or agent output can approve, release or sign anything); a
+    decision ADR 0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries,
+    skipped tests or weakened assertions.
+
+- **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; merged as `93507a0`, pull request #62,
+  2026-12-11; R-118 Accepted with it; CI run 48751731569, all eight jobs `pass`).** Scope and exit, quoted from ADR
   0010, *Slices*, row 4 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 4: "Read-it and explain (R-109 A)". Exit: ""Read it" sends exactly the selected written text to
@@ -107,7 +135,8 @@ Each item says how it was verified.
     Known limits: as R-118 (the speech is a placeholder hash, nothing audible; explain is the template, not a fresh
     explanation; a repeated command is synthesised and audited again; no voice case has two sources, so the
     two-source selection and template are tested on a synthetic stored body). Not in this slice: the restart test
-    (slice 5), the Telegram adapter (slice 6), the screens (slices 7 and 8).
+    (slice 5), the Telegram adapter (slice 6), the screens (slices 7 and 8). CI: pull request #62's run 48751731569
+    on `3598ea8`, all eight jobs `pass` on attempt 1 (`gh pr checks 62`, 2026-12-11; logs not read).
 
 - **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `4db20c0`; merged as `12dc6c7`, pull request #61,
   2026-12-11; R-117 Accepted with it; CI run 48718583939, all eight jobs `pass`).** Scope and exit, quoted from ADR
@@ -648,8 +677,8 @@ Each item says how it was verified.
   request #60, merged as `cf1f4ba`).
 - **R-117 (voice answer and speech choices, MVP-3 slice 3):** Accepted (Admin, 2026-12-11, via pull request #61,
   merged as `12dc6c7`).
-- **R-118 (read-it and explain choices, MVP-3 slice 4):** Proposed (Claude Code, 2026-12-11); the Admin decides;
-  Accepted on merge of the slice 4 pull request if agreed.
+- **R-118 (read-it and explain choices, MVP-3 slice 4):** Accepted (Admin, 2026-12-11, via pull request #62,
+  merged as `93507a0`).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -690,11 +719,11 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
 4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
 5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
-6. The Admin reviews the pull request for `feat/mvp3-slice4` (MVP-3 slice 4, R-118 Proposed); merging accepts
-   R-118. Then slice 5 (reboot recovery; R-111 A).
-7. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+6. Done: pull request #62 merged (`93507a0`; MVP-3 slice 4; R-118 Accepted).
+7. MVP-3 slice 5 (reboot recovery; R-111 A) on `feat/mvp3-slice5`; then the Admin reviews its pull request.
+8. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-8. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+9. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
