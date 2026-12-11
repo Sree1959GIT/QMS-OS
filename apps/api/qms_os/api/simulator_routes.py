@@ -19,8 +19,12 @@ configured.
 ``GET /api/v1/simulator/voice/events/{event_id}``, ``POST .../confirm`` and ``POST .../correct`` (MVP-3 slice 2; ADR
 0010 (d); R-108 A, R-116): the transcript view, the speaker's confirmation (bound to the version and text SHA-256
 shown, every clarification item acknowledged) and correction (a new version; the original never changes). Only the
-speaker, signed in, may use them; anyone else gets the 404 of an unknown event. Nothing here answers, approves,
-releases or signs anything."""
+speaker, signed in, may use them; anyone else gets the 404 of an unknown event.
+
+``POST /api/v1/simulator/voice/events/{event_id}/answer`` (MVP-3 slice 3; ADR 0010 (a), (b), (f); R-106 B, R-110 A,
+R-117): the answer to the speaker's decided transcript, through the same path as ``/chat`` (``channels/
+voice_answers.py``), with the ``simulated`` synthesiser's speech block; 409 while the transcript is unverified. Only
+the speaker, signed in. Nothing here approves, releases or signs anything."""
 from __future__ import annotations
 
 import base64
@@ -36,6 +40,7 @@ from sqlalchemy.orm import Session
 from ..channels import simulator as SIM
 from ..channels import transcripts as TR
 from ..channels import voice as VOICE
+from ..channels import voice_answers as VA
 from ..channels.contract import CHANNEL_SIMULATOR, ID_PATTERN, MAX_TEXT, MAX_VOICE_MS, InboundAgentEvent, PrincipalRef
 from ..evidence.contract import AUDIO_MAX_BYTES
 from ..models import User
@@ -143,3 +148,11 @@ def voice_correct(body: VoiceCorrectIn, event_id: str = EVENT_ID, u: User = Depe
                   s: Session = Depends(get_session)):
     return _out(TR.correct(s, event_id, TR.Speaker(signed_in=u), version=body.version,
                            text_sha256_shown=body.text_sha256, text=body.text))
+
+
+@router.post("/voice/events/{event_id}/answer")
+def voice_answer(request: Request, event_id: str = EVENT_ID, u: User = Depends(current_user),
+                 s: Session = Depends(get_session), d: date = Depends(today),
+                 adapter: RetrievalAdapter = Depends(retrieval_adapter)):
+    return _out(VA.answer(s, event_id, TR.Speaker(signed_in=u), adapter, on=d,
+                          store=request.app.state.evidence_store, synthesizer=request.app.state.speech.synthesizer()))

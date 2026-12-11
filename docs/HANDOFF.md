@@ -13,7 +13,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   view 60`: MVP-3 slice 2, R-116; head `c101ab7`; squash-merged; the pull request's CI run 48698394140, all eight
   jobs `pass` with `gh pr checks 60`; `main` run 48699284620 on `cf1f4ba` `success`), on top of `84b44ac` (pull
   request #59: MVP-3 slice 1, the e2e TOTP fix, R-115). **R-116 Accepted** (Admin, 2026-12-11, via pull request
-  #60). Work in progress: branch `feat/mvp3-slice3` from `cf1f4ba` (local; see *Verified state*). Re-verify branch,
+  #60). Work in progress: branch `feat/mvp3-slice3` from `cf1f4ba` (see *Verified state*). Re-verify branch,
   HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -25,7 +25,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
-  3 in progress on `feat/mvp3-slice3`.
+  3 done on `feat/mvp3-slice3` (pull request to `main`, not merged; R-117 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +33,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `cf1f4ba`; in progress).** Scope and exit, quoted from ADR
+- **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `4db20c0`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
   0010, *Slices*, row 3 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 3: "Voice answer and the `simulated` TTS, numerical consistency, audio outage (R-106 B, R-110 A)". Exit:
@@ -59,6 +59,62 @@ Each item says how it was verified.
     number check as text chat; R-108 strict (no transcript can approve, release or sign anything); a decision ADR
     0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped
     tests or weakened assertions.
+  - **Done locally** (mode `simulated`, synthetic only; no speech model, Telegram, token, download or container; no
+    migration: the answer is recorded in `agent_channel_events`, R-100): `qms_os/channels/voice_answers.py` (the
+    answer to a decided transcript: the speaker check of slice 2, the text only from `transcripts.text_for_answer`,
+    then `simulator.handle`, the chat simulator's own path, with a `speak` hook after its R-91 check and before the
+    response is recorded; `speech_text_matches`, the byte-equality check; the outage); the `simulated` synthesiser
+    `sim-tts` (`qms_os/providers/speech.py`: records the exact text, returns a placeholder audio hash, an `outage`
+    switch; the speech registry refuses any synthesiser that is not `simulated`); the optional `speech` block of
+    `DualPayloadAgentResponse` (in the body only when present, so text chat is unchanged); route `POST
+    /api/v1/simulator/voice/events/{event_id}/answer`; CLI `voice-answer`. Choices ADR 0010 leaves open: R-117
+    (Proposed). Tests `apps/api/tests/test_voice_answers.py`, per exit criterion: (1)
+    `test_v1_to_v4_give_the_same_written_response_as_the_typed_question` (V1 to V4 against `/chat` with G1, G5,
+    G10, G11: written response, spoken summary, citations, status, filter; the golden citation strings; V4 G11's
+    reply byte for byte), `test_the_cross_role_case_is_filtered_as_for_typed_questions` and
+    `test_v5_corrected_by_the_speaker_is_answered_from_the_corrected_words_as_g16` (the request digest is the
+    corrected text's, not the recognised one's); (2)
+    `test_the_text_sent_to_synthesis_equals_the_checked_spoken_summary_byte_for_byte` (V1 to V4: the synthesiser's
+    record equals the summary as UTF-8 bytes; the SHA-256 in the stored response and the audit event); (3)
+    `test_mutation_removing_the_r91_check_is_caught` and `test_mutation_removing_the_byte_equality_check_is_caught`
+    (each against its own property test: a contradicting summary is held and nothing is spoken; speech that differs
+    from the checked summary by an added number, a trailing space or a wrong SHA-256 is held); (4)
+    `test_a_failing_tts_health_gives_the_written_response_with_a_speech_unavailable_status` and the not-configured
+    and failed-synthesis cases. Also: an unverified transcript is not answered (V1 to V6, `answers.answer` patched
+    to fail), the answer reaches the text only through `text_for_answer`, only the speaker (every other fixture
+    person gets the 404 of an unknown event), a revoked enrolment, the replay (same bytes, no audit event, no second
+    answer or synthesis), the contract and registry, `test_answering_a_spoken_approve_changes_no_approval_state`
+    (FXD-01 rev C pending; V6 confirmed and answered: writes only to the voice tables, evidence objects, audit events
+    and `agent_channel_events`; MA then approves it through the approval route) and the CLI. `voice_answers.py` is
+    added to slice 2's import guard. Five hand mutations of `voice_answers.py` (text not from `text_for_answer`; the
+    written text sent to synthesis; health ignored; no speaker check; a mismatch released) each fail the file (8, 12,
+    2, 3 and 3 tests), code restored, not committed.
+    Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, 2026-12-11): `scripts\run-tests.bat` `1038 passed, 36 skipped, 1 warning
+    in 553.14s`; `scripts\run-pg-tests.bat` (marker) `300 passed, 1072 deselected`; `scripts\run-pg-tests.bat full`
+    `1372 passed, 1 warning in 1069.43s`; `pnpm run build` then `pnpm run e2e`
+    (`PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`, `QMS_E2E_PYTHON` the project venv) `11 passed (2.4m)`;
+    `scripts\run-lint.bat` ruff "All checks passed!" (after ruff's own import-order fix in `test_postgres.py`), mypy
+    "Success: no issues found in 112 source files", image digest check 0 problems; claims-register and housekeeping
+    "findings: 0" (after refreshing the claims register's line references); gitleaks 8.30.1 `dir` on `docs`,
+    `apps/api/qms_os` and `apps/api/tests` (one folder each): "no leaks found". All exit 0. These results were
+    written into this file after the run; claims-register, housekeeping and gitleaks on `docs` were run again
+    afterwards. CI has not run this branch.
+    Documentation commit `4db20c0` (same gates): `1004 passed, 36 skipped`; marker `266 passed`; full `1304
+    passed`; lint, claims-register, housekeeping clean; gitleaks on `docs` and `apps/admin-web/e2e` clean; e2e
+    first `10 passed, 1 failed` (the locator clash, fixed), then `10 passed, 1 failed` (the approvals failure below,
+    not explained), then `11 passed (2.4m)`.
+    Known limits: as R-117 (the speech is a placeholder hash, nothing audible; byte equality is checked against the
+    synthesiser's own account; the outage is a switch of the simulated synthesiser; a replay keeps the stored speech
+    status; no PostgreSQL concurrency test of the answer of its own). Not in this slice: read-it and explain (slice
+    4), the restart test (slice 5), the Telegram adapter (slice 6).
+  - **Browser-test failure not explained (2026-12-11):** the second gate run of the documentation commit (tree equal
+    to `4db20c0`) failed `e2e/approvals.spec.ts:13` at line 59: the "Review of version 2" panel showed its heading
+    but not the digest within the 5 s expect timeout (no error and no dialog on the page; 10 tests passed; the
+    test reached that point in its usual time, about 8 s). Not reproduced: that spec alone 15 times (`--repeat-each
+    15`, `15 passed`) and the whole suite 5 times with the server log on (each `11 passed`, the log holding its start
+    line only), then the gate's `pnpm run build` and `pnpm run e2e` again, `11 passed (2.4m)`. The panel loads four
+    requests in turn (`src/Approvals.tsx`, `ReviewView`); which one was slow is not known. No test or application
+    change was made for it. If it comes back, run with `QMS_E2E_SERVER_LOG` set and read the log first.
 - **Browser-test locator clash: cause found and fixed (2026-12-11, on `feat/mvp3-slice3`, in the documentation
   commit).** The first gate run of the documentation commit failed `e2e/org.spec.ts:52` ("people: create ...") at
   line 61, `getByLabel("Name")`: "strict mode violation ... resolved to 2 elements", the Name input and the
@@ -508,6 +564,8 @@ Each item says how it was verified.
   `84b44ac`).
 - **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Accepted (Admin, 2026-12-11, via pull
   request #60, merged as `cf1f4ba`).
+- **R-117 (voice answer and speech choices, MVP-3 slice 3):** Proposed (Claude Code, 2026-12-11); the Admin decides;
+  Accepted on merge of the slice 3 pull request if agreed.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -546,11 +604,12 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 1. Done: pull request #57 merged (`a4352e4`; slice 9; R-102 Accepted).
 2. Done: pull request #58 merged (`469f7d9`; R-103 to R-114 and ADR 0010 Accepted).
 3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
-4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted). Now: slice 3 on `feat/mvp3-slice3`
-   (voice answer, `simulated` TTS, numerical consistency, audio outage; R-106 B, R-110 A).
-5. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
+5. The Admin reviews the pull request for `feat/mvp3-slice3` (MVP-3 slice 3, R-117 Proposed); merging accepts
+   R-117. Then slice 4 (read-it and explain; R-109 A).
+6. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-6. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+7. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 

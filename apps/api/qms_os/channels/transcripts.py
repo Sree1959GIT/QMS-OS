@@ -18,7 +18,8 @@
 5. **One decision.** A transcript is decided once; a second, different decision is ``already_decided`` (409). The
    same request again returns the current view and writes nothing.
 6. **Nothing is answered from an unverified transcript.** ``text_for_answer`` is the only way to the text an answer
-   may use, and refuses unless the latest version is ``confirmed`` or ``corrected``. This slice answers nothing.
+   may use, and refuses unless the latest version is ``confirmed`` or ``corrected``. Answers (slice 3) are in
+   ``voice_answers.py``, which reaches the text only through it.
 7. **A transcript never approves.** Nothing here reads or writes an approval, a revision, a workflow or a skill
    record; a transcript with approval words gets a clarification item saying so and the view's
    ``approval_notice``. Approval stays the authenticated, step-up, digest-bound route (ADR 0006, R-86, R-101).
@@ -102,9 +103,8 @@ def _event(s: Session, event_id: str, channel: str) -> VoiceEvent | None:
 
 
 def _refused(s: Session, actor: User | None, ev: VoiceEvent | None, event_id: str, reason: str, status_code: int,
-             extra: dict | None = None) -> Outcome:
-    log(s, actor, "voice.transcript.refused", "voice_event", ev.id if ev is not None else None, reason=reason,
-        event_id=event_id)
+             extra: dict | None = None, action: str = "voice.transcript.refused") -> Outcome:
+    log(s, actor, action, "voice_event", ev.id if ev is not None else None, reason=reason, event_id=event_id)
     if status_code == 404:                              # the same answer as for an event that does not exist
         return Outcome(404, {"event_id": event_id, "status": "not_found", "detail": NOT_FOUND})
     return Outcome(status_code, {"event_id": event_id, "status": "refused", "reason": reason,
@@ -119,8 +119,9 @@ class Speaker:
     channel_user_id: str | None = None
 
 
-def _speaker_check(s: Session, event_id: str, who: Speaker,
-                   channel: str) -> tuple[VoiceEvent, User] | Outcome:
+def speaker_check(s: Session, event_id: str, who: Speaker, channel: str,
+                  action: str = "voice.transcript.refused") -> tuple[VoiceEvent, User] | Outcome:
+    """The event and the speaker acting on it, or the refusal (audited as ``action``)."""
     if (who.signed_in is None) == (who.channel_user_id is None):
         raise ValueError("name the speaker by exactly one of signed_in or channel_user_id")
     ev = _event(s, event_id, channel)
@@ -130,22 +131,22 @@ def _speaker_check(s: Session, event_id: str, who: Speaker,
         enrolment = VOICE.active_enrolment(s, who.channel_user_id or "", channel)
         actor = s.get(User, enrolment.person_id) if enrolment is not None else None
     if ev is None:
-        return _refused(s, actor, None, event_id, "unknown_event", 404)
+        return _refused(s, actor, None, event_id, "unknown_event", 404, action=action)
     if actor is None or actor.id != ev.person_id:
-        return _refused(s, actor, ev, event_id, "not_speaker", 404)
+        return _refused(s, actor, ev, event_id, "not_speaker", 404, action=action)
     enrolment_row = s.get(VoiceChannelEnrolment, ev.enrolment_id)
     if enrolment_row is None or enrolment_row.revoked_at is not None or (
             who.channel_user_id is not None and enrolment_row.channel_user_id != who.channel_user_id):
-        return _refused(s, actor, ev, event_id, "enrolment_revoked", 403)
+        return _refused(s, actor, ev, event_id, "enrolment_revoked", 403, action=action)
     if not actor.active:
-        return _refused(s, actor, ev, event_id, "inactive_principal", 403)
+        return _refused(s, actor, ev, event_id, "inactive_principal", 403, action=action)
     return ev, actor
 
 
 # ---------- view, confirm, correct ----------
 
 def view(s: Session, event_id: str, who: Speaker, channel: str = VOICE.CHANNEL_VOICE_SIMULATOR) -> Outcome:
-    checked = _speaker_check(s, event_id, who, channel)
+    checked = speaker_check(s, event_id, who, channel)
     if isinstance(checked, Outcome):
         return checked
     ev, _ = checked
@@ -195,7 +196,7 @@ def _decide(s: Session, ev: VoiceEvent, actor: User, rows: list[VoiceTranscript]
 
 def confirm(s: Session, event_id: str, who: Speaker, *, version: int, text_sha256_shown: str,
             acknowledged: list[str] | None = None, channel: str = VOICE.CHANNEL_VOICE_SIMULATOR) -> Outcome:
-    checked = _speaker_check(s, event_id, who, channel)
+    checked = speaker_check(s, event_id, who, channel)
     if isinstance(checked, Outcome):
         return checked
     ev, actor = checked
@@ -215,7 +216,7 @@ def normalise_correction(text: str) -> str:
 def correct(s: Session, event_id: str, who: Speaker, *, version: int, text_sha256_shown: str, text: str,
             channel: str = VOICE.CHANNEL_VOICE_SIMULATOR) -> Outcome:
     new_text = normalise_correction(text)
-    checked = _speaker_check(s, event_id, who, channel)
+    checked = speaker_check(s, event_id, who, channel)
     if isinstance(checked, Outcome):
         return checked
     ev, actor = checked

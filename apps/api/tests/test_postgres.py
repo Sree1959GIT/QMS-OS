@@ -1068,6 +1068,32 @@ from test_voice import (  # noqa: E402,F401
     vx,
 )
 
+# Voice answers, the simulated speech synthesis, numerical consistency and the audio outage (MVP-3 slice 3): the same
+# tests on PostgreSQL, with pg-fts.
+from test_voice_answers import (  # noqa: E402,F401
+    test_a_failing_tts_health_gives_the_written_response_with_a_speech_unavailable_status,
+    test_a_spoken_summary_contradicting_the_written_response_is_held_and_nothing_is_spoken,
+    test_after_the_enrolment_is_revoked_the_answer_is_refused,
+    test_an_unverified_transcript_is_not_answered,
+    test_answering_a_spoken_approve_changes_no_approval_state,
+    test_mutation_removing_the_byte_equality_check_is_caught,
+    test_mutation_removing_the_r91_check_is_caught,
+    test_no_synthesiser_or_a_failed_synthesis_gives_the_written_response_too,
+    test_only_the_speaker_may_ask_for_the_answer,
+    test_speech_that_is_not_the_checked_summary_byte_for_byte_is_held,
+    test_the_answer_reaches_the_transcript_only_through_text_for_answer,
+    test_the_cli_answers_a_decided_transcript_as_its_speaker,
+    test_the_cross_role_case_is_filtered_as_for_typed_questions,
+    test_the_same_answer_request_again_returns_the_stored_response_and_writes_nothing,
+    test_the_simulated_synthesiser_records_the_exact_text_and_returns_a_placeholder_hash,
+    test_the_speech_block_is_optional_and_text_responses_are_unchanged,
+    test_the_speech_registry_refuses_a_synthesiser_that_is_not_simulated,
+    test_the_text_sent_to_synthesis_equals_the_checked_spoken_summary_byte_for_byte,
+    test_v1_to_v4_give_the_same_written_response_as_the_typed_question,
+    test_v5_corrected_by_the_speaker_is_answered_from_the_corrected_words_as_g16,
+    va,
+)
+
 # Transcript confirmation, correction and provenance (MVP-3 slice 2): the same tests on PostgreSQL.
 from test_voice_transcripts import (  # noqa: E402,F401
     no_answers,
