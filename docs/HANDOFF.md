@@ -106,8 +106,10 @@ Each item says how it was verified.
     758.33s`; `scripts\run-pg-tests.bat` (marker) `544 passed, 1313 deselected, 1 warning in 802.15s (0:13:22)`; `pnpm run lint`, `typecheck`, `test` (106 passed),
     `build` and `e2e` (12 passed, 2.6m); `scripts\run-lint.bat` ruff and mypy (115 files) clean, image digest check 0
     problems; claims register and housekeeping 0 findings; gitleaks `dir` on `docs`, `apps/api/qms_os`,
-    `apps/api/tests`, `apps/admin-web/src` and `apps/admin-web/e2e`, one path each, no leaks. **Not yet run:**
-    `scripts\run-pg-tests.bat full` (stopped by the usage limit); not pushed, no pull request.
+    `apps/api/tests`, `apps/admin-web/src` and `apps/admin-web/e2e`, one path each, no leaks;
+    `scripts\run-pg-tests.bat full` `1857 passed, 1 warning in 2000.02s`. All exit 0. The one warning is starlette's
+    deprecation of `httpx` in its test client (installed packages). Only the result numbers were written after the
+    runs; claims register, housekeeping, the doc-reading tests and gitleaks on `docs` were run again afterwards.
   - Known limits: as R-122 (no paging or filter; the in-effect revision follows the server's date; the demo seed holds
     no documents or skill records, so the screens are empty in a demo; Chromium only). Not in this slice: review and
     approve actions (slice 8), the WeKnora spike (slice 9), the exit evidence (slice 10).
