@@ -21,6 +21,14 @@ The simulated voice channel (MVP-3 slice 1; ADR 0010 (a); R-104 B, R-115), as th
       (ASCII). Only the generated fixtures can be sent: no audio file is read. The sender is the channel user id; the
       display name is passed on and never used. Needs QMS_EVIDENCE_DIR. Exit codes: 0 receipt; 2 refused or a bad
       request.
+
+The speaker's transcript decisions (MVP-3 slice 2; ADR 0010 (d); R-108 A, R-116), named by the channel user id the
+event came from (only the speaker; anyone else gets the answer for an unknown event):
+
+  voice-show --event-id ID --channel-user-id N                  print the transcript view (labels, clarification)
+  voice-confirm --event-id ID --channel-user-id N --version V --text-sha256 H [--ack c1 ...]
+  voice-correct --event-id ID --channel-user-id N --version V --text-sha256 H TEXT
+      Exit codes: 0 done (or the same request again); 2 refused, not found or a bad request.
 """
 from __future__ import annotations
 
@@ -43,6 +51,7 @@ from ..policy import Mode, load_context
 from ..providers.speech import default_speech_registry
 from ..services.common import ServiceError
 from ..timeutil import utcnow
+from . import transcripts as TR
 from . import voice as VOICE
 from . import voice_fixtures as VF
 from .contract import CHANNEL_SIMULATOR, DualPayloadAgentResponse, InboundAgentEvent, PrincipalRef
@@ -75,6 +84,19 @@ def _parser() -> argparse.ArgumentParser:
     voice.add_argument("--event-id")
     voice.add_argument("--update-id")
     voice.add_argument("--session-id", default="cli")
+    for name, helptext in (("voice-show", "print a voice transcript as its speaker sees it"),
+                           ("voice-confirm", "confirm a voice transcript as its speaker"),
+                           ("voice-correct", "correct a voice transcript as its speaker")):
+        p = sub.add_parser(name, help=helptext)
+        p.add_argument("--event-id", required=True)
+        p.add_argument("--channel-user-id", required=True)
+        if name != "voice-show":
+            p.add_argument("--version", type=int, required=True)
+            p.add_argument("--text-sha256", required=True)
+        if name == "voice-confirm":
+            p.add_argument("--ack", nargs="*", default=[])
+        if name == "voice-correct":
+            p.add_argument("text")
     return ap
 
 
@@ -89,6 +111,17 @@ def _voice(s, args, store) -> tuple[int, dict | None]:
     if args.cmd == "voice-revoke":
         row = VOICE.revoke(s, args.channel_user_id, args.reason)
         return 0, {"enrolment_id": row.id, "revoked": True}
+    if args.cmd in ("voice-show", "voice-confirm", "voice-correct"):
+        who = TR.Speaker(channel_user_id=args.channel_user_id)
+        if args.cmd == "voice-show":
+            out = TR.view(s, args.event_id, who)
+        elif args.cmd == "voice-confirm":
+            out = TR.confirm(s, args.event_id, who, version=args.version, text_sha256_shown=args.text_sha256,
+                             acknowledged=args.ack)
+        else:
+            out = TR.correct(s, args.event_id, who, version=args.version, text_sha256_shown=args.text_sha256,
+                             text=args.text)
+        return (0 if out.status_code == 200 else 2), out.body
     case = VF.BY_ID[args.fixture]
     event_id = args.event_id or f"cli-voice-{uuid.uuid4().hex}"
     msg = VOICE.InboundVoiceMessage(

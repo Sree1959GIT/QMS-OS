@@ -9,12 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `469f7d9` (squash merge of pull request #58, 2026-12-10 12:25 UTC, read with
-  `gh pr view 58`: documentation only, R-102 Accepted, R-103 declaring MVP-2 met, the extra CI skip explained, ADR
-  0010 and R-104 to R-114; its CI run 48538699184 on head `1d6c2db`: attempt 1 failed job `e2e` only, attempt 2 all
-  eight jobs `success`; `main` run 48545483654 on `469f7d9` `success`), on top of `a4352e4` (pull request #57, MVP-2
-  slice 9). **R-103 to R-114 and ADR 0010 Accepted** (Admin, 2026-12-10, via pull request #58) with the options the
-  Admin chose. Work in progress: branch `feat/mvp3-slice1` from `469f7d9` (local; see *Verified state*).
+- Baseline recorded here: `main` at `84b44ac` (pull request #59 merged 2026-12-10 16:10:57 UTC, read with `gh pr
+  view 59`: MVP-3 slice 1, the e2e TOTP fix, R-115; head `720ea1a`; `84b44ac` is the merge commit `gh` reports, on
+  top of `af8fc3d`, and both have the head's tree (`git diff` empty); the pull request's CI run 48582009174, all
+  eight jobs `pass` with `gh pr checks 59`; `main` run 48589489417 on `84b44ac` `success`), on top of `469f7d9`
+  (pull request #58, documentation only: R-103 to R-114 and ADR 0010). **R-115 Accepted** (Admin, 2026-12-10, via
+  pull request #59). Work in progress: branch `feat/mvp3-slice2` from `84b44ac` (local; see *Verified state*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -24,8 +24,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   request #54); slice 7 merged (pull request #55); R-16 option C accepted with pull request #56 (slice 8 deferred); slice 9
   merged (pull request #57, R-102 Accepted with it). **MVP-2 declared met (R-103, Admin, 2026-12-10, Accepted via
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
-  0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 done on
-  `feat/mvp3-slice1` (pull request to `main`, not merged; R-115 Proposed).
+  0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
+  `84b44ac`; R-115 Accepted with it); slice 2 done on `feat/mvp3-slice2` (pull request to `main`, not merged;
+  R-116 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +34,68 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 1 (2026-12-10, on `feat/mvp3-slice1`; in progress).** Scope and exit, quoted from ADR 0010,
+- **MVP-3 slice 2 (2026-12-10, on `feat/mvp3-slice2` from `0456338`; in progress).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 2 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written:
+  - Slice 2: "Transcript confirmation, correction and provenance (R-108 A)". Exit: "Nothing is answered from an
+    `unverified` transcript; a correction is a new immutable version linked to the audio hash and the corrector;
+    only the speaker may confirm or correct; ambiguous numbers, dates, names and approval words produce a
+    clarification request; a spoken "approve" changes no approval state (tested against a pending revision
+    approval); every transcript view carries the unverified label until confirmed".
+  - From ADR 0010 (d): "Transcript rows are immutable; a correction is a new version linked to the previous one and
+    to the same audio hash"; "Every place a transcript is shown labels it as an unverified voice transcript until it
+    is confirmed"; "A spoken or typed "approve" in a voice message is never an approval: approval stays the existing
+    authenticated, step-up, digest-bound workflow"; "Who may correct: only the speaker (the principal of the event);
+    an org admin cannot rewrite another person's transcript."
+  - The Admin's task (2026-12-10): exactly slice 2, nothing from later slices (no answer, speech synthesis, read-it,
+    recovery test or Telegram adapter); synthetic fixtures and `simulated` providers only (no real speech models,
+    Telegram tokens, downloads or containers); R-108 strict: a transcript stays unverified until the enrolled
+    speaker confirms or corrects it, a correction is a new record that never overwrites the original, and no
+    transcript, confirmed or not, can approve, release or sign anything; a decision ADR 0010 does not settle becomes
+    the next R-number (Proposed) with the conservative option.
+  - **Done locally** (mode `simulated`, synthetic only; no speech model, Telegram, token, download or container; no
+    migration: the slice 1 table `voice_transcripts` already holds versions, status and the decider):
+    `qms_os/channels/clarify.py` (rules `clarify/1`: numbers, dates, amounts, names, approval words and words heard
+    below confidence 0.80); `qms_os/channels/transcripts.py` (the speaker-only view; confirm bound to the version,
+    the text SHA-256 and every clarification item acknowledged; correct as a new `corrected` version with provider
+    `speaker-correction`; one decision per transcript, the same request replayed with nothing written;
+    `text_for_answer`, the one way to an answerable text, refusing anything unverified; the approval notice);
+    the slice 1 receipt now carries the clarification request and the approval notice; routes `GET
+    /api/v1/simulator/voice/events/{event_id}`, `POST .../confirm`, `POST .../correct`; CLI `voice-show`,
+    `voice-confirm`, `voice-correct` (by channel user id). Choices ADR 0010 leaves open: R-116 (Proposed). Tests
+    `apps/api/tests/test_voice_transcripts.py`, per exit criterion: (1)
+    `test_nothing_is_answered_from_an_unverified_transcript` (V1 to V6, the answer path patched to fail if called),
+    `test_the_text_an_answer_may_use_is_only_the_speakers_confirmed_or_corrected_version` and a mutant of
+    `text_for_answer` caught; (2) `test_a_correction_is_a_new_immutable_version_linked_to_the_audio_hash_and_the_corrector`
+    (V5: version 1 equal column by column after the correction; triggers refuse changes), the decided-once, mismatch
+    and correction-text tests, the CLI form; (3) `test_only_the_speaker_may_view_confirm_or_correct` (every other
+    fixture person, MA and top management included: the 404 of an unknown event, nothing written) and the revoked
+    enrolment case; (4) `test_the_clarification_rules_find_numbers_dates_amounts_names_and_approval_words`, the low
+    confidence case, V1 to V6 receipts and views, and
+    `test_confirmation_needs_every_clarification_item_acknowledged_and_nothing_else`; (5)
+    `test_a_spoken_approve_changes_no_approval_state` (FXD-01 revision C submitted and pending; V6 received,
+    confirmed, and a corrected "approve and release ... signed" message: every non-voice table equal row for row,
+    statements written only to the voice tables, evidence objects and audit events, the revision still pending,
+    then MA approves it through the approval route) and `test_the_voice_modules_import_no_approval_service`; (6)
+    `test_every_transcript_view_carries_the_unverified_label_until_confirmed` (receipt, replayed receipt, view, two
+    refusals and the CLI view; version 1 keeps the label in the history). Four hand mutations of the code (any
+    person may decide; acknowledgements not required; approval words not detected; the confirmed label replaced by
+    the unverified one) each fail the file (2, 6, 5 and 1 tests), code restored, not committed.
+    Results (`QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, 2026-12-10): `scripts\run-tests.bat` `1004 passed, 36 skipped, 1
+    warning in 501.59s`; `scripts\run-pg-tests.bat` (marker) `266 passed, 1038 deselected`; `scripts\run-pg-tests.bat
+    full` `1304 passed, 1 warning in 1144.43s`; `pnpm run build` then `pnpm run e2e`
+    (`PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`, `QMS_E2E_PYTHON` the project venv) `11 passed (2.4m)`;
+    `scripts\run-lint.bat` ruff "All checks passed!" (after ruff's own import-order fix in `test_postgres.py`), mypy
+    "Success: no issues found in 111 source files", image digest check 0 problems; claims-register and housekeeping
+    "findings: 0" (after refreshing the claims register's line references); gitleaks 8.30.1 `dir` on `docs`,
+    `apps/api/qms_os` and `apps/api/tests` (one folder each): "no leaks found". All exit 0. CI has not run this branch.
+    The first e2e attempt for the docs commit failed to start its web server (`No module named 'uvicorn'`:
+    `QMS_E2E_PYTHON` not set); with it set, `11 passed`.
+    Known limits: as R-116 (a repeated update after a decision returns the stored slice 1 receipt; the view is the
+    current state; who decided is checked in application code, not by a trigger; no PostgreSQL concurrency test of
+    its own); the clarification rules are English-only word lists; nothing is answered yet (slice 3).
+
+- **MVP-3 slice 1 (2026-12-10, on `feat/mvp3-slice1`; merged as `84b44ac`, pull request #59, 2026-12-10; R-115
+  Accepted with it).** Scope and exit, quoted from ADR 0010,
   *Slices*, row 1 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written:
   - Slice 1: "Voice event contract, voice originals and the `simulated` ASR (R-104 B, R-105 B, R-107 A)". Exit: "A
     voice event stores its synthetic original by hash (refused types and sizes refused before storing); the
@@ -74,7 +136,8 @@ Each item says how it was verified.
     import-order fixes), mypy "Success: no issues found in 109 source files", image digest check 0 problems;
     claims-register and housekeeping "findings: 0" (after refreshing the claims register's line references); gitleaks
     8.30.1 `dir` on `docs`, `apps/api/qms_os`, `apps/api/tests` and `apps/api/migrations` (one folder each): "no leaks
-    found". All exit 0. CI has not run this branch yet.
+    found". All exit 0. CI: pull request #59's run 48582009174, all eight jobs `pass` (`gh pr checks 59`,
+    2026-12-10; logs not read).
     Known limits: the declared duration is not measured; Telegram's voice format is not verified; transcripts and
     originals are synthetic; no confirmation, correction or answer yet (slices 2 and 3); the concurrent-duplicate
     case is guarded by the unique constraints (409, as R-100) but has no PostgreSQL concurrency test of its own.
@@ -404,8 +467,10 @@ Each item says how it was verified.
   recommended option for each (R-103 declare met now; R-104 B; R-105 B; R-106 B; R-107 A; R-108 A; R-109 A; R-110 A; R-111 A; R-112 A then B; R-113 A; R-114 A before slice 6). Still open: the B8 thresholds and a named model before R-105 or
   R-106 option A; the AGPL-3.0 judgement and image pulls before slice 8; read access for the R-114 review before
   slice 6.
-- **R-115 (voice channel choices, MVP-3 slice 1):** Proposed (Claude Code, 2026-12-10); the Admin decides; Accepted
-  on merge of the slice 1 pull request if agreed.
+- **R-115 (voice channel choices, MVP-3 slice 1):** Accepted (Admin, 2026-12-10, via pull request #59, merged as
+  `84b44ac`).
+- **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Proposed (Claude Code, 2026-12-10); the
+  Admin decides; Accepted on merge of the slice 2 pull request if agreed.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -443,11 +508,12 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 
 1. Done: pull request #57 merged (`a4352e4`; slice 9; R-102 Accepted).
 2. Done: pull request #58 merged (`469f7d9`; R-103 to R-114 and ADR 0010 Accepted).
-3. The Admin reviews the pull request for `feat/mvp3-slice1` (MVP-3 slice 1, the e2e TOTP fix, R-115 Proposed);
-   merging accepts R-115. Then slice 2 (transcript confirmation and correction, R-108 A).
-4. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
+4. The Admin reviews the pull request for `feat/mvp3-slice2` (MVP-3 slice 2, R-116 Proposed); merging accepts
+   R-116. Then slice 3 (voice answer, `simulated` TTS, numerical consistency, audio outage; R-106 B, R-110 A).
+5. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-5. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+6. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 

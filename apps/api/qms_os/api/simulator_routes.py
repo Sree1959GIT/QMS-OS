@@ -13,7 +13,14 @@ would deliver it: the update id, the sender's numeric channel user id, an option
 identify anyone) and the audio (base64). The channel user id must be enrolled for the signed-in person; anything else
 is ``refused`` (403, no text). The audio must be a synthetic voice fixture of an allowed type and size (422
 otherwise, nothing stored). The response is the receipt: the stored original's hash and the ``unverified``
-transcript, labelled as such; 503 when the evidence store or the recogniser is not configured."""
+transcript, labelled as such, with its clarification request; 503 when the evidence store or the recogniser is not
+configured.
+
+``GET /api/v1/simulator/voice/events/{event_id}``, ``POST .../confirm`` and ``POST .../correct`` (MVP-3 slice 2; ADR
+0010 (d); R-108 A, R-116): the transcript view, the speaker's confirmation (bound to the version and text SHA-256
+shown, every clarification item acknowledged) and correction (a new version; the original never changes). Only the
+speaker, signed in, may use them; anyone else gets the 404 of an unknown event. Nothing here answers, approves,
+releases or signs anything."""
 from __future__ import annotations
 
 import base64
@@ -21,11 +28,13 @@ import binascii
 from datetime import date
 
 from fastapi import APIRouter, Depends, Request
+from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.orm import Session
 
 from ..channels import simulator as SIM
+from ..channels import transcripts as TR
 from ..channels import voice as VOICE
 from ..channels.contract import CHANNEL_SIMULATOR, ID_PATTERN, MAX_TEXT, MAX_VOICE_MS, InboundAgentEvent, PrincipalRef
 from ..evidence.contract import AUDIO_MAX_BYTES
@@ -93,3 +102,44 @@ def voice(body: VoiceIn, request: Request, u: User = Depends(current_user), s: S
     receipt = VOICE.receive(s, msg, request.app.state.evidence_store, request.app.state.speech.recognizer(),
                             signed_in=u)
     return JSONResponse(status_code=403 if receipt["status"] == "refused" else 200, content=receipt)
+
+
+EVENT_ID = PathParam(min_length=1, max_length=128, pattern=f"^{ID_PATTERN.pattern}$")
+SHA256 = Field(pattern="^[0-9a-f]{64}$")
+
+
+class VoiceConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1, le=1000)
+    text_sha256: str = SHA256
+    acknowledged: list[str] = Field(default_factory=list, max_length=100)
+
+
+class VoiceCorrectIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=1, le=1000)
+    text_sha256: str = SHA256
+    text: str = Field(max_length=2000)            # normalised and limited to 500 characters by the service
+
+
+def _out(o: TR.Outcome) -> JSONResponse:
+    return JSONResponse(status_code=o.status_code, content=o.body)
+
+
+@router.get("/voice/events/{event_id}")
+def voice_view(event_id: str = EVENT_ID, u: User = Depends(current_user), s: Session = Depends(get_session)):
+    return _out(TR.view(s, event_id, TR.Speaker(signed_in=u)))
+
+
+@router.post("/voice/events/{event_id}/confirm")
+def voice_confirm(body: VoiceConfirmIn, event_id: str = EVENT_ID, u: User = Depends(current_user),
+                  s: Session = Depends(get_session)):
+    return _out(TR.confirm(s, event_id, TR.Speaker(signed_in=u), version=body.version,
+                           text_sha256_shown=body.text_sha256, acknowledged=body.acknowledged))
+
+
+@router.post("/voice/events/{event_id}/correct")
+def voice_correct(body: VoiceCorrectIn, event_id: str = EVENT_ID, u: User = Depends(current_user),
+                  s: Session = Depends(get_session)):
+    return _out(TR.correct(s, event_id, TR.Speaker(signed_in=u), version=body.version,
+                           text_sha256_shown=body.text_sha256, text=body.text))
