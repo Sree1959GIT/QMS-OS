@@ -1,9 +1,10 @@
 """The skill registry and Hermes role profiles as governed records (MVP-2 slice 7; ADR 0009 (f); R-92, R-101).
 Signed-in humans only (``current_user``; agents and Telegram principals are refused). Reviewing and approving need a
 fresh step-up and confirm the digest. A skill version the caller may not read (they cannot read its source revision)
-and a role profile read by anyone but ``MA`` or an org admin give the same 404 as a missing record (R-44). There is no
-delete route, no list route and no route that installs, loads or runs a skill; attaching a profile to an agent is an
-org route (``/api/v1/org/agents/{agent_id}/role-profile``)."""
+and a role profile read by anyone but ``MA`` or an org admin give the same 404 as a missing record (R-44). The two
+list routes (MVP-3 slice 7; R-112 A, R-122) return the rows whose single read the caller may make, by id, as a bare
+list with no count; the others are left out. There is no delete route and no route that installs, loads or runs a
+skill; attaching a profile to an agent is an org route (``/api/v1/org/agents/{agent_id}/role-profile``)."""
 from __future__ import annotations
 
 from datetime import date
@@ -69,6 +70,12 @@ def propose_skill_version(body: SkillVersionIn, u: User = Depends(current_user),
     return _version_result(s, u, v)
 
 
+@router.get("/skills/versions")
+def skill_versions(u: User = Depends(current_user), s: Session = DB_SESSION):
+    """The skill versions the caller may read (R-112 A): the rows ``GET /skills/versions/{id}`` would give them."""
+    return [SK.version_row(s, v) for v in SK.readable_versions(s, u)]
+
+
 @router.get("/skills/versions/{version_id}")
 def skill_version(version_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
     return SK.version_row(s, SK.require_version(s, u, version_id))
@@ -95,6 +102,12 @@ def propose_role_profile(body: RoleProfileIn, u: User = Depends(current_user), s
     p = SK.propose_profile(s, u, profile_key=body.profile_key, purpose=body.purpose,
                            max_classification=body.max_classification, skill_version_ids=body.skill_version_ids)
     return SK.profile_row(s, p)
+
+
+@router.get("/agent-role-profiles")
+def role_profiles(u: User = Depends(current_user), s: Session = DB_SESSION):
+    """The role profiles the caller may read (R-112 A): the rows ``GET /agent-role-profiles/{id}`` would give them."""
+    return [SK.profile_row(s, p) for p in SK.readable_profiles(s, u)]
 
 
 @router.get("/agent-role-profiles/{profile_id}")

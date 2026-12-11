@@ -13,6 +13,11 @@ browser sends concurrent requests (for example after "Create draft"), so two thr
 and the process died with a segmentation fault (CI ``main`` run #100; pull request #51 run 48053461632 attempt 1). A
 file gives each worker thread its own connection, as the demo and production SQLite path already do.
 
+Records for the record screens (MVP-3 slice 7; R-112 A, R-122): the database also holds the controlled-document
+corpus FXD-01 to FXD-07 (``load_documents``, without originals: this server has no evidence store) and, made through
+the skills service as the fixture people (not through any route), an approved skill version from FXD-01 rev B, a
+proposed one from FXD-06 rev 1 (confidential) and a proposed quality role profile. Synthetic only.
+
 Crash evidence (R-98): with ``QMS_E2E_SERVER_LOG`` set, the server writes its versions, its warnings and errors, and
 any fatal-signal traceback of every thread (``faulthandler``) to that file; CI uploads it when the job fails.
 
@@ -28,26 +33,59 @@ import shutil
 import sqlite3
 import sys
 import tempfile
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import uvicorn
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from qms_os.auth.limits import AuthLimits
 from qms_os.db import create_all, make_engine, make_sessionmaker
+from qms_os.documents.fixtures import load_documents
 from qms_os.fixtures import load
 from qms_os.main import admin_web_dist, create_app
+from qms_os.models import DocumentRevision, User
+from qms_os.skills import service as SK
+from qms_os.timeutil import utcnow
 
 STEP_UP_WINDOW = timedelta(seconds=35)
 DB_FILE = "e2e.db"
 
 
+def load_records(s: Session, today: date) -> None:
+    """The document corpus and the skill registry records the record screens show (MVP-3 slice 7)."""
+    docs = load_documents(s)
+    users = {u.email.split("@")[0]: u for u in s.scalars(select(User))}
+    rev = {(r.document_id, r.revision_label): r.id for r in s.scalars(select(DocumentRevision))}
+    common = {"triggers": ["a person asks about the procedure (fixture)"],
+              "prohibited_actions": ["approve or change a document"],
+              "approval_points": ["the process owner approves any change"],
+              "tests": [{"question": "Which revision is cited?", "expected": "the source revision"}],
+              "review_due": today + timedelta(days=365)}
+    review = SK.propose_version(
+        s, users["ma"], skill_key="document-review-reminder", title="Document review reminder (fixture)",
+        today=today, purpose="Remind a document owner of a periodic review (fixture).",
+        process_owner_id=users["qa_head"].id, source_revision_id=rev[docs["FXD-01"].id, "B"],
+        allowed_data_class="internal", **common)
+    SK.review_version(s, users["qa_head"], review.id, digest=review.digest)
+    SK.approve_version(s, users["qa_head"], review.id, digest=review.digest)
+    SK.propose_version(
+        s, users["ma"], skill_key="cost-baseline-lookup", title="Cost baseline lookup (fixture)", today=today,
+        purpose="Look up a project's cost baseline (fixture).", process_owner_id=users["eng_head"].id,
+        source_revision_id=rev[docs["FXD-06"].id, "1"], allowed_data_class="confidential", **common)
+    SK.propose_profile(s, users["ma"], profile_key="quality", purpose="Assist the quality representative (fixture).",
+                       max_classification="internal", skill_version_ids=[review.id])
+
+
 def build_engine(directory: Path):
-    """A SQLite file in ``directory`` with the synthetic fixture loaded; one connection per thread (``QueuePool``)."""
+    """A SQLite file in ``directory`` with the synthetic fixture and the records loaded; one connection per thread
+    (``QueuePool``)."""
     engine = make_engine(f"sqlite:///{(directory / DB_FILE).as_posix()}")
     create_all(engine)
     with make_sessionmaker(engine)() as s:
         load(s)
+        load_records(s, utcnow().date())    # review dates a year ahead: local or UTC date does not matter
         s.commit()
     return engine
 

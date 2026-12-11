@@ -13,7 +13,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   view 64`: MVP-3 slice 6, R-121; head `f4963d3`; squash-merged; the pull request's CI run 48809158135, all eight
   jobs `pass` with `gh pr checks 64`; `main` run 48813672456 on `7107b35` in progress when read), on top of
   `8fbaa57` (pull request #63: MVP-3 slice 5, R-119 and R-120). **R-121 Accepted** (Admin, 2026-12-11, via pull
-  request #64). Work in progress: branch `feat/mvp3-slice7` from `7107b35`, slice 7 (see *Verified state*).
+  request #64). Work in progress: branch `feat/mvp3-slice7` from `7107b35`, slice 7, pull request to `main` not
+  merged (see *Verified state*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -27,7 +28,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
   3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
   `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
-  it); slice 7 in progress on `feat/mvp3-slice7`.
+  it); slice 7 done on `feat/mvp3-slice7`, pull request to `main` not merged (R-122 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -35,8 +36,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; in progress, not merged; mode `test`,
-  synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
+- **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; done on the branch, pull request to `main`, not
+  merged; mode `test`, synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
   `docs/ROADMAP.md`) before any slice code was written (this quote is in the documentation commit that comes before
   the slice's code):
   - Slice 7: "Admin web: read-only list and detail screens for documents and revisions, skill versions and role
@@ -61,6 +62,55 @@ Each item says how it was verified.
     transcript, Telegram message or agent output can approve, release or sign anything); a decision ADR 0010 does
     not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped tests, longer
     blind timeouts or weaker assertions; key behaviours checked with hand mutations.
+  - Done (mode `test`; no migration): two read-only list routes, `GET /api/v1/skills/versions` and `GET
+    /api/v1/agent-role-profiles` (`api/skill_routes.py`; `skills.service.readable_versions` and `readable_profiles`,
+    which apply the single read's own check, `can_read_version` and the new `can_read_profile`, to every row; a bare
+    list, no count; signed-in humans only). The document screens use the existing `GET /api/v1/documents` and `GET
+    /api/v1/documents/{id}` (R-93); no new document route. Screens `apps/admin-web/src/Records.tsx` (*Documents*,
+    *Skill versions*, *Role profiles* under a *Records* menu for every signed-in person): lists and details only,
+    statuses, dates and classifications as the server sends them, every digest in full, people and departments by id;
+    no write request. The browser tests' server (`tests/e2e_server.py`) now also holds FXD-01 to FXD-07 and, made
+    through the skills service as the fixture people, an approved and a proposed skill version and a proposed role
+    profile. Choices ADR 0010 leaves open: **R-122 (Proposed)**. Tests: `apps/api/tests/test_record_lists.py` (also
+    run on PostgreSQL from `test_postgres.py`), `tests/test_e2e_server.py` (the records loaded),
+    `apps/admin-web/src/records.test.tsx`, `apps/admin-web/e2e/records.spec.ts`.
+  - The exit, criterion by criterion: "New list routes leave out every row the viewer may not read and a single read
+    of it is 404, for each fixture role": for each of the 13 fixture people (MA, MD, the six department heads and the
+    project manager as AUDITEE, the three auditors, VIEWER as an org admin), the expected rows written out by hand from
+    the grants and the profile rule, and every row left out a 404 equal to a missing record's, for skill versions,
+    role profiles, and documents with their revisions (the draft FXD-01 rev C read only by MA and the quality head)
+    (`test_the_skill_version_list_leaves_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404`,
+    `test_the_role_profile_list_leaves_out_..._404`, `test_the_document_list_and_detail_leave_out_..._404`,
+    `test_the_lists_are_exactly_the_rows_the_single_reads_allow_for_every_fixture_person`); "component and browser
+    tests show the lists, statuses, dates, classification and full digest": `records.test.tsx` (each list's cells
+    exactly; each detail's fields; full digests; a draft's "none (not submitted)"; an obsoletion's digest) and
+    `records.spec.ts` (an MA sees all seven documents, FXD-01's three revisions with status, dates, classification
+    and digest, both skill versions and the profile; a viewer sees FXD-05 only, no skill version, and the profile as
+    an org admin; the digest shown equals the server's); "no screen calls a route the viewer could not call
+    directly": the component test of the shell (every request the record screens make is a GET to one of the six
+    record routes, no org route) and the browser test (every request the screens made, made again from the same page
+    with the same session, gives the same status and body; what the viewer may not read is the 404 of a missing
+    record, and the screens never asked for it). R-108: the list routes write nothing
+    (`test_the_list_routes_write_nothing`); the screens send no write request.
+  - Hand mutations (each applied alone by a script under `D:\QMS-OS-TEMP\scratch`, the file restored and compared
+    byte for byte afterwards), each caught: the skill version list unfiltered (12 tests failed); the profile list
+    unfiltered (12); profiles readable by everyone, list and single read (12); the list dropping its last row (15);
+    the list wrapped with a count (18); a digest shortened to 12 characters (5 component tests); the documents screen
+    naming departments through `/api/v1/org/departments` (1); flagged skill versions hidden by the screen (4); the
+    *Records* menu only for org admins (1); a draft shown with a placeholder digest (1).
+  - Found while writing the browser test, fixed in the test, not the application: Playwright's own request context
+    (`page.request`) does not send the session cookie (`Secure`) over plain HTTP to 127.0.0.1, so its direct requests
+    were unauthenticated; the test makes its direct requests with `fetch` from the signed-in page instead. Found by
+    lint and fixed: `date.today()` in `e2e_server.py` (DTZ011), now the UTC date; ruff's own import-order fixes.
+  - Gates (2026-12-11, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`): `scripts\run-tests.bat` `1279 passed, 37 skipped, 1 warning in
+    758.33s`; `scripts\run-pg-tests.bat` (marker) `544 passed, 1313 deselected, 1 warning in 802.15s (0:13:22)`; `pnpm run lint`, `typecheck`, `test` (106 passed),
+    `build` and `e2e` (12 passed, 2.6m); `scripts\run-lint.bat` ruff and mypy (115 files) clean, image digest check 0
+    problems; claims register and housekeeping 0 findings; gitleaks `dir` on `docs`, `apps/api/qms_os`,
+    `apps/api/tests`, `apps/admin-web/src` and `apps/admin-web/e2e`, one path each, no leaks. **Not yet run:**
+    `scripts\run-pg-tests.bat full` (stopped by the usage limit); not pushed, no pull request.
+  - Known limits: as R-122 (no paging or filter; the in-effect revision follows the server's date; the demo seed holds
+    no documents or skill records, so the screens are empty in a demo; Chromium only). Not in this slice: review and
+    approve actions (slice 8), the WeKnora spike (slice 9), the exit evidence (slice 10).
 
 - **MVP-3 slice 6 (2026-12-11, on `feat/mvp3-slice6` from `8fbaa57`; merged as `7107b35`, pull request #64,
   2026-12-11; R-121 Accepted with it; CI run 48809158135, all eight jobs `pass`; mode `test`, synthetic only).** Scope and exit, quoted from ADR
@@ -782,6 +832,9 @@ Each item says how it was verified.
   bot, token, Telegram service, Telegram terms review or network path beyond 127.0.0.1 has been used or verified; the
   fake's answers follow the published Bot API method names, not a recorded Telegram exchange. Nothing starts the
   adapter outside the tests.
+- Admin web record screens (MVP-3 slice 7, R-122): tested in Chromium on SQLite (component and browser tests) and
+  through the API on SQLite and PostgreSQL; not run against PostgreSQL in a browser, nor in a demo (the demo seed
+  holds no documents or skill records).
 - Agents (R-48, R-49): no agent can authenticate or call the API in MVP-1; no runtime, tool, Telegram, mailbox or
   credential exists for an agent.
 - Interim evidence store (R-50 to R-54): **open item:** true append-only enforcement (the triggers stop
@@ -857,6 +910,8 @@ Each item says how it was verified.
   sent; every route):** Accepted (Admin, 2026-12-11, via pull request #63, merged as `8fbaa57`).
 - **R-121 (Telegram adapter choices, MVP-3 slice 6):** Accepted (Admin, 2026-12-11, via pull request #64, merged
   as `7107b35`).
+- **R-122 (admin web record screens, MVP-3 slice 7):** Proposed (Claude Code, 2026-12-11); the Admin decides on merge
+  of the slice 7 pull request.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -900,8 +955,8 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 6. Done: pull request #62 merged (`93507a0`; MVP-3 slice 4; R-118 Accepted).
 7. Done: pull request #63 merged (`8fbaa57`; MVP-3 slice 5; R-119 and R-120 Accepted).
 8. Done: pull request #64 merged (`7107b35`; MVP-3 slice 6; R-121 Accepted).
-9. MVP-3 slice 7 (the admin web read-only list and detail screens, R-112 A) on `feat/mvp3-slice7`; then slice 8
-   (review and approve actions on those screens, R-112 B) on its own branch.
+9. The Admin reviews the slice 7 pull request (`feat/mvp3-slice7`; the read-only record screens) and decides R-122;
+   then MVP-3 slice 8 (review and approve actions on those screens, R-112 B) on its own branch.
 10. Slice 9 later (the WeKnora spike, R-16 option B, R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 11. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,

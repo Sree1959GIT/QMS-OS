@@ -94,3 +94,21 @@ def test_server_log_receives_the_fatal_signal_traceback(tmp_path: Path) -> None:
     assert "faulthandler=True" in content
     assert "Fatal Python error: Segmentation fault" in content
     assert "Current thread" in content or "Thread 0x" in content
+
+
+def test_the_database_holds_the_records_the_record_screens_show(tmp_path: Path) -> None:
+    """MVP-3 slice 7 (R-122): FXD-01 to FXD-07 and, made through the skills service, an approved and a proposed skill
+    version and a proposed role profile; every digest a full SHA-256; no original stored (no evidence store)."""
+    engine = e2e_server.build_engine(tmp_path)
+    try:
+        with make_sessionmaker(engine)() as s:
+            docs = {d.doc_ref: d.status for d in s.scalars(select(models.Document))}
+            assert docs == {**{f"FXD-0{n}": "active" for n in range(1, 7)}, "FXD-07": "obsolete"}
+            versions = [(v.status, v.allowed_data_class, len(v.digest))
+                        for v in s.scalars(select(models.SkillVersion).order_by(models.SkillVersion.id))]
+            assert versions == [("approved", "internal", 64), ("proposed", "confidential", 64)]
+            profiles = [(p.profile_key, p.status, len(p.digest)) for p in s.scalars(select(models.AgentRoleProfile))]
+            assert profiles == [("quality", "proposed", 64)]
+            assert s.scalar(text("select count(*) from evidence_objects")) == 0
+    finally:
+        engine.dispose()

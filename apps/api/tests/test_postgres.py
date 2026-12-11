@@ -1056,6 +1056,22 @@ from test_commit_before_response import (  # noqa: E402,F401
     test_the_ordering_check_tells_the_two_scopes_apart,
 )
 
+# The read-only list routes behind the admin web's record screens (MVP-3 slice 7; R-112 A, R-122): the same tests on
+# PostgreSQL, for every fixture person.
+from test_record_lists import (  # noqa: E402,F401
+    rl,
+    test_mutation_hiding_a_readable_row_is_caught,
+    test_mutation_listing_every_role_profile_is_caught,
+    test_mutation_listing_every_skill_version_is_caught,
+    test_the_document_list_and_detail_leave_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404,
+    test_the_list_routes_need_a_signed_in_human,
+    test_the_list_routes_write_nothing,
+    test_the_lists_are_exactly_the_rows_the_single_reads_allow_for_every_fixture_person,
+    test_the_lists_carry_status_dates_classification_and_the_full_digest,
+    test_the_role_profile_list_leaves_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404,
+    test_the_skill_version_list_leaves_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404,
+)
+
 # The Telegram adapter in mode test against a local fake Bot API (MVP-3 slice 6): the same tests on PostgreSQL, with
 # pg-fts.
 from test_telegram_adapter import (  # noqa: E402,F401
