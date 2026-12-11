@@ -269,8 +269,9 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
     add(refs(("U", "| — | edge-tts"), ("D", "| R-20 | edge-tts |")),
         "edge-tts sends text to a Microsoft online service", V, "`src/edge_tts/constants.py` and README at the tag, "
         "read 2026-10-07", "only if an admin enables it (R-20)")
-    add(refs(("U", "| A19 | Digital-Secretary |")), "Digital-Secretary version, licence and modules", N,
-        "not researched (R-28)", "MVP-3")
+    add(refs(("U", "| A19 | Digital-Secretary |")), "Digital-Secretary version, licence and modules", V,
+        "`LICENSE`, `pyproject.toml` and `antidote/channels/` at `7cf6701e`, read 2026-12-11 (R-114)",
+        "MVP-3 slice 6")
     add(refs(("U", "| A20 | Telegram Bot API |")), "Telegram Bot API terms; voice notes as files; outbound-only polling", N,
         "not researched (R-28)", "MVP-2 (text simulator), MVP-3")
 

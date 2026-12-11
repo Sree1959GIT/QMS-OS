@@ -34,6 +34,31 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-3 slice 6 (2026-12-11, on `feat/mvp3-slice6` from `8fbaa57`; in progress).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 6 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
+  (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 6: "Telegram adapter, `test`, against a local fake Bot API (R-104 B; R-114 A first)". Exit: "The adapter
+    maps synthetic updates to `InboundAgentEvent` and back; enrolled numeric ids only; the display name is ignored;
+    update ids are idempotent; every connection is to `127.0.0.1` (asserted); no token is read".
+  - From ADR 0010 (a), R-104 B: "a Telegram adapter in mode `test` against a local fake Bot API on `127.0.0.1` with
+    synthetic updates; no token, no network egress"; the rules carried from section 8: "direct messages from
+    enrolled numeric user ids only; identity never taken from a display name; update id and session id preserved; a
+    repeated update yields one work item (journey 3)". From (j), R-114: "**A before slice 6** (the Telegram
+    adapter)": "The Admin gives read access through an authorised GitHub read path; Claude Code reviews its licence,
+    speech dependency and adapter shape and records only the facts in `docs/UPSTREAMS.md` (no code copied); MVP-3
+    designs then cite it." *Carried prerequisites*: "Live Telegram | Telegram terms read; token storage outside the
+    repository; the Admin's authorisation of the exact bot" (not proposed in MVP-3).
+  - Owed by the Admin? Read access for the R-114 review: granted 2026-12-11 and used (`gh`, read only); the review is
+    in `docs/UPSTREAMS.md`, *Digital-Secretary review* (A19 at `7cf6701e`, MIT; nothing copied). Nothing else: slice
+    6 uses no bot, token, Telegram service or speech model.
+  - The Admin's task (2026-12-11): exactly slice 6, nothing from later slices (no screens, WeKnora spike or exit
+    evidence); synthetic fixtures and `simulated` providers only (no live Telegram bot, bot token or network call to
+    Telegram; no real speech model, download or container); R-108 strict (no transcript, Telegram message or agent
+    output can approve, release or sign anything); the Digital-Secretary repository read only (never cloned into
+    this repository, no push, issue or comment; any local copy under `D:\QMS-OS-TEMP`; no code copied without
+    checking its licence); a decision ADR 0010 does not settle becomes the next R-number (Proposed) with the
+    conservative option; no retries, skipped tests, longer blind timeouts or weaker assertions.
+
 - **MVP-3 slice 5 (2026-12-11, on `feat/mvp3-slice5` from `93507a0`; merged as `8fbaa57`, pull request #63,
   2026-12-11; R-119 and R-120 Accepted with it; CI run 48774578126, all eight jobs `pass`).** Scope and exit, quoted from ADR
   0010, *Slices*, row 5 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
