@@ -9,13 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `8fbaa57` (pull request #63 merged 2026-12-11 11:46:43 UTC, read with `gh pr
-  view 63`: MVP-3 slice 5, R-119 and R-120; head `ceaaa0d`; squash-merged; the pull request's CI run 48774578126,
-  all eight jobs `pass` with `gh pr checks 63`; `main` run 48776236882 on `8fbaa57` `success`), on top of `93507a0`
-  (pull request #62: MVP-3 slice 4, R-118). **R-119 and R-120 Accepted** (Admin, 2026-12-11, via pull request #63).
-  Work in progress: branch `feat/mvp3-slice6` from `8fbaa57`, slice 6, pull request to `main` not merged (see
-  *Verified state*). Re-verify branch, HEAD and
-  working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `7107b35` (pull request #64 merged 2026-12-11 15:27:05 UTC, read with `gh pr
+  view 64`: MVP-3 slice 6, R-121; head `f4963d3`; squash-merged; the pull request's CI run 48809158135, all eight
+  jobs `pass` with `gh pr checks 64`; `main` run 48813672456 on `7107b35` in progress when read), on top of
+  `8fbaa57` (pull request #63: MVP-3 slice 5, R-119 and R-120). **R-121 Accepted** (Admin, 2026-12-11, via pull
+  request #64). Work in progress: branch `feat/mvp3-slice7` from `7107b35`, slice 7 (see *Verified state*).
+  Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
@@ -27,8 +26,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
   3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
-  `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 done on `feat/mvp3-slice6`, pull request to `main` not
-  merged (R-121 Proposed).
+  `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
+  it); slice 7 in progress on `feat/mvp3-slice7`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -36,7 +35,35 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 6 (2026-12-11, on `feat/mvp3-slice6` from `8fbaa57`; done on the branch, pull request to `main`, not merged; mode `test`, synthetic only).** Scope and exit, quoted from ADR
+- **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; in progress, not merged; mode `test`,
+  synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
+  `docs/ROADMAP.md`) before any slice code was written (this quote is in the documentation commit that comes before
+  the slice's code):
+  - Slice 7: "Admin web: read-only list and detail screens for documents and revisions, skill versions and role
+    profiles (R-112 A)". Exit: "New list routes leave out every row the viewer may not read and a single read of it
+    is 404, for each fixture role; component and browser tests show the lists, statuses, dates, classification and
+    full digest; no screen calls a route the viewer could not call directly. Not an exit item".
+  - From ADR 0010 (h), R-112: "Proposed: screens for **documents and their revisions**, **skill versions** (with
+    review flags) and **role profiles**, built on new read-only list routes that apply the same read rules as the
+    single reads (a row the viewer may not read is left out of the list; a single read of it is 404, R-44). The
+    screens show status, dates, classification and the full digest." Option A: "Read-only list and detail screens
+    only." Recommendation: "**A then B, in two slices; C not in MVP-3.** The screens add no authority: every rule
+    stays in the API and its tests. Not an MVP-3 exit item. The simulator screen is not proposed." R-112 (Accepted,
+    option A then B): "Security-relevant (new read routes). Does not change R-44, R-85, R-86, R-93 or R-101".
+  - Owed by the Admin? ADR 0010 lists as owed: the B8 thresholds and a named model (only before R-105 or R-106
+    option A), the AGPL-3.0 judgement and image pulls (slice 9), read access for the R-114 review (before slice 6,
+    granted and used) and, for live Telegram, the terms, token storage and the exact bot. Slice 7 needs none of them:
+    read-only routes and screens on synthetic fixtures; no speech model, Telegram bot or token, image pull or
+    container.
+  - The Admin's task (2026-12-11): exactly slice 7, nothing from later slices (no review or approve actions on the
+    screens, which are slice 8; no WeKnora spike or exit evidence); synthetic fixtures and `simulated` providers
+    only (no real speech models, Telegram tokens or network calls, downloads or containers); R-108 strict (no
+    transcript, Telegram message or agent output can approve, release or sign anything); a decision ADR 0010 does
+    not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped tests, longer
+    blind timeouts or weaker assertions; key behaviours checked with hand mutations.
+
+- **MVP-3 slice 6 (2026-12-11, on `feat/mvp3-slice6` from `8fbaa57`; merged as `7107b35`, pull request #64,
+  2026-12-11; R-121 Accepted with it; CI run 48809158135, all eight jobs `pass`; mode `test`, synthetic only).** Scope and exit, quoted from ADR
   0010, *Slices*, row 6 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 6: "Telegram adapter, `test`, against a local fake Bot API (R-104 B; R-114 A first)". Exit: "The adapter
@@ -828,8 +855,8 @@ Each item says how it was verified.
   merged as `93507a0`).
 - **R-119 (reboot recovery choices, MVP-3 slice 5) and R-120 (the request's transaction ends before its response is
   sent; every route):** Accepted (Admin, 2026-12-11, via pull request #63, merged as `8fbaa57`).
-- **R-121 (Telegram adapter choices, MVP-3 slice 6):** Proposed (Claude Code, 2026-12-11); the Admin decides on
-  merge of the slice 6 pull request.
+- **R-121 (Telegram adapter choices, MVP-3 slice 6):** Accepted (Admin, 2026-12-11, via pull request #64, merged
+  as `7107b35`).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -872,11 +899,12 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
 6. Done: pull request #62 merged (`93507a0`; MVP-3 slice 4; R-118 Accepted).
 7. Done: pull request #63 merged (`8fbaa57`; MVP-3 slice 5; R-119 and R-120 Accepted).
-8. The Admin reviews the slice 6 pull request (`feat/mvp3-slice6`; the Telegram adapter, `test`) and decides
-   R-121; then MVP-3 slice 7 (the admin web list screens) on its own branch.
-9. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+8. Done: pull request #64 merged (`7107b35`; MVP-3 slice 6; R-121 Accepted).
+9. MVP-3 slice 7 (the admin web read-only list and detail screens, R-112 A) on `feat/mvp3-slice7`; then slice 8
+   (review and approve actions on those screens, R-112 B) on its own branch.
+10. Slice 9 later (the WeKnora spike, R-16 option B, R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-10. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+11. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
