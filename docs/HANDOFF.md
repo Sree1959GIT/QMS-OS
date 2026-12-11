@@ -9,12 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `cf1f4ba` (pull request #60 merged 2026-12-11 02:35:10 UTC, read with `gh pr
-  view 60`: MVP-3 slice 2, R-116; head `c101ab7`; squash-merged; the pull request's CI run 48698394140, all eight
-  jobs `pass` with `gh pr checks 60`; `main` run 48699284620 on `cf1f4ba` `success`), on top of `84b44ac` (pull
-  request #59: MVP-3 slice 1, the e2e TOTP fix, R-115). **R-116 Accepted** (Admin, 2026-12-11, via pull request
-  #60). Work in progress: branch `feat/mvp3-slice3` from `cf1f4ba` (see *Verified state*). Re-verify branch,
-  HEAD and working tree with Git at session start; this file may be stale.
+- Baseline recorded here: `main` at `12dc6c7` (pull request #61 merged 2026-12-11 05:22:26 UTC, read with `gh pr
+  view 61`: MVP-3 slice 3, R-117; head `6fa8d68`; squash-merged; the pull request's CI run 48718583939, attempt 1,
+  all eight jobs `pass` with `gh pr checks 61`; `main` run 48720185919 on `12dc6c7` `success`, attempt 1), on top
+  of `cf1f4ba` (pull request #60: MVP-3 slice 2, R-116). **R-117 Accepted** (Admin, 2026-12-11, via pull request
+  #61). Work in progress: branch `feat/mvp3-slice4` from `12dc6c7` (see *Verified state*). Re-verify branch, HEAD
+  and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
   `docs/MVP1-EXIT.md`, with the accepted limits listed in R-82. MVP-2 has not started; the decisions owed before it
@@ -25,7 +25,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   pull request #58)**, with slice 8 (the WeKnora spike) an open item under R-16, not claimed. **MVP-3 approved** (ADR
   0010 and R-104 to R-114 Accepted, Admin, 2026-12-10, via pull request #58); slice 1 merged (pull request #59,
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
-  3 done on `feat/mvp3-slice3` (pull request to `main`, not merged; R-117 Proposed).
+  3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 in progress on `feat/mvp3-slice4`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -33,7 +33,29 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `4db20c0`; done locally, pull request to `main`, not merged).** Scope and exit, quoted from ADR
+- **MVP-3 slice 4 (2026-12-11, on `feat/mvp3-slice4` from `12dc6c7`; in progress).** Scope and exit, quoted from ADR
+  0010, *Slices*, row 4 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
+  (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 4: "Read-it and explain (R-109 A)". Exit: ""Read it" sends exactly the selected written text to
+    synthesis, verbatim, only on the explicit command; free text containing "read it" is answered as a question,
+    not read; "explain" returns the template summary, which passes the consistency check".
+  - From ADR 0010 (e), R-109 A: "Explicit commands only (a fixed command or button naming the response, such as
+    `read it` with the response id and an optional citation number); free text is never taken as a read-it
+    request"; ""Read it" sends exactly the selected written text (the whole written response, or one quoted passage
+    with its citation) to synthesis, verbatim; "explain" returns a separately composed summary from a template";
+    known limit: "without a model (R-89), "explain" cannot be freshly worded each time; it is the template summary".
+    From (f), R-110 A: "the text sent to synthesis equals the checked `spoken_summary` (or, for read-it, the selected
+    written text) byte for byte, and its SHA-256 is recorded; a mismatch is `held`, nothing is spoken". Voice golden
+    cases: V8 "V1, then `read it`": "Text to synthesis equals the written response byte for byte"; V9 "V1, then
+    `explain`": "The template summary; passes the consistency check".
+  - The Admin's task (2026-12-11): exactly slice 4, nothing from later slices (no restart test, Telegram adapter or
+    screens); synthetic fixtures and `simulated` providers only (no real speech models, Telegram tokens, downloads or
+    containers); R-108 strict (no transcript or agent output can approve, release or sign anything); a decision ADR
+    0010 does not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped tests
+    or weakened assertions.
+
+- **MVP-3 slice 3 (2026-12-11, on `feat/mvp3-slice3` from `4db20c0`; merged as `12dc6c7`, pull request #61,
+  2026-12-11; R-117 Accepted with it; CI run 48718583939, all eight jobs `pass`).** Scope and exit, quoted from ADR
   0010, *Slices*, row 3 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`) before any slice code was written
   (this quote is in the documentation commit that comes before the slice's code):
   - Slice 3: "Voice answer and the `simulated` TTS, numerical consistency, audio outage (R-106 B, R-110 A)". Exit:
@@ -98,7 +120,8 @@ Each item says how it was verified.
     "findings: 0" (after refreshing the claims register's line references); gitleaks 8.30.1 `dir` on `docs`,
     `apps/api/qms_os` and `apps/api/tests` (one folder each): "no leaks found". All exit 0. These results were
     written into this file after the run; claims-register, housekeeping and gitleaks on `docs` were run again
-    afterwards. CI has not run this branch.
+    afterwards. CI: pull request #61's run 48718583939 on `6fa8d68`, all eight jobs `pass` on attempt 1 (`e2e` `11
+    passed (1.6m)`).
     Documentation commit `4db20c0` (same gates): `1004 passed, 36 skipped`; marker `266 passed`; full `1304
     passed`; lint, claims-register, housekeeping clean; gitleaks on `docs` and `apps/admin-web/e2e` clean; e2e
     first `10 passed, 1 failed` (the locator clash, fixed), then `10 passed, 1 failed` (the approvals failure below,
@@ -114,7 +137,11 @@ Each item says how it was verified.
     15`, `15 passed`) and the whole suite 5 times with the server log on (each `11 passed`, the log holding its start
     line only), then the gate's `pnpm run build` and `pnpm run e2e` again, `11 passed (2.4m)`. The panel loads four
     requests in turn (`src/Approvals.tsx`, `ReviewView`); which one was slow is not known. No test or application
-    change was made for it. If it comes back, run with `QMS_E2E_SERVER_LOG` set and read the log first.
+    change was made for it. If it comes back, run with `QMS_E2E_SERVER_LOG` set and read the log first. **In CI it
+    did not fail** (read with `gh run view --log --job`, 2026-12-11): pull request #61's run 48718583939, job `e2e`
+    149759125702, attempt 1: "✓ 3 ... e2e/approvals.spec.ts:13:1 ... (2.0s)", `11 passed (1.6m)`; `main` run
+    48720185919, job 149764415450, attempt 1: the same test passed, `11 passed (1.5m)`. So it stays **logged as
+    unexplained**; nothing was changed for it.
 - **Browser-test locator clash: cause found and fixed (2026-12-11, on `feat/mvp3-slice3`, in the documentation
   commit).** The first gate run of the documentation commit failed `e2e/org.spec.ts:52` ("people: create ...") at
   line 61, `getByLabel("Name")`: "strict mode violation ... resolved to 2 elements", the Name input and the
@@ -564,8 +591,8 @@ Each item says how it was verified.
   `84b44ac`).
 - **R-116 (transcript confirmation and correction choices, MVP-3 slice 2):** Accepted (Admin, 2026-12-11, via pull
   request #60, merged as `cf1f4ba`).
-- **R-117 (voice answer and speech choices, MVP-3 slice 3):** Proposed (Claude Code, 2026-12-11); the Admin decides;
-  Accepted on merge of the slice 3 pull request if agreed.
+- **R-117 (voice answer and speech choices, MVP-3 slice 3):** Accepted (Admin, 2026-12-11, via pull request #61,
+  merged as `12dc6c7`).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -605,11 +632,11 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 2. Done: pull request #58 merged (`469f7d9`; R-103 to R-114 and ADR 0010 Accepted).
 3. Done: pull request #59 merged (`84b44ac`; MVP-3 slice 1, the e2e TOTP fix; R-115 Accepted).
 4. Done: pull request #60 merged (`cf1f4ba`; MVP-3 slice 2; R-116 Accepted).
-5. The Admin reviews the pull request for `feat/mvp3-slice3` (MVP-3 slice 3, R-117 Proposed); merging accepts
-   R-117. Then slice 4 (read-it and explain; R-109 A).
-6. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
+5. Done: pull request #61 merged (`12dc6c7`; MVP-3 slice 3; R-117 Accepted).
+6. Slice 4 (read-it and explain; R-109 A) on `feat/mvp3-slice4`; then slice 5 (reboot recovery; R-111 A).
+7. Slice 8 later, as R-16 option B (R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
-7. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+8. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
