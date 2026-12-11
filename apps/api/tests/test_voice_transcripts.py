@@ -444,7 +444,7 @@ def test_the_voice_modules_import_no_approval_service():
     auth, API or business services (only the audit log and error classes of ``services.common``)."""
     root = Path(VOICE.__file__).parent
     for name in ("voice.py", "transcripts.py", "clarify.py", "voice_fixtures.py", "voice_answers.py", "read_it.py",
-                 "voice_status.py"):
+                 "voice_status.py", "telegram_test.py"):
         imported = _imports(ast.parse((root / name).read_text(encoding="utf-8")))
         bad = {m for m in imported if any(m == a or m.startswith(a + ".") for a in APPROVAL_MODULES)
                and not any(m == a or m.startswith(a + ".") for a in ALLOWED)}
