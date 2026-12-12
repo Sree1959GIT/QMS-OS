@@ -73,7 +73,16 @@ Each item says how it was verified.
     `apps/api/tests/test_superadmin.py::test_the_claims_register_scans_the_mvp3_exit_document`; three hand mutations
     caught: dropping one citation, dropping the header mention, removing the file and its anchors). R-123's status
     column now reads Accepted (the R-123 commit had changed only its text).
-  - Local results: RESULTS-PENDING
+  - Local results (2026-12-12, at `6232bde`; details in `docs/MVP3-EXIT.md`, *Local results*):
+    - SQLite: `1328 passed, 37 skipped`.
+    - PostgreSQL marker: `585 passed, 1362 deselected`, with the five `test_voice_restart_pg.py` cases each `PASSED`.
+    - PostgreSQL full: `1947 passed`.
+    - Admin web: lint and typecheck clean; component tests `122 passed` in 11 files; build passed.
+    - Browser tests: `15 passed (4.3m)`.
+    - mypy: 115 files clean; image digest check 0 problems.
+    - **ruff failed at `6232bde`** (E501, a 122-character docstring line in the new test). The line was rewrapped
+      and the rerun passes.
+    - Only documentation and that line wrap changed after `6232bde`.
 
 - **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; merged as `148e532`, pull request #66,
   2026-12-12; R-123 Accepted with it; CI run 48929205411, all eight jobs `pass`; mode `test`, synthetic only).**

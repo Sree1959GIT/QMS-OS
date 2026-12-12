@@ -118,7 +118,25 @@ deferred by the Admin (above). WeKnora's retrieval and ACL features are still no
 
 ## Local results
 
-Filled in from the runs on this branch; see the next section.
+Run 2026-12-12 on this branch at `6232bde`, one gate after another, against the local PostgreSQL 17.11 container for
+the PostgreSQL runs. Each line is the command's own summary.
+
+| Gate | Command | Result |
+|---|---|---|
+| ruff, mypy, image digest check | `scripts\run-lint.bat` | At `6232bde`: **ruff failed**, one finding (E501, a docstring line of 122 characters in the new test `test_the_claims_register_scans_the_mvp3_exit_document`); mypy `Success: no issues found in 115 source files`; image digest check `3 scanned in 2 files, 0 baselined, 0 problems`. The docstring was rewrapped (no other change) and the rerun gave `All checks passed!`, mypy and the digest check as before |
+| Tests on SQLite | `scripts\run-tests.bat` | `1328 passed, 37 skipped, 1 warning in 760.62s` |
+| PostgreSQL marker | `scripts\run-pg-tests.bat` (with `-rA`) | `585 passed, 1362 deselected, 1 warning in 813.33s`; the five cases in `test_voice_restart_pg.py` each `PASSED` (the V11 pending transcript, the stored response not fetched, and the degraded state for recognition down, synthesis down, and both down) |
+| PostgreSQL full | `scripts\run-pg-tests.bat full` | `1947 passed, 1 warning in 2231.18s` (nothing skipped) |
+| Admin web lint | `pnpm lint` | ESLint, no findings |
+| Admin web typecheck | `pnpm typecheck` | `tsc --noEmit`, no errors |
+| Admin web component tests | `pnpm test` | `Test Files 11 passed (11)`, `Tests 122 passed (122)` |
+| Admin web build | `pnpm build` | built (`dist/assets/index-BHYQ-Ke4.js`, 276.00 kB) |
+| Browser tests | `pnpm e2e` | `15 passed (4.3m)` |
+
+The local counts are run #141's plus the one test this branch adds (SQLite 1328 + 37 = 1365 = 1326 + 38 + 1; PostgreSQL
+full 1947 = 1945 + 1 + 1). The new test was hand-mutated three ways (its C-109 citation removed; the header mention
+removed; `MVP3-EXIT.md` removed from the register's files and every anchor), each caught by one failure, and passes
+restored. Between `6232bde` and the head of this pull request only documentation and that docstring's line wrap change.
 
 ## Not verified and still owed
 

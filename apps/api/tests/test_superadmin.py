@@ -145,7 +145,8 @@ def test_the_claims_register_scans_the_mvp2_exit_document():
 
 def test_the_claims_register_scans_the_mvp3_exit_document():
     """R-124 (Proposed; MVP-3 slice 10): MVP3-EXIT.md is a claim source like MVP2-EXIT.md; its WeKnora, edge-tts,
-    Digital-Secretary and Telegram statements are restatements of C-100, C-108, C-109 and C-110, so those rows cite it."""
+    Digital-Secretary and Telegram statements are restatements of C-100, C-108, C-109 and C-110, so those rows
+    cite it."""
     from qms_superadmin import claims_register
     tree = ast.parse((PKG / "claims_register.py").read_text(encoding="utf-8"))
     files = next(n.value for n in ast.walk(tree)
