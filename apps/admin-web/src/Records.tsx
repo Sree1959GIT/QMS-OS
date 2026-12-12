@@ -1,21 +1,30 @@
-// Read-only record screens (MVP-3 slice 7; ADR 0010 (h); R-112 A, R-122): controlled documents and their revisions,
-// skill versions with their review flags, and Hermes role profiles. Each screen calls only GET routes that the
-// signed-in person can call directly, with the same session and the same server checks (RECORD_ROUTES below); the
-// server leaves out every row the person may not read, and a record the person may not (or no longer) read is a 404,
-// shown generically (R-72). People and departments are shown by id and dates as the server sends them (ISO dates, UTC
-// times): no other route is called to name them. Every digest is shown in full, never shortened. There is no action,
-// form or write request here: review and approve on these screens are slice 8 (R-112 B). Nothing is kept: every list
-// and every opened record is loaded again from the server.
-import { useCallback, useEffect, useState } from "react";
+// Record screens (MVP-3 slices 7 and 8; ADR 0010 (h); R-112, R-122, R-123): controlled documents and their
+// revisions, skill versions with their review flags, and Hermes role profiles. Each screen reads only through GET
+// routes that the signed-in person can call directly, with the same session and the same server checks
+// (RECORD_ROUTES below); the server leaves out every row the person may not read, and a record the person may not (or
+// no longer) read is a 404, shown generically (R-72). People and departments are shown by id and dates as the server
+// sends them (ISO dates, UTC times): no other route is called to name them. Every digest is shown in full, never
+// shortened.
+// Actions (slice 8, R-112 B): on an opened record, the review and approve actions its status allows, each a POST of
+// exactly the digest shown on the record to an existing step-up, digest-bound route (ACTION_ROUTES below): approve a
+// submitted revision, approve a proposed obsoletion, review and approve a skill version or a role profile. The action
+// is offered whatever the person's role (hints decide nothing, R-68): the server decides every refusal (`self`,
+// `not_qualified`, `delegation`, `digest_mismatch`, ...), and the screen shows it as refused with its code. A stale
+// step-up opens the dialog once and the request is retried once (api.ts). No form proposes, edits, rejects or
+// withdraws anything (R-123). Nothing is kept: after an action the record and the list are loaded again.
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 
-import { get } from "./api";
+import { get, post } from "./api";
 import { ErrorMessage, useRows } from "./ui";
 
 export const DOCS = "/api/v1/documents";
 export const SKILLS = "/api/v1/skills/versions";
 export const PROFILES = "/api/v1/agent-role-profiles";
-/** The only requests these screens make: the lists and the single reads, all GET (tested). */
+/** The only GET requests these screens make: the lists and the single reads (tested). */
 export const RECORD_ROUTES = [DOCS, `${DOCS}/{id}`, SKILLS, `${SKILLS}/{id}`, PROFILES, `${PROFILES}/{id}`];
+/** The only other requests: the existing step-up, digest-bound routes, each sent `{ digest }` only (tested). */
+export const ACTION_ROUTES = [`${DOCS}/revisions/{id}/approve`, `${DOCS}/{id}/obsoletion/approve`,
+  `${SKILLS}/{id}/review`, `${SKILLS}/{id}/approve`, `${PROFILES}/{id}/review`, `${PROFILES}/{id}/approve`];
 
 type Id = number;
 type When = string | null;
@@ -61,20 +70,51 @@ function useOpen() {
   return { open, setOpen };
 }
 
+type Act = (action: () => Promise<unknown>) => Promise<boolean>;
+
+/**
+ * One action on the record: the digest the person confirms, in full, and a button that sends exactly that digest.
+ * `done` is the message shown when the server accepted it; a refusal is shown by the view's ErrorMessage.
+ */
+function Confirm({ name, verb, digest, path, busy, act, onDone }: { name: string; verb: string; digest: string;
+  path: string; busy: boolean; act: Act; onDone: (message: string) => void }) {
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (await act(() => post(path, { digest }))) {
+      onDone(`${name}: accepted by the server with digest ${digest}.`);
+    }
+  }
+  return (
+    <form aria-label={name} onSubmit={(e) => void submit(e)}>
+      <p>{name}. Digest you confirm: <code aria-label={`Digest to confirm (${name})`}>{digest}</code></p>
+      <button type="submit" disabled={busy}>{verb} this digest</button>
+    </form>
+  );
+}
+
+function Done({ message }: { message: string | null }) {
+  return message ? <p role="status">{message}</p> : null;
+}
+
 // ---------- documents and revisions ----------
 
 function revisionStatus(r: RevisionRow): string {
   return r.status === "draft" && r.submitted ? "draft (submitted)" : r.status;
 }
 
-function DocumentView({ id }: { id: Id }) {
+function DocumentView({ id, onChanged }: { id: Id; onChanged: () => void }) {
   const load = useCallback(() => get<DocumentDetail>(`${DOCS}/${id}`), [id]);
-  const { rows: d, error, reload } = useRows(load);
+  const { rows: d, error, busy, reload, act } = useRows(load);
+  const [message, setMessage] = useState<string | null>(null);
   useEffect(() => { void reload(); }, [reload]);
+  const doing: Act = (action) => { setMessage(null); return act(action); };
+  const done = (m: string) => { setMessage(m); onChanged(); };
+  const submitted = d ? d.revisions.filter((r) => r.status === "draft" && r.submitted && r.digest) : [];
   return (
     <article aria-label={`Document ${id}`}>
       <h3>Document {d ? d.doc_ref : id}</h3>
       <ErrorMessage error={error} />
+      <Done message={message} />
       {d && (
         <>
           <dl aria-label="Document details">
@@ -104,6 +144,11 @@ function DocumentView({ id }: { id: Id }) {
               </tbody>
             </table>
           )}
+          {submitted.map((r) => (
+            <Confirm key={r.id} name={`Approve revision ${r.revision_label} (id ${String(r.id)})`} verb="Approve"
+              digest={r.digest as string} path={`${DOCS}/revisions/${String(r.id)}/approve`} busy={busy}
+              act={doing} onDone={done} />
+          ))}
           {d.obsoletion && (
             <dl aria-label="Obsoletion">
               <dt>Obsoletion</dt><dd>{d.obsoletion.status}, revision id {d.obsoletion.revision_id}</dd>
@@ -112,6 +157,10 @@ function DocumentView({ id }: { id: Id }) {
               <dt>Approved</dt><dd>{show(d.obsoletion.approved_at)} by person {show(d.obsoletion.approver_id)}</dd>
               <dt>Digest</dt><dd><Digest value={d.obsoletion.digest} label="Digest of the obsoletion" /></dd>
             </dl>
+          )}
+          {d.obsoletion && d.obsoletion.status === "proposed" && (
+            <Confirm name={`Approve the obsoletion of ${d.doc_ref}`} verb="Approve" digest={d.obsoletion.digest}
+              path={`${DOCS}/${String(d.id)}/obsoletion/approve`} busy={busy} act={doing} onDone={done} />
           )}
         </>
       )}
@@ -148,22 +197,32 @@ export function Documents() {
           </tbody>
         </table>
       )}
-      {open !== null && <DocumentView key={open} id={open} />}
+      {open !== null && <DocumentView key={open} id={open} onChanged={() => void reload()} />}
     </section>
   );
 }
 
 // ---------- skill versions ----------
 
-function SkillVersionView({ id }: { id: Id }) {
+/** The step the record's status allows: review a proposed one, approve a reviewed one (R-101). */
+function nextStep(status: string): "review" | "approve" | null {
+  return status === "proposed" ? "review" : status === "reviewed" ? "approve" : null;
+}
+
+const VERB = { review: "Review", approve: "Approve" } as const;
+
+function SkillVersionView({ id, onChanged }: { id: Id; onChanged: () => void }) {
   const load = useCallback(() => get<SkillVersion>(`${SKILLS}/${id}`), [id]);
-  const { rows: v, error, reload } = useRows(load);
+  const { rows: v, error, busy, reload, act } = useRows(load);
+  const [message, setMessage] = useState<string | null>(null);
   useEffect(() => { void reload(); }, [reload]);
   const m = v?.manifest;
+  const step = v ? nextStep(v.status) : null;
   return (
     <article aria-label={`Skill version ${id}`}>
       <h3>Skill version {id}</h3>
       <ErrorMessage error={error} />
+      <Done message={message} />
       {v && m && (
         <dl aria-label="Skill version details">
           <dt>Skill</dt><dd>{v.skill_key}: {v.title}, version {v.version_no}</dd>
@@ -187,6 +246,12 @@ function SkillVersionView({ id }: { id: Id }) {
           <dt>Review flags</dt><dd>{listOf(v.review_flags.map((f) =>
             `${f.reason} (source revision id ${String(f.source_revision_id)}, ${f.flagged_at})`))}</dd>
         </dl>
+      )}
+      {v && step && (
+        <Confirm name={`${VERB[step]} skill version ${String(v.id)}`} verb={VERB[step]} digest={v.digest}
+          path={`${SKILLS}/${String(v.id)}/${step}`} busy={busy}
+          act={(action) => { setMessage(null); return act(action); }}
+          onDone={(msg) => { setMessage(msg); onChanged(); }} />
       )}
     </article>
   );
@@ -221,21 +286,24 @@ export function SkillVersions() {
           </tbody>
         </table>
       )}
-      {open !== null && <SkillVersionView key={open} id={open} />}
+      {open !== null && <SkillVersionView key={open} id={open} onChanged={() => void reload()} />}
     </section>
   );
 }
 
 // ---------- role profiles ----------
 
-function RoleProfileView({ id }: { id: Id }) {
+function RoleProfileView({ id, onChanged }: { id: Id; onChanged: () => void }) {
   const load = useCallback(() => get<RoleProfile>(`${PROFILES}/${id}`), [id]);
-  const { rows: p, error, reload } = useRows(load);
+  const { rows: p, error, busy, reload, act } = useRows(load);
+  const [message, setMessage] = useState<string | null>(null);
   useEffect(() => { void reload(); }, [reload]);
+  const step = p ? nextStep(p.status) : null;
   return (
     <article aria-label={`Role profile ${id}`}>
       <h3>Role profile {id}</h3>
       <ErrorMessage error={error} />
+      <Done message={message} />
       {p && (
         <dl aria-label="Role profile details">
           <dt>Profile</dt><dd>{p.profile_key}, version {p.version_no}</dd>
@@ -249,6 +317,12 @@ function RoleProfileView({ id }: { id: Id }) {
           <dt>Approved</dt><dd>{show(p.approved_at)} by person {show(p.approved_by_id)}</dd>
           <dt>Retired</dt><dd>{show(p.retired_at)}, superseded by {show(p.superseded_by_profile_id)}</dd>
         </dl>
+      )}
+      {p && step && (
+        <Confirm name={`${VERB[step]} role profile ${String(p.id)}`} verb={VERB[step]} digest={p.digest}
+          path={`${PROFILES}/${String(p.id)}/${step}`} busy={busy}
+          act={(action) => { setMessage(null); return act(action); }}
+          onDone={(msg) => { setMessage(msg); onChanged(); }} />
       )}
     </article>
   );
@@ -283,7 +357,7 @@ export function RoleProfiles() {
           </tbody>
         </table>
       )}
-      {open !== null && <RoleProfileView key={open} id={open} />}
+      {open !== null && <RoleProfileView key={open} id={open} onChanged={() => void reload()} />}
     </section>
   );
 }

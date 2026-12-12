@@ -11,21 +11,29 @@ An optional body ``{"role": ...}`` (MVP-1 slice step 10f) gives the account anot
 the browser tests can sign in as two different quality representatives (``MA``: an author and a qualified approver,
 R-56, R-57) and show self-approval refused and a second approver baselining. Same route, same guards; nothing else
 about the account changes.
+
+An optional ``{"delegation": true}`` (MVP-3 slice 8, R-123) also declares one delegation from the new account to the
+synthetic fixture's managing director (``delegations`` has no route; R-31), so that the browser tests can show an
+approval refused for ``delegation`` (R-86, R-101). It grants nothing: a delegation only makes the approval services
+refuse the account.
 """
 from __future__ import annotations
 
 import secrets
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import passwords as PW
 from ..auth import service as AS
 from ..auth import totp as T
-from ..models import ORG_ADMIN, AuthIdentity, PlatformPermission, User, UserCredential
+from ..models import ORG_ADMIN, AuthIdentity, Delegation, PlatformPermission, User, UserCredential
 from ..policy import Mode
+from ..rules.findings import Role
 from ..services.common import NotFound
 from .deps import DB_SESSION, public
 
@@ -35,6 +43,7 @@ router = APIRouter(prefix="/api/v1/test")
 class BootstrapIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["MA", "AUDITOR", "AUDITEE", "MD", "VIEWER"] = "VIEWER"
+    delegation: StrictBool = False
 
 
 @router.post("/bootstrap")
@@ -42,7 +51,8 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
               s: Session = DB_SESSION):
     if request.app.state.policy_ctx.mode is not Mode.TEST:
         raise NotFound("Not Found")
-    role = (body or BootstrapIn()).role
+    body = body or BootstrapIn()
+    role = body.role
     ctx: AS.AuthContext = request.app.state.auth
     label = secrets.token_hex(4)
     password = secrets.token_urlsafe(24)
@@ -56,6 +66,11 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
                          totp_enrolled_at=now, created_at=now))
     s.add(AuthIdentity(user_id=user.id, kind="local", created_at=now))
     s.add(PlatformPermission(user_id=user.id, permission=ORG_ADMIN))
+    if body.delegation:
+        md = s.scalar(select(User).where(User.role == Role.MD.value, User.id != user.id).order_by(User.id))
+        if md is None:
+            raise NotFound("the synthetic fixture has no managing director to delegate to")
+        s.add(Delegation(from_user_id=user.id, to_user_id=md.id, starts_at=now, ends_at=now + timedelta(days=1)))
     AS.event(s, "test.bootstrap_account", user.id, actor_id=None, actor_kind="test", channel="test",
-             permission=ORG_ADMIN, role=role)
+             permission=ORG_ADMIN, role=role, delegation=body.delegation)
     return {"email": user.email, "password": password, "totp_secret": secret}

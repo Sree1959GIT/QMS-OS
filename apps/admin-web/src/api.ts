@@ -4,6 +4,9 @@
 // Hints decide nothing: every action is checked again by the server.
 // Step-up (R-67): a 401 `step_up_required` asks the registered handler (the TOTP dialog) once and retries the
 // request once; a second refusal is returned as an error. Nothing about the code is kept here.
+// Refusals (MVP-3 slice 8, R-123): a 403 is generic ("Not available.", R-72) unless the server names one of the review
+// and approval refusals in REFUSALS; those routes read the record first, so the code reveals nothing the person could
+// not read. A 404 is always generic.
 
 export type Hints = { org_admin: boolean; account_admin: boolean; workflow_author: boolean };
 
@@ -15,6 +18,14 @@ export type SessionInfo = {
 };
 
 export type ApiError = { status: number; detail: string; reason?: string };
+
+/** The review and approval refusals the server decides and names (R-86, R-101, R-123). */
+export const REFUSALS = ["self", "not_qualified", "delegation", "digest_mismatch", "source_not_approved",
+  "skill_not_approved"];
+
+export function isRefusal(error: ApiError | null): boolean {
+  return Boolean(error?.reason && REFUSALS.includes(error.reason));
+}
 
 /** Shows the step-up dialog; resolves true once the server accepted a code, false if the person cancelled. */
 export type StepUpHandler = () => Promise<boolean>;
@@ -32,17 +43,23 @@ export function setStepUpHandler(handler: StepUpHandler | null): void {
 }
 
 async function errorOf(r: Response): Promise<ApiError> {
-  // R-72: show the server's status and detail only; 403 and 404 are generic and reveal nothing more.
-  if (r.status === 403 || r.status === 404) {
-    return { status: r.status, detail: "Not available." };
+  // R-72: show the server's status and detail only; 404 and 403 are generic and reveal nothing more, except a 403 that
+  // names a review or approval refusal (R-123), shown with its code and the server's detail.
+  const generic = { status: r.status, detail: "Not available." };
+  if (r.status === 404) {
+    return generic;
   }
   try {
     const body = (await r.json()) as { detail?: unknown; reason?: unknown };
+    const reason = typeof body.reason === "string" ? body.reason : undefined;
+    if (r.status === 403) {
+      return reason && REFUSALS.includes(reason) && typeof body.detail === "string"
+        ? { status: r.status, detail: body.detail, reason } : generic;
+    }
     const detail = typeof body.detail === "string" ? body.detail : "The request was not accepted.";
-    return typeof body.reason === "string" ? { status: r.status, detail, reason: body.reason }
-      : { status: r.status, detail };
+    return reason ? { status: r.status, detail, reason } : { status: r.status, detail };
   } catch {
-    return { status: r.status, detail: "The request was not accepted." };
+    return r.status === 403 ? generic : { status: r.status, detail: "The request was not accepted." };
   }
 }
 

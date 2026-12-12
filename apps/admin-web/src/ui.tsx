@@ -1,8 +1,9 @@
 // Shared pieces of the screens (MVP-1 slice 10). Errors show the status and the server's detail only (R-72; api.ts
-// already makes 403 and 404 generic). The select lists only offer values; the server validates every one of them.
+// already makes 403 and 404 generic); a review or approval refusal the server names (R-123) is shown as refused, with
+// its code. The select lists only offer values; the server validates every one of them.
 import { useCallback, useState } from "react";
 
-import type { ApiError } from "./api";
+import { type ApiError, isRefusal } from "./api";
 
 export const ROLES = ["MA", "AUDITOR", "AUDITEE", "MD", "VIEWER"];
 export const LEVELS = ["public", "internal", "confidential"];
@@ -10,6 +11,9 @@ export const KINDS = ["department", "person", "project"];
 export const SCOPES = ["all", "member"];
 
 export function ErrorMessage({ error }: { error: ApiError | null }) {
+  if (error && isRefusal(error)) {
+    return <p role="alert">Refused by the server ({error.reason}, {error.status}): {error.detail}</p>;
+  }
   return error ? <p role="alert">Error {error.status}: {error.detail}</p> : null;
 }
 

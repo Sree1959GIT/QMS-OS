@@ -248,7 +248,7 @@ def _digest_now(s: Session, v: SkillVersion) -> str:
 def _refuse_skill(status: int, message: str, actor: User, v: SkillVersion, reason: str,
                   action: str = "skill.version.approval_refused") -> AuditedRefusal:
     return AuditedRefusal(status, message, actor=actor, action=action, entity="skill_version", entity_id=v.id,
-                          reason=reason)
+                          reason=reason, public_reason=True)
 
 
 def review_version(s: Session, actor: User, version_id: int, *, digest: str) -> SkillVersion:
@@ -426,7 +426,7 @@ def _locked_profile(s: Session, profile_id: int) -> AgentRoleProfile:
 def _refuse_profile(status: int, message: str, actor: User, p: AgentRoleProfile, reason: str,
                     action: str = "agent_role_profile.approval_refused") -> AuditedRefusal:
     return AuditedRefusal(status, message, actor=actor, action=action, entity="agent_role_profile",
-                          entity_id=p.id, reason=reason)
+                          entity_id=p.id, reason=reason, public_reason=True)
 
 
 def review_profile(s: Session, actor: User, profile_id: int, *, digest: str) -> AgentRoleProfile:

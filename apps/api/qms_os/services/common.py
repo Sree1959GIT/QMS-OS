@@ -72,15 +72,32 @@ class Held(ServiceError):
 class AuditedRefusal(ServiceError):
     """A refused action that is recorded (R-49, R-53): the API rolls back the request, then commits one audit event
     ``action`` with ``detail`` (by default the ``reason`` code) and nothing else. ``status_code`` is what the refusal
-    requires (403 or 422 for agent enrolment; 500 for an evidence integrity failure)."""
+    requires (403 or 422 for agent enrolment; 500 for an evidence integrity failure).
+
+    ``public_reason`` (MVP-3 slice 8, R-123) puts the ``reason`` code in the response body as well, so that the
+    admin web can show which refusal the server decided. Only the review and approval refusals of documents, skill
+    versions and role profiles set it, and their routes read the target first (a record the caller may not read is
+    the 404 of a missing one, with no reason); only the codes in ``PUBLIC_REFUSAL_REASONS`` may be made public."""
+
+    PUBLIC_REFUSAL_REASONS = frozenset({"self", "not_qualified", "delegation", "digest_mismatch",
+                                        "source_not_approved", "skill_not_approved"})
 
     def __init__(self, status_code: int, message: str, *, actor: User, action: str, entity: str,
-                 entity_id: int | None, reason: str):
+                 entity_id: int | None, reason: str, public_reason: bool = False):
         super().__init__(message)
+        if public_reason and reason not in self.PUBLIC_REFUSAL_REASONS:
+            raise ValueError(f"refusal reason {reason!r} may not be made public")
         self.status_code = status_code
         self.actor_id, self.action, self.entity, self.entity_id, self.reason = (actor.id, action, entity, entity_id,
                                                                                 reason)
+        self.public_reason = public_reason
         self.detail: dict = {"reason": reason}
+
+    def body(self) -> dict:
+        body = {"detail": str(self)}
+        if self.public_reason:
+            body["reason"] = self.reason
+        return body
 
 
 def log(s: Session, actor: User | None, action: str, entity: str, entity_id: int | None, **detail) -> None:

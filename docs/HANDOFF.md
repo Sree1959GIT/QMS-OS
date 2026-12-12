@@ -13,7 +13,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   view 65`: MVP-3 slice 7, R-122; head `177550e`; squash-merged; the pull request's CI run 48841742574, all eight
   jobs `pass` with `gh pr checks 65`; `main` run 48918584390 on `c1634b8` in progress when read), on top of
   `7107b35` (pull request #64: MVP-3 slice 6, R-121). **R-122 Accepted** (Admin, 2026-12-12, via pull request
-  #65). Work in progress: branch `feat/mvp3-slice8` from `c1634b8`, slice 8, scope quoted (see *Verified state*).
+  #65). Work in progress: branch `feat/mvp3-slice8` from `c1634b8`, slice 8, pull request to `main` not merged (see
+  *Verified state*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -27,7 +28,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
   3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
   `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
-  it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it).
+  it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it); slice 8 done on `feat/mvp3-slice8`, pull
+  request to `main` not merged (R-123 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -35,7 +37,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; in progress; mode `test`, synthetic only).**
+- **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; done on the branch, pull request to `main`, not
+  merged; mode `test`, synthetic only).**
   Scope and exit, quoted from ADR 0010, *Slices*, row 8 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
   - Slice 8: "Admin web: review and approve actions on those screens (R-112 B)". Exit: "The actions call the
@@ -59,6 +62,49 @@ Each item says how it was verified.
     approve, release or sign anything); a decision ADR 0010 does not settle becomes the next R-number (Proposed)
     with the conservative option; no retries, skipped tests, longer blind timeouts or weaker assertions; hand
     mutations on the new checks.
+  - Done (mode `test`; no migration, no new route): on an opened record the screens (`apps/admin-web/src/Records.tsx`)
+    offer the action its status allows (approve a submitted revision; approve a proposed obsoletion; review a
+    proposed, approve a reviewed skill version or role profile), show the full digest to confirm and send exactly
+    that digest to the existing step-up route; the action is offered whatever the person's hints and the server
+    decides every refusal. The server's review and approval refusals of documents, skill versions and role profiles
+    now carry their reason code in the body (`AuditedRefusal.public_reason`, a fixed list of six codes; every other
+    audited refusal unchanged), and the screens show them as "Refused by the server (code, status): detail"; any other
+    403 and every 404 stay "Not available." (R-72 narrowed for these refusals only). The test-only bootstrap takes
+    `{"delegation": true}` (test mode only). The browser tests for the actions run as their own Playwright project
+    against a second fresh e2e server (`playwright.config.ts`); `tests/e2e_server.py` is unchanged. Choices ADR 0010
+    leaves open: **R-123 (Proposed)**. Tests: `apps/api/tests/test_record_actions.py` (also run on PostgreSQL from
+    `test_postgres.py`), `apps/api/tests/test_test_bootstrap.py` (the delegation option),
+    `apps/admin-web/src/recordActions.test.tsx`, `apps/admin-web/e2e/recordActions.spec.ts`.
+  - The exit, criterion by criterion: "The actions call the existing routes with a fresh step-up": each of the six
+    routes the screens post to depends on `step_up_user`
+    (`test_each_screen_action_is_an_existing_route_that_needs_a_fresh_step_up`); without a fresh step-up it is 401
+    `step_up_required` and nothing changes, with one the qualified person's request succeeds
+    (`test_without_a_fresh_step_up_the_action_is_401_and_changes_nothing_then_succeeds_with_one`); the screens send
+    only record reads and digest-only posts to those routes, and a stale step-up opens the dialog once and the action
+    is sent once more with the same digest (`recordActions.test.tsx`, *in the shell*; the browser test *documents*:
+    after the 35-second window, one dialog, a 401 then a 200, both with the digest shown). "The screen shows the full
+    digest confirmed": each form shows the record's digest in full and the request carries exactly it
+    (`recordActions.test.tsx`; every browser test compares the shown digest with the server's and with each request's
+    body). "The author's own action is refused by the server (`self`) and shown as refused":
+    `test_the_authors_own_action_is_refused_self_with_the_reason_in_the_body` (all six routes) and the browser tests
+    (a revision the author submitted, the author's own skill version and role profile, review and approval).
+    "Browser tests for each refusal code": `self`, `not_qualified`, `delegation` and `digest_mismatch` on a revision;
+    `self` and `not_qualified` on skill versions; `self`, `not_qualified` and `delegation` on role profiles
+    (`e2e/recordActions.spec.ts`); in each case the record is unchanged afterwards. R-108: no transcript, Telegram
+    message or agent output reaches these routes (signed-in humans only, unchanged); the screens add no authority.
+  - Hand mutations (each applied alone by a script under `D:\QMS-OS-TEMP\scratch\s8`, the file restored and compared
+    byte for byte afterwards), each caught: the refusal body without its reason (23 API tests failed); every audited
+    refusal's reason public (2); any code allowed public (1); revision refusals not public (5); skill approval without
+    a fresh step-up (2); the bootstrap ignoring the delegation option (1); a lax `bool` for it (2); a named 403 shown
+    generically (3 component tests); a 403 with any reason shown (1); a 404 with a reason shown (1); a digest other
+    than the one shown sent (5); a field besides the digest sent (6); the digest to confirm shortened (4); the actions
+    hidden by a hint (9); approve offered on a draft never submitted (2); a refusal shown without its code (4); the
+    list not reloaded after an action (1); a review posted to the approve route (3); in the browser, a named 403 shown
+    generically (all 3 browser tests failed).
+  - Gates: GATES_PENDING
+  - Known limits: as R-123 (in the browser, obsoletion approval and a skill version's approval are not exercised:
+    covered by component and API tests; Chromium only; not run against PostgreSQL in a browser). Not in this slice:
+    rejecting, proposing or editing on the screens; the WeKnora spike (slice 9); the exit evidence (slice 10).
 
 - **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; merged as `c1634b8`, pull request #65,
   2026-12-12; R-122 Accepted with it; CI run 48841742574, all eight jobs `pass`; mode `test`, synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
@@ -859,9 +905,10 @@ Each item says how it was verified.
   bot, token, Telegram service, Telegram terms review or network path beyond 127.0.0.1 has been used or verified; the
   fake's answers follow the published Bot API method names, not a recorded Telegram exchange. Nothing starts the
   adapter outside the tests.
-- Admin web record screens (MVP-3 slice 7, R-122): tested in Chromium on SQLite (component and browser tests) and
-  through the API on SQLite and PostgreSQL; not run against PostgreSQL in a browser, nor in a demo (the demo seed
-  holds no documents or skill records).
+- Admin web record screens (MVP-3 slices 7 and 8, R-122, R-123): tested in Chromium on SQLite (component and browser
+  tests) and through the API on SQLite and PostgreSQL; not run against PostgreSQL in a browser, nor in a demo (the
+  demo seed holds no documents or skill records). In the browser, obsoletion approval and a skill version's approval
+  are not exercised (component and API tests only).
 - Agents (R-48, R-49): no agent can authenticate or call the API in MVP-1; no runtime, tool, Telegram, mailbox or
   credential exists for an agent.
 - Interim evidence store (R-50 to R-54): **open item:** true append-only enforcement (the triggers stop
@@ -939,6 +986,8 @@ Each item says how it was verified.
   as `7107b35`).
 - **R-122 (admin web record screens, MVP-3 slice 7):** Accepted (Admin, 2026-12-12, via pull request #65, merged
   as `c1634b8`).
+- **R-123 (admin web review and approve actions, MVP-3 slice 8):** Proposed (Claude Code, 2026-12-12); the Admin
+  decides on merge of the slice 8 pull request.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -983,7 +1032,9 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 7. Done: pull request #63 merged (`8fbaa57`; MVP-3 slice 5; R-119 and R-120 Accepted).
 8. Done: pull request #64 merged (`7107b35`; MVP-3 slice 6; R-121 Accepted).
 9. Done: pull request #65 merged (`c1634b8`; MVP-3 slice 7; R-122 Accepted).
-10. MVP-3 slice 8 (review and approve actions on the record screens, R-112 B) on `feat/mvp3-slice8`.
+10. The Admin reviews the slice 8 pull request (`feat/mvp3-slice8`; review and approve actions on the record
+   screens) and decides R-123; then slice 10 (the MVP-3 exit evidence), with slice 9 (WeKnora) still waiting for its
+   three conditions.
 11. Slice 9 later (the WeKnora spike, R-16 option B, R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
    authorisation for the exact pulls first.
 12. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,

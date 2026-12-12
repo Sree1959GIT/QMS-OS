@@ -5,9 +5,11 @@ import { totpForSubmit } from "./totp";
 
 export type Account = { email: string; password: string; totp_secret: string };
 
-/** A fresh synthetic org admin; `role` gives it another QMS role than VIEWER (MA: an author and approver, 10f). */
-export async function bootstrap(request: APIRequestContext, role?: string): Promise<Account> {
-  const boot = await request.post("/api/v1/test/bootstrap", role ? { data: { role } } : {});
+/** A fresh synthetic org admin; `role` gives it another QMS role than VIEWER (MA: an author and approver, 10f);
+ * `delegation` also declares a delegation from it (MVP-3 slice 8, R-123), which the approval services refuse. */
+export async function bootstrap(request: APIRequestContext, role?: string, delegation?: boolean): Promise<Account> {
+  const data = { ...(role ? { role } : {}), ...(delegation ? { delegation } : {}) };
+  const boot = await request.post("/api/v1/test/bootstrap", Object.keys(data).length > 0 ? { data } : {});
   expect(boot.status()).toBe(200);
   return (await boot.json()) as Account;
 }

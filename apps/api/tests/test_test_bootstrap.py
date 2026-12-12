@@ -7,10 +7,11 @@ variable). M-10b-2, the route's own mode check removed as well: 5 fail (the two 
 M-10b-1 passed, because the route walk did not descend into included routers; ``_walk`` fixes that and asserts it
 finds the sign-in route.
 
-The optional ``role`` (slice step 10f) is checked here in the same way: outside test mode a request with a role
-creates nothing. Mutation demonstration (2026-10-21, scratch run, not committed): M-10f-1, both guards removed again
-(the registration ``if True`` and the route's own check deleted): the absent-outside-test tests fail, the role tests
-among them.
+The optional ``role`` (slice step 10f) and ``delegation`` (MVP-3 slice 8, R-123) are checked here in the same way:
+outside test mode a request with either creates nothing. Mutation demonstration for the role (2026-10-21, scratch
+run, not committed): M-10f-1, both guards removed again (the registration ``if True`` and the route's own check
+deleted): the absent-outside-test tests fail, the role tests among them. For the delegation (2026-12-12, scratch
+run): the option ignored, and a lax ``bool`` in place of ``StrictBool``, each caught.
 """
 from __future__ import annotations
 
@@ -26,8 +27,9 @@ from sqlalchemy import select
 from qms_os.auth import totp as T
 from qms_os.auth.keys import KEY_ENV
 from qms_os.auth.permissions import holds_org_admin
+from qms_os.documents.service import has_delegation
 from qms_os.main import create_app
-from qms_os.models import AuditEvent, User, UserCredential
+from qms_os.models import AuditEvent, Delegation, User, UserCredential
 
 BOOTSTRAP = "/api/v1/test/bootstrap"
 
@@ -151,3 +153,38 @@ def test_an_unknown_role_or_any_other_field_is_refused(h, body):
     assert c.post(BOOTSTRAP, json=body).status_code == 422
     with h.db() as s:
         assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+
+
+# ---------- the optional declared delegation (MVP-3 slice 8, R-123) ----------
+
+def test_the_delegation_option_creates_nothing_outside_test_mode(other_mode_app):
+    c = TestClient(other_mode_app, base_url="https://testserver")
+    r = c.post(BOOTSTRAP, json={"role": "MA", "delegation": True})
+    assert r.status_code in (404, 405) and "totp_secret" not in r.text
+    with other_mode_app.state.sessionmaker() as s:
+        assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+        assert s.scalar(select(Delegation)) is None
+
+
+def test_in_test_mode_the_delegation_option_declares_one_delegation_to_the_managing_director(h):
+    c = h.client()
+    delegated = c.post(BOOTSTRAP, json={"role": "MA", "delegation": True}).json()
+    plain = c.post(BOOTSTRAP, json={"role": "MA"}).json()
+    with h.db() as s:
+        ids = {u.email: u.id for u in s.scalars(select(User).where(User.email.like("e2e-%")))}
+        md = s.scalars(select(User).where(User.role == "MD")).all()
+        rows = s.scalars(select(Delegation)).all()
+        assert [(d.from_user_id, d.to_user_id) for d in rows] == [(ids[delegated["email"]], md[0].id)]
+        assert rows[0].ends_at > rows[0].starts_at
+        assert not has_delegation(s, ids[plain["email"]]) and has_delegation(s, ids[delegated["email"]])
+        events = s.scalars(select(AuditEvent).where(AuditEvent.action == "test.bootstrap_account")
+                           .order_by(AuditEvent.id)).all()
+        assert [e.detail["delegation"] for e in events] == [True, False]
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_the_delegation_option_takes_only_true_or_false(h, value):
+    assert h.client().post(BOOTSTRAP, json={"role": "MA", "delegation": value}).status_code == 422
+    with h.db() as s:
+        assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+        assert s.scalar(select(Delegation)) is None
