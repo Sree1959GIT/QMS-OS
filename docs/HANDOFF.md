@@ -9,12 +9,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `148e532` (pull request #66 merged 2026-12-12 04:21:21 UTC, read with `gh pr
-  view 66`: MVP-3 slice 8, R-123; head `06190d5`; squash-merged; the pull request's CI run 48929205411, all eight
-  jobs `pass` with `gh pr checks 66`; `main` run 48930263237 on `148e532` in progress when read), on top of
-  `c1634b8` (pull request #65: MVP-3 slice 7, R-122; its `main` run 48918584390 `success`). **R-123 Accepted**
-  (Admin, 2026-12-12, via pull request #66). Work in progress: branch `feat/mvp3-exit` from `a706282` (the R-123
-  documentation commit on `feat/mvp3-slice9`, kept), slice 10, the MVP-3 exit evidence (see *Verified state*).
+- Baseline recorded here: `main` at `ac3093f` (pull request #67 merged 2026-12-12 06:38:33 UTC, read with `gh pr
+  view 67`: MVP-3 slice 10, the exit evidence `docs/MVP3-EXIT.md`, R-124; head `e593b51`; squash-merged; the pull
+  request's CI run 48940594013, all eight jobs `pass` with `gh pr checks 67`; `main` run 48942642435 on `ac3093f` in
+  progress when read), on top of `148e532` (pull request #66: MVP-3 slice 8, R-123; its `main` run 48930263237
+  `success`). **R-124 Accepted (Admin, 2026-12-12, via pull request #67): MVP-3 declared met**, slice 9 an open
+  item. Work in progress: branch `docs/mvp4-plan` from `ac3093f`, documentation only: this R-124 update, then the
+  MVP-4 plan as a new ADR with its decisions (Proposed; see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -32,8 +33,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
   it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it); slice 8 merged (pull request #66,
   `148e532`; R-123 Accepted with it); slice 9 deferred by the Admin (2026-12-12; not started, not failed); slice 10
-  done on `feat/mvp3-exit`, pull request to `main` not merged (R-124 Proposed: MVP-3 declared met, the Admin
-  decides).
+  merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
+  #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
+  Telegram, no host reboot) and slice 9 an open item, not claimed. MVP-4 has not started.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -41,9 +43,21 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 10 (2026-12-12, on `feat/mvp3-exit` from `a706282`; done on the branch, pull request to `main`, not
-  merged; documentation, mode unchanged:
-  every MVP-3 component `simulated` or `test`, synthetic only).**
+- **MVP-4 plan (2026-12-12, on `docs/mvp4-plan` from `ac3093f`; documentation only, no code; pull request to `main`,
+  not merged).** First commit: R-124 marked Accepted (Admin, 2026-12-12, via pull request #67) and MVP-3 shown as
+  declared met here and in `docs/ROADMAP.md` (read with `gh pr view 67` and `gh pr checks 67`). Second: the MVP-4 plan
+  as `docs/adr/0011-mvp4-mail-memory-capa-and-drafts.md` (**Proposed**) and decisions **R-125 to R-140 (Proposal)**,
+  each with options, a recommended option and the reason, and every item that needs the Admin marked; *MVP-4 plan*
+  added to `docs/ROADMAP.md`, whose MVP-4 row now includes the router the specification names (line 166: "Laya router
+  with rules fallback", left out of the row before). Sources read first: `CLAUDE.md`, this file, `docs/ROADMAP.md`,
+  `docs/MVP3-EXIT.md`, ADR 0010, rows R-103 to R-124, and `docs/SPECIFICATION.md` sections 1 to 14. Third commit:
+  the Admin's choices (2026-12-12, in the Claude Code session): **option A for every decision R-125 to R-140**,
+  recorded in the rows and in ADR 0011's *Admin's choices*; ADR 0011 and the rows become Accepted when pull request
+  #68 merges. No code, migration, route, image, model or credential was touched.
+
+- **MVP-3 slice 10 (2026-12-12, on `feat/mvp3-exit` from `a706282`; merged as `ac3093f`, pull request #67,
+  2026-12-12 06:38:33 UTC; R-124 Accepted with it, MVP-3 declared met; CI run 48940594013, all eight jobs `pass`;
+  documentation, mode unchanged: every MVP-3 component `simulated` or `test`, synthetic only).**
   Scope and exit, quoted from ADR 0010, *Slices*, row 10 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`)
   before anything else of the slice was written (this quote is in the documentation commit that comes before
   `docs/MVP3-EXIT.md`):
@@ -1044,8 +1058,16 @@ Each item says how it was verified.
   as `c1634b8`).
 - **R-123 (admin web review and approve actions, MVP-3 slice 8):** Accepted (Admin, 2026-12-12, via pull request
   #66, merged as `148e532`).
-- **R-124 (MVP-3 exit declared met, slice 10):** Proposed (Claude Code, 2026-12-12); the Admin decides on merge of
-  the slice 10 pull request. Evidence in `docs/MVP3-EXIT.md`, which lists what is still owed by the Admin.
+- **R-124 (MVP-3 exit declared met, slice 10):** Accepted (Admin, 2026-12-12, via pull request #67, merged as
+  `ac3093f`): MVP-3 declared met, slice 9 an open item. Evidence in `docs/MVP3-EXIT.md`, which lists what is still
+  owed by the Admin (still open).
+- **MVP-4 decision pack (ADR 0011, R-125 to R-140):** decided by the Admin on 2026-12-12, option A for each
+  (pull request #68, `docs/mvp4-plan`); Accepted when pull request #68 merges. Still owed by the Admin, by decision,
+  only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
+  backend, app registration and tenant consent, a dedicated synthetic test mailbox, token storage, the provider's
+  terms, an egress entry and authorisation of the exact mailbox; R-132 image pulls and an embedding model for the
+  Hindsight slice; R-134 only for option B (the *Scope statement* lifted for Laya, licence, weights, a model run);
+  R-135 named owners and closure authority before operational use; R-139 the AGPL-3.0 judgement and the image list.
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -1079,7 +1101,7 @@ Each item says how it was verified.
 
 ## Next tasks
 
-No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADMAP.md`.
+No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADMAP.md` (a proposal).
 
 1. Done: pull request #57 merged (`a4352e4`; slice 9; R-102 Accepted).
 2. Done: pull request #58 merged (`469f7d9`; R-103 to R-114 and ADR 0010 Accepted).
@@ -1095,12 +1117,15 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
    stays deferred until the Admin gives the AGPL-3.0 judgement and approves the image list. It starts only after the three
    conditions in ADR 0010 (i): the re-pin of WeKnora with the images, digests and licences re-read and recorded; the
    Admin's AGPL-3.0 judgement (ParadeDB, EbookLib) for a local, unmodified evaluation; the Admin's authorisation of
-   the exact image pulls. Not an MVP-3 exit item (R-113).
-12. The Admin reviews the slice 10 pull request (`feat/mvp3-exit`; `docs/MVP3-EXIT.md`) and decides R-124 (MVP-3
-   declared met, slice 9 an open item); merging it accepts R-124 as proposed.
+   the exact image pulls. Not an MVP-3 exit item (R-113). Proposed as MVP-4 slice 15, outside the exit (R-139).
+12. Done: pull request #67 merged (`ac3093f`; MVP-3 slice 10, `docs/MVP3-EXIT.md`; R-124 Accepted: MVP-3
+   declared met, slice 9 an open item).
 13. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
+14. The Admin merges pull request #68 (`docs/mvp4-plan`: ADR 0011 and R-125 to R-140, option A for each, decided
+   2026-12-12), which accepts them. No MVP-4 slice starts before then; slice 1 (mail fixtures, originals and parser,
+   R-126 A) is first in the proposed order.
 
 ## Binding design decisions
 
