@@ -101,7 +101,15 @@ Each item says how it was verified.
     hidden by a hint (9); approve offered on a draft never submitted (2); a refusal shown without its code (4); the
     list not reloaded after an action (1); a review posted to the approve route (3); in the browser, a named 403 shown
     generically (all 3 browser tests failed).
-  - Gates: GATES_PENDING
+  - Gates, on the tree of `e5d7fdf` (the commit after it changes only this file and the claims register, which were
+    checked again): SQLite `scripts\run-tests.bat` 1327 passed, 37 skipped, 1 warning (the existing Starlette
+    `httpx` deprecation), 12 min 21 s; PostgreSQL `scripts\run-pg-tests.bat` (marker) 585 passed, 1361 deselected,
+    13 min 23 s, and `full` 1946 passed, 36 min 7 s; admin web lint and typecheck clean, component tests 122 passed
+    (11 files), build ok; browser tests (Chromium) 15 passed in 4.3 min, 3 of them the new record actions project;
+    `scripts\run-lint.bat`: ruff "All checks passed!", mypy no issues in 115 source files, image digest check 3
+    scanned, 0 problems; claims register 0 findings, housekeeping 0 findings; gitleaks (one folder a run) no leaks
+    in `docs`, `apps/api/qms_os`, `apps/api/tests`, `apps/admin-web/src`, `apps/admin-web/e2e`. Temporary files under
+    `D:\QMS-OS-TEMP`; browsers from `D:\QMS-OS-TEMP\ms-playwright`.
   - Known limits: as R-123 (in the browser, obsoletion approval and a skill version's approval are not exercised:
     covered by component and API tests; Chromium only; not run against PostgreSQL in a browser). Not in this slice:
     rejecting, proposing or editing on the screens; the WeKnora spike (slice 9); the exit evidence (slice 10).
