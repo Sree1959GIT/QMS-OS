@@ -48,6 +48,33 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 3 (2026-12-12, on `feat/mvp4-slice3` from `9d5054c`; in progress; mode `simulated`, synthetic
+  only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 3 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 3: "Mail sync, cursors and replay", decisions "R-128 A", source "[SPEC] [SPEC journey 6]". Exit: "M1 to M3
+    and a stop and restart of the API process in the middle of a sync leave one stored message per (provider,
+    mailbox, message id, revision) and no second proposal; the cursor never advances past an uncommitted message;
+    the fixture provider's outage shows a degraded state".
+  - From ADR 0011 (c), R-128, option A: "A `MailProvider` interface (list changes since a cursor; fetch a raw
+    message; health) with a fixture provider in mode `simulated` that can replay, duplicate and expire cursors on
+    purpose; messages keyed by (provider, mailbox, stable message id, revision); the cursor and the stored messages
+    commit in one transaction before the cursor advances (as R-120); an expired cursor triggers a full listing that
+    adds only what is missing and records the reconciliation; the API restart test (R-119) extended to a stop in the
+    middle of a sync." Recommendation: "It shows the first exit criterion without a network or credential."
+  - Cases, from ADR 0011, *Mail and memory cases*: "M1 | The same message delivered twice by the fixture provider |
+    One stored message, one set of proposals"; "M2 | A cursor replayed after a restart | No new message, no new
+    proposal"; "M3 | The cursor expires; a full listing follows | Only missing messages added; the reconciliation
+    recorded".
+  - Exit reading, from ADR 0011, *Exit criteria*, "duplicate mail/update replay safe" (slices 3, 7, 11): "The same
+    message delivered twice, a cursor replayed, an expired cursor followed by a full resync, and a stop and restart
+    of the API process in the middle of a sync each leave exactly one stored message per provider message id and
+    revision, one set of proposals and no second work item".
+  - Not in slice 3 (later slices): rule-based proposals from mail (slice 4, R-129), so "no second proposal" is shown
+    in slice 3 only as far as no proposal exists to duplicate; outbox replay (slice 7); the complaint journey
+    (slice 11); any live provider (slice 14, gated). Nothing in slice 3 needs an item ADR 0011 marks as owed by the
+    Admin.
+
 - **MVP-4 slice 2 (2026-12-12, on `feat/mvp4-slice2` from `fc23f2a`; merged as `9d5054c`, pull request #70,
   2026-12-12 13:35:46 UTC; R-142 Accepted with it; CI run 48970941006, all eight jobs `pass`; mode `test`, synthetic
   only).**
