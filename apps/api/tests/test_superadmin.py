@@ -143,6 +143,25 @@ def test_the_claims_register_scans_the_mvp2_exit_document():
     assert any("Hermes skills, `skills.write_approval`, Telegram gateway" in r for r in cited)
 
 
+def test_the_claims_register_scans_the_mvp3_exit_document():
+    """R-124 (Proposed; MVP-3 slice 10): MVP3-EXIT.md is a claim source like MVP2-EXIT.md; its WeKnora, edge-tts,
+    Digital-Secretary and Telegram statements are restatements of C-100, C-108, C-109 and C-110, so those rows cite it."""
+    from qms_superadmin import claims_register
+    tree = ast.parse((PKG / "claims_register.py").read_text(encoding="utf-8"))
+    files = next(n.value for n in ast.walk(tree)
+                 if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "FILES" for t in n.targets))
+    assert "MVP3-EXIT.md" in {v.value for v in files.values}
+    lines, _ = claims_register.build(REPO / "docs")
+    assert "`MVP3-EXIT.md`" in " ".join(lines[:9])
+    rows = {line.split(" | ")[0]: line for line in lines if line.startswith("| C-")}
+    cited = [r for r in rows.values() if "`MVP3-EXIT.md:" in r]
+    for claim in ("WeKnora model defaults; retrieval and ACL features",
+                  "edge-tts sends text to a Microsoft online service",
+                  "Digital-Secretary version, licence and modules",
+                  "Telegram Bot API terms; voice notes as files; outbound-only polling"):
+        assert any(claim in r for r in cited), claim
+    assert len(cited) == 4
+
 def test_scripts_make_no_network_calls_and_write_no_files():
     forbidden = ("socket", "urllib", "http.client", "requests", "httpx", ".write_text(", ".write_bytes(",
                  "open(", "mkdir(")
