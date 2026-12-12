@@ -45,6 +45,38 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 2 (2026-12-12, on `feat/mvp4-slice2` from `fc23f2a`; in progress; mode `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 2 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 2: "Mailbox scopes and consent; grant-governed mail reads", decisions "R-127 A", source "[SPEC §3] [SPEC
+    journeys 1, 4]". Exit: "A scope works only with both the grant (step-up) and the owner's opt-in; M7 is a 404 with
+    no subject, sender or snippet, for every fixture role; an agent reads only its person's scopes; no route searches
+    across mailboxes".
+  - From ADR 0011 (b), R-127, option A: "A scope is a mailbox (and optionally named folders) of one person, active
+    only when an org admin has granted it with a fresh step-up **and** the mailbox owner has opted in; an agent reads
+    only scopes of the person it assists; every other read is the same 404 as a message that does not exist, with no
+    subject, sender or snippet; there is no search across mailboxes." Recommendation: "Two parties, matching
+    'consented' and 'opt-in' in the specification. Security-relevant (new grant type and read routes). Does not
+    change R-44." R-127 (Accepted, option A): "Does not change R-44, R-48 or R-49".
+  - Mail case touched by slice 2 (ADR 0011, *Mail and memory cases*): M7 "An auditor asks for a Finance person's
+    mailbox" — expected "404, no subject, sender or snippet". The specification's journey 4: "Auditor requests
+    Finance private mailbox; denied with no snippet"; journey 1: the Admin "grants scoped mail/vault access".
+  - From R-141 (Accepted with pull request #69): a stored mail original is the same 404 as a missing object on both
+    evidence routes "because mail is read only through mailbox scopes (R-127, slice 2)".
+  - Owed by the Admin? ADR 0011 marks as owed: R-130 two real account admins for real use; R-131 the mail backend,
+    app registration and tenant consent, a dedicated synthetic test mailbox, token storage, the provider's terms, an
+    egress entry and authorisation of the exact mailbox; R-132 image pulls and an embedding model (slice 16); R-134
+    only for option B; R-135 named owners before operational use; R-139 the AGPL-3.0 judgement and the image list.
+    Slice 2 needs none of them: grants, opt-ins and reads on the existing `mailbox_scopes` table (R-31) and the
+    interim evidence store, synthetic people and messages; no mail provider, credential, network call, download,
+    image pull, model or container.
+  - The Admin's task (2026-12-12): exactly slice 2, nothing from later slices (no sync, cursors, provider, proposals,
+    router, complaint or CAPA records, drafts, memory or vault); synthetic fixtures and `simulated` providers only;
+    stored mail originals reopened on the evidence routes only through the mailbox-scope check, with the 404 and no
+    snippet for everyone else; mail text can never grant, approve, release, sign or send anything (R-108, R-129); a
+    decision ADR 0011 does not settle becomes the next R-number (Proposed) with the conservative option; no retries,
+    skipped tests, longer blind timeouts or weaker assertions; hand mutations on the new checks.
+
 - **MVP-4 slice 1 (2026-12-12, on `feat/mvp4-slice1` from `283aece`; merged as `fc23f2a`, pull request #69,
   2026-12-12 09:34:50 UTC; R-141 Accepted with it; CI run 48956730525, all eight jobs `pass`; mode `test`, synthetic
   only).**
