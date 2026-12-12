@@ -9,12 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `c1634b8` (pull request #65 merged 2026-12-12 02:20:38 UTC, read with `gh pr
-  view 65`: MVP-3 slice 7, R-122; head `177550e`; squash-merged; the pull request's CI run 48841742574, all eight
-  jobs `pass` with `gh pr checks 65`; `main` run 48918584390 on `c1634b8` in progress when read), on top of
-  `7107b35` (pull request #64: MVP-3 slice 6, R-121). **R-122 Accepted** (Admin, 2026-12-12, via pull request
-  #65). Work in progress: branch `feat/mvp3-slice8` from `c1634b8`, slice 8, pull request to `main` not merged (see
-  *Verified state*).
+- Baseline recorded here: `main` at `148e532` (pull request #66 merged 2026-12-12 04:21:21 UTC, read with `gh pr
+  view 66`: MVP-3 slice 8, R-123; head `06190d5`; squash-merged; the pull request's CI run 48929205411, all eight
+  jobs `pass` with `gh pr checks 66`; `main` run 48930263237 on `148e532` in progress when read), on top of
+  `c1634b8` (pull request #65: MVP-3 slice 7, R-122; its `main` run 48918584390 `success`). **R-123 Accepted**
+  (Admin, 2026-12-12, via pull request #66). Work in progress: branch `feat/mvp3-slice9` from `148e532`,
+  documentation only; slice 9 (the WeKnora spike) waits for the Admin (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -28,8 +28,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `84b44ac`; R-115 Accepted with it); slice 2 merged (pull request #60, `cf1f4ba`; R-116 Accepted with it); slice
   3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
   `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
-  it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it); slice 8 done on `feat/mvp3-slice8`, pull
-  request to `main` not merged (R-123 Proposed).
+  it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it); slice 8 merged (pull request #66,
+  `148e532`; R-123 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -37,8 +37,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; done on the branch, pull request to `main`, not
-  merged; mode `test`, synthetic only).**
+- **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; merged as `148e532`, pull request #66,
+  2026-12-12; R-123 Accepted with it; CI run 48929205411, all eight jobs `pass`; mode `test`, synthetic only).**
   Scope and exit, quoted from ADR 0010, *Slices*, row 8 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
   - Slice 8: "Admin web: review and approve actions on those screens (R-112 B)". Exit: "The actions call the
@@ -113,6 +113,7 @@ Each item says how it was verified.
   - Known limits: as R-123 (in the browser, obsoletion approval and a skill version's approval are not exercised:
     covered by component and API tests; Chromium only; not run against PostgreSQL in a browser). Not in this slice:
     rejecting, proposing or editing on the screens; the WeKnora spike (slice 9); the exit evidence (slice 10).
+  - The choices are **R-123, Accepted** (Admin, 2026-12-12, via pull request #66, merged as `148e532`).
 
 - **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; merged as `c1634b8`, pull request #65,
   2026-12-12; R-122 Accepted with it; CI run 48841742574, all eight jobs `pass`; mode `test`, synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
@@ -994,8 +995,8 @@ Each item says how it was verified.
   as `7107b35`).
 - **R-122 (admin web record screens, MVP-3 slice 7):** Accepted (Admin, 2026-12-12, via pull request #65, merged
   as `c1634b8`).
-- **R-123 (admin web review and approve actions, MVP-3 slice 8):** Proposed (Claude Code, 2026-12-12); the Admin
-  decides on merge of the slice 8 pull request.
+- **R-123 (admin web review and approve actions, MVP-3 slice 8):** Accepted (Admin, 2026-12-12, via pull request
+  #66, merged as `148e532`).
 - **R-16 (container scope for WeKnora's services):** option C Accepted (Admin, 2026-12-10, via pull request #56:
   defer slice 8, do slice 9 next; option B later, re-pinned). Still open for slice 8 later: the AGPL-3.0 finding for ParadeDB and EbookLib, the sandbox setting and skill
   installation (C-100), the re-pin and the Admin's authorisation of the exact image pulls.
@@ -1040,12 +1041,14 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 7. Done: pull request #63 merged (`8fbaa57`; MVP-3 slice 5; R-119 and R-120 Accepted).
 8. Done: pull request #64 merged (`7107b35`; MVP-3 slice 6; R-121 Accepted).
 9. Done: pull request #65 merged (`c1634b8`; MVP-3 slice 7; R-122 Accepted).
-10. The Admin reviews the slice 8 pull request (`feat/mvp3-slice8`; review and approve actions on the record
-   screens) and decides R-123; then slice 10 (the MVP-3 exit evidence), with slice 9 (WeKnora) still waiting for its
-   three conditions.
-11. Slice 9 later (the WeKnora spike, R-16 option B, R-113 A): re-pin WeKnora, re-read the images, digests and licences, and get the Admin's
-   authorisation for the exact pulls first.
-12. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
+10. Done: pull request #66 merged (`148e532`; MVP-3 slice 8; R-123 Accepted).
+11. Slice 9 (the WeKnora spike, R-16 option B, R-113 A) waits for the Admin: it starts only after the three
+   conditions in ADR 0010 (i): the re-pin of WeKnora with the images, digests and licences re-read and recorded; the
+   Admin's AGPL-3.0 judgement (ParadeDB, EbookLib) for a local, unmodified evaluation; the Admin's authorisation of
+   the exact image pulls. Not an MVP-3 exit item (R-113).
+12. Slice 10 (the MVP-3 exit evidence, `docs/MVP3-EXIT.md`): an evidence row per exit criterion with test names, the
+   PostgreSQL runs, CI runs and what is not verified; the Admin decides.
+13. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 
