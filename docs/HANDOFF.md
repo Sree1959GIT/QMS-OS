@@ -117,6 +117,20 @@ Each item says how it was verified.
     with a `NameError`; it was rewritten so the mutant runs, and was then caught by an assertion).
   - Not done here, by design: no mailbox scope, sync, cursor, proposal, router, complaint, CAPA, draft, memory or
     vault code; no mail table; no admin web change.
+  - Local results (2026-12-12, on the slice commit `d165fdf`; `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`,
+    `PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`, `QMS_E2E_PYTHON` the project venv):
+    - SQLite: `1402 passed, 37 skipped` (an earlier run, before the evidence-route refusal: `1401 passed, 37 skipped`).
+    - PostgreSQL marker: `594 passed, 1436 deselected` (on the same code, before the docs of `d165fdf`).
+    - PostgreSQL full: `2030 passed`.
+    - Admin web: lint and typecheck clean; component tests `122 passed` in 11 files; build passed (no admin web
+      change).
+    - Browser tests: `15 passed (4.2m)`.
+    - ruff clean; mypy 119 files clean; image digest check 0 problems.
+    - Claims register current and housekeeping 0 findings (after this results commit's refresh).
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os/mail`, `apps/api/qms_os/evidence`,
+      `apps/api/migrations/versions`, `apps/api/tests`, `docs`) and `git` on `283aece..HEAD`: no leaks found.
+    - Only documentation changed after `d165fdf`.
+    - Not run here: Python 3.11 (CI's `test-py311` job runs it); the slice's CI run.
 
 - **MVP-4 plan (2026-12-12, on `docs/mvp4-plan` from `ac3093f`; documentation only, no code; merged as `283aece`,
   pull request #68, 2026-12-12 07:09:30 UTC; ADR 0011 and R-125 to R-140 Accepted with it; CI run 48944301270, all
