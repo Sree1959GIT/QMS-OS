@@ -145,6 +145,9 @@ Each item says how it was verified.
       `.private` folder itself; Claude Code did not read that file.
     - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; a
       live mail provider (slice 14, gated).
+    - After `0781d02` only one test literal changed (`ce082ad`: the non-synthetic address in
+      `test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored` now under the reserved `.invalid`
+      domain): `tests/test_mail_sync.py` `22 passed` on SQLite after it; the full suites were not run again.
 
 - **MVP-4 slice 2 (2026-12-12, on `feat/mvp4-slice2` from `fc23f2a`; merged as `9d5054c`, pull request #70,
   2026-12-12 13:35:46 UTC; R-142 Accepted with it; CI run 48970941006, all eight jobs `pass`; mode `test`, synthetic
