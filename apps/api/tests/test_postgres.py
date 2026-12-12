@@ -1082,6 +1082,58 @@ def test_mail_originals_migration_upgrades_from_its_parent_and_refuses_downgrade
     require_schema_at_head(pg)
 
 
+def test_mailbox_scope_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration 3d8f1b6c5e27 (R-127 A, R-142), up from 9c2e6b4d1a70: a mailbox scope of the MVP-1 shape survives
+    with every new column NULL (never active); two open scopes of one mailbox are refused by the partial unique index
+    while a revoked one does not count; a mail original is filed once per mailbox and folder; the downgrade raises
+    and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    scope = text("insert into mailbox_scopes (user_id, mailbox_ref, created_at, granted_by_id, revoked_at) "
+                 "values (:u, 'a@fixture-org.example', now(), :g, :r)")
+    filing = text("insert into mailbox_messages (mailbox_ref, folder, sha256, filed_at) "
+                  "values ('a@fixture-org.example', 'Inbox', :h, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "9c2e6b4d1a70")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            conn.execute(text("insert into mailbox_scopes (user_id, mailbox_ref, created_at) "
+                              "values (:u, 'a@fixture-org.example', now())"), {"u": user})
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, "
+                              "synthetic, stored_at) values (:h, 1, 'message/rfc822', :u, 'internal', true, now())"),
+                         {"h": "a" * 64, "u": user})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "3d8f1b6c5e27")
+            old = conn.execute(text("select folders, granted_by_id, opted_in_at, opted_out_at, revoked_at, "
+                                    "revoked_by_id from mailbox_scopes")).one()
+            assert tuple(old) == (None,) * 6
+        with pytest.raises(IntegrityError), pg.begin() as conn:     # the MVP-1 row is still open: a second refused
+            conn.execute(scope, {"u": user, "g": user, "r": None})
+        with pg.begin() as conn:
+            conn.execute(text("update mailbox_scopes set revoked_at = now()"))
+            conn.execute(scope, {"u": user, "g": user, "r": None})
+            conn.execute(scope, {"u": user, "g": user, "r": datetime(2026, 12, 1, tzinfo=UTC)})
+            conn.execute(filing, {"h": "a" * 64})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(scope, {"u": user, "g": user, "r": None})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(filing, {"h": "a" * 64})
+        with pytest.raises(IntegrityError), pg.begin() as conn:     # only a stored original can be filed
+            conn.execute(filing, {"h": "b" * 64})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "9c2e6b4d1a70")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "3d8f1b6c5e27"
+            assert conn.scalar(text("select count(*) from mailbox_scopes")) == 3
+            assert conn.scalar(text("select count(*) from mailbox_messages")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1098,6 +1150,29 @@ from test_mail import (  # noqa: E402,F401
     test_a_refused_original_is_refused_before_anything_is_stored,
     test_another_message_type_is_still_refused_by_the_store,
     test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
+)
+
+# Mailbox scopes and grant-governed mail reads (MVP-4 slice 2; R-127 A, R-142): the whole module on PostgreSQL (the
+# grant and opt-in with step-up, M7 for every fixture person, agents, the routes, the partial unique index).
+from test_mailbox_scopes import (  # noqa: E402,F401
+    mb,
+    test_a_deactivated_owner_reads_nothing,
+    test_a_mailbox_once_scoped_for_one_person_is_refused_for_another,
+    test_a_malformed_grant_is_refused_and_writes_nothing,
+    test_a_scope_lists_only_its_own_mailbox,
+    test_a_scope_reads_nothing_until_both_the_grant_with_step_up_and_the_owners_opt_in_with_step_up,
+    test_an_agent_principal_gets_no_mail_route,
+    test_an_agent_reads_only_the_scopes_of_the_person_it_assists,
+    test_an_opt_in_without_a_grant_is_never_active,
+    test_an_unfiled_mail_original_is_read_by_nobody,
+    test_each_grant_refusal_is_audited_with_its_reason_and_writes_no_scope,
+    test_filing_is_idempotent_and_takes_only_stored_mail_originals,
+    test_m7_every_other_person_gets_the_404_of_a_missing_scope_or_object_with_no_subject_sender_or_snippet,
+    test_mail_text_changes_no_scope_and_reaches_no_authority,
+    test_no_route_searches_or_lists_across_mailboxes,
+    test_revocation_and_withdrawal_end_every_read_and_are_final,
+    test_the_folders_named_in_the_scope_limit_it,
+    test_the_service_refuses_malformed_grants_on_its_own,
 )
 
 # The review and approve actions on the admin web's record screens (MVP-3 slice 8; R-112 B, R-123): the same tests on

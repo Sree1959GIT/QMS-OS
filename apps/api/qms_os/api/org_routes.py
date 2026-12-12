@@ -4,11 +4,12 @@ revoked here (R-48, R-49); agent principals themselves get 403 on every route (`
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.orm import Session
 
 from ..models import AgentProfile, User
 from ..services import access as ACC
+from ..services import mailbox as MB
 from ..services import org as O
 from ..services.common import get_or_404
 from .deps import DB_SESSION, org_admin
@@ -83,6 +84,14 @@ class AgentIn(BaseModel):
 class AgentRevoke(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reason: str = Field(max_length=200)
+
+
+class MailboxScopeIn(BaseModel):
+    """R-127 A, R-142: the owner, the owner's own mailbox, and the folders (null: the whole mailbox)."""
+    model_config = ConfigDict(extra="forbid")
+    owner_id: StrictInt                  # not a boolean or a numeric string
+    mailbox_ref: str = Field(max_length=200)
+    folders: list[str] | None = Field(default=None, max_length=MB.MAX_FOLDERS)
 
 
 @router.get("/departments")
@@ -258,3 +267,22 @@ def detach_role_profile(agent_id: int, u: User = Depends(org_admin), s: Session 
     from ..skills import service as SK
 
     return SK.attachment_row(SK.detach_profile(s, u, agent_id))
+
+
+# ---------- mailbox scopes (MVP-4 slice 2; R-127 A, R-142) ----------
+# The org admin's half of a scope: grant (with the step-up every org route needs) and revoke. A grant reads nothing
+# until the mailbox owner opts in (``api/mailbox_routes.py``). Nothing here returns any message.
+
+@router.get("/mailbox-scopes")
+def mailbox_scopes(u: User = Depends(org_admin), s: Session = DB_SESSION):
+    return MB.list_scopes(s)
+
+
+@router.post("/mailbox-scopes")
+def grant_mailbox_scope(body: MailboxScopeIn, u: User = Depends(org_admin), s: Session = DB_SESSION):
+    return MB.scope_row(MB.grant(s, u, body.owner_id, body.mailbox_ref, body.folders))
+
+
+@router.post("/mailbox-scopes/{scope_id}/revoke")
+def revoke_mailbox_scope(scope_id: int, u: User = Depends(org_admin), s: Session = DB_SESSION):
+    return MB.scope_row(MB.revoke(s, u, scope_id))

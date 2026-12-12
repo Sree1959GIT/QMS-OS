@@ -9,13 +9,14 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `283aece` (pull request #68 merged 2026-12-12 07:09:30 UTC, read with `gh pr
-  view 68`: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; head `5debf03`; squash-merged; the pull
-  request's CI run 48944301270, all eight jobs `pass` with `gh pr checks 68`; `main` run 48945413566 on `283aece`
-  `success` with `gh run list`), on top of `ac3093f` (pull request #67: MVP-3 slice 10, R-124; its `main` run
-  48942642435 `success`). **ADR 0011 and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option
-  A for each: MVP-4 approved.** Work in progress: branch `feat/mvp4-slice1` from `283aece`: MVP-4 slice 1 (mail
-  fixtures, originals and parser, R-126 A; R-141 Proposed; pull request to `main`, not merged; see *Next tasks*).
+- Baseline recorded here: `main` at `fc23f2a` (pull request #69 merged 2026-12-12 09:34:50 UTC, read with `gh pr
+  view 69`: MVP-4 slice 1, mail fixtures, originals and parser; **R-141 Accepted with it** (Admin, 2026-12-12); head
+  `608023c`; squash-merged; the pull request's CI run 48956730525, all eight jobs `pass` with `gh pr checks 69`;
+  `main` run 48958449130 on `fc23f2a` in progress when read with `gh run list`), on top of `283aece` (pull request
+  #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
+  and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
+  progress: branch `feat/mvp4-slice2` from `fc23f2a`: MVP-4 slice 2 (mailbox scopes and consent; grant-governed mail
+  reads, R-127 A; see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -36,7 +37,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 in review.
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 in progress.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -44,8 +45,121 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 1 (2026-12-12, on `feat/mvp4-slice1` from `283aece`; pull request to `main`, not merged; mode
-  `test`, synthetic only).**
+- **MVP-4 slice 2 (2026-12-12, on `feat/mvp4-slice2` from `fc23f2a`; pull request to `main`, not merged; mode `test`,
+  synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 2 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 2: "Mailbox scopes and consent; grant-governed mail reads", decisions "R-127 A", source "[SPEC §3] [SPEC
+    journeys 1, 4]". Exit: "A scope works only with both the grant (step-up) and the owner's opt-in; M7 is a 404 with
+    no subject, sender or snippet, for every fixture role; an agent reads only its person's scopes; no route searches
+    across mailboxes".
+  - From ADR 0011 (b), R-127, option A: "A scope is a mailbox (and optionally named folders) of one person, active
+    only when an org admin has granted it with a fresh step-up **and** the mailbox owner has opted in; an agent reads
+    only scopes of the person it assists; every other read is the same 404 as a message that does not exist, with no
+    subject, sender or snippet; there is no search across mailboxes." Recommendation: "Two parties, matching
+    'consented' and 'opt-in' in the specification. Security-relevant (new grant type and read routes). Does not
+    change R-44." R-127 (Accepted, option A): "Does not change R-44, R-48 or R-49".
+  - Mail case touched by slice 2 (ADR 0011, *Mail and memory cases*): M7 "An auditor asks for a Finance person's
+    mailbox" — expected "404, no subject, sender or snippet". The specification's journey 4: "Auditor requests
+    Finance private mailbox; denied with no snippet"; journey 1: the Admin "grants scoped mail/vault access".
+  - From R-141 (Accepted with pull request #69): a stored mail original is the same 404 as a missing object on both
+    evidence routes "because mail is read only through mailbox scopes (R-127, slice 2)".
+  - Owed by the Admin? ADR 0011 marks as owed: R-130 two real account admins for real use; R-131 the mail backend,
+    app registration and tenant consent, a dedicated synthetic test mailbox, token storage, the provider's terms, an
+    egress entry and authorisation of the exact mailbox; R-132 image pulls and an embedding model (slice 16); R-134
+    only for option B; R-135 named owners before operational use; R-139 the AGPL-3.0 judgement and the image list.
+    Slice 2 needs none of them: grants, opt-ins and reads on the existing `mailbox_scopes` table (R-31) and the
+    interim evidence store, synthetic people and messages; no mail provider, credential, network call, download,
+    image pull, model or container.
+  - The Admin's task (2026-12-12): exactly slice 2, nothing from later slices (no sync, cursors, provider, proposals,
+    router, complaint or CAPA records, drafts, memory or vault); synthetic fixtures and `simulated` providers only;
+    stored mail originals reopened on the evidence routes only through the mailbox-scope check, with the 404 and no
+    snippet for everyone else; mail text can never grant, approve, release, sign or send anything (R-108, R-129); a
+    decision ADR 0011 does not settle becomes the next R-number (Proposed) with the conservative option; no retries,
+    skipped tests, longer blind timeouts or weaker assertions; hand mutations on the new checks.
+  - Done (mode `test`; one additive migration; no admin web change): `qms_os/services/mailbox.py` holds every rule.
+    A scope covers only its owner's own mailbox (`mailbox_ref` = the owner's account address, `.example` only; a
+    mailbox once scoped for one person is refused for another) and, optionally, named folders; it is **active** only
+    when an org admin granted it (`POST /api/v1/org/mailbox-scopes`, with the step-up of every org route; the org
+    admin's own mailbox refused `self`) **and** the owner opted in with a fresh step-up (`POST
+    /api/v1/mailbox-scopes/{id}/opt-in`), and neither the org admin revoked it nor the owner withdrew (both final,
+    nothing deleted). Refused grants write one audited event with the reason (`self`, `person_inactive`,
+    `mailbox_not_owners`, `mailbox_owner_conflict`, `already_scoped`). The owner reads an active scope's messages
+    (`GET /api/v1/mailbox-scopes/{id}/messages`, `.../messages/{sha256}`: parsed from the original after the read is
+    decided); an active agent of the owner reads through the same scope, capped at its ceiling (service only; agents
+    cannot authenticate, R-48); everyone else, and every scope that is missing, another person's or not active, gets
+    the same 404 with no subject, sender or snippet. **The evidence routes serve a mail original only through
+    `mailbox.can_read_original`** (R-141's 404 kept for everyone else; an original filed in no mailbox is read by
+    nobody). New table `mailbox_messages` files a stored original in one folder of one mailbox, written only by
+    `mailbox.file_message` (tests; no route, no CLI; sync is slice 3). Migration `3d8f1b6c5e27`: nullable columns on
+    `mailbox_scopes`, the partial unique index `uq_mailbox_scopes_open_mailbox` (one open scope per mailbox),
+    `mailbox_messages`. Choices ADR 0011 leaves open: **R-142 (Proposed)**. Tests:
+    `apps/api/tests/test_mailbox_scopes.py` (the whole module also runs on PostgreSQL from `test_postgres.py`, with
+    the migration's upgrade test); `opt-in` added to the step-up segments in `tests/test_auth_routes.py`.
+  - The exit, criterion by criterion: "A scope works only with both the grant (step-up) and the owner's opt-in":
+    `test_a_scope_reads_nothing_until_both_the_grant_with_step_up_and_the_owners_opt_in_with_step_up` (no scope, a
+    grant without step-up 401, a grant by a non-org-admin 403, a grant alone, an opt-in without step-up 401, an opt-in
+    by another person 404: each reads nothing on all four read paths; both: the owner reads),
+    `test_an_opt_in_without_a_grant_is_never_active`, `test_revocation_and_withdrawal_end_every_read_and_are_final`,
+    `test_a_deactivated_owner_reads_nothing`, `test_the_folders_named_in_the_scope_limit_it`,
+    `test_each_grant_refusal_is_audited_with_its_reason_and_writes_no_scope`,
+    `test_a_mailbox_once_scoped_for_one_person_is_refused_for_another`,
+    `test_a_malformed_grant_is_refused_and_writes_nothing`; "M7 is a 404 with no subject, sender or snippet, for every
+    fixture role": `test_m7_every_other_person_gets_the_404_of_a_missing_scope_or_object_with_no_subject_sender_or_snippet`
+    (each of the thirteen fixture people, among them the three auditors, Top Management, the MA who stored the
+    originals and the org admin who granted the scope, on both evidence routes, the scope's list, each message and the
+    owner's withdrawal route, for an `internal` original every role's evidence grant would cover and a
+    `confidential` one: 195 responses, each byte-equal to a missing scope's or object's 404 and free of the
+    message's subject, sender and text), `test_an_unfiled_mail_original_is_read_by_nobody`; "an agent reads only its
+    person's scopes": `test_an_agent_reads_only_the_scopes_of_the_person_it_assists` (its person's scope, not another
+    person's, its ceiling, revoked, its person's scope withdrawn), `test_an_agent_principal_gets_no_mail_route`; "no
+    route searches across mailboxes": `test_no_route_searches_or_lists_across_mailboxes` (the exact set of mail and
+    evidence routes, none with a query parameter, every message route naming a scope, scope rows only from the scope
+    lists, the service's public functions listed), `test_a_scope_lists_only_its_own_mailbox`. R-108, R-129:
+    `test_mail_text_changes_no_scope_and_reaches_no_authority`.
+  - Hand mutations (2026-12-12, each applied alone by `D:\QMS-OS-TEMP\scratch\s2\mutate.py`, which runs
+    `tests/test_mailbox_scopes.py`, `test_mail.py`, `test_auth_routes.py` and `test_access.py`, then restores the file
+    and compares it byte for byte): a grant alone active; an opt-in alone active; revocation ignored; withdrawal
+    ignored; an inactive owner's scope still active; folders ignored (in the rule, and in the list only); the mailbox
+    not compared; any person's active scope reading an original; a scope readable by anyone; a revoked agent still
+    reading; the agent's ceiling ignored (in the rule, and in the list only); a not-active scope with a 404 text of
+    its own; the evidence routes serving mail under the evidence grants, skipping the scope check, or taking scope
+    *or* evidence grant; a self grant; another person's mailbox; the owner conflict unchecked; a second open scope;
+    an inactive owner granted; anyone opting in or withdrawing; opt-in without step-up; opt-in of a revoked,
+    withdrawn or ungranted scope; repeated withdrawal; repeated revocation; a non-`.example` mailbox; duplicate
+    folders; control characters in folder names; too many folders; a lax integer `owner_id`; filing a non-mail
+    object; a query parameter on a mail route; the decision importing the mail parser; the audit event recording the
+    address: **37 mutations, 35 caught on the first run**. Two survived because a stricter layer in front already
+    refused them (the request model's 20-folder limit; every reader check needs an active person): tests were added
+    for the service's own checks (`test_the_service_refuses_malformed_grants_on_its_own`; `is_active` asserted in
+    `test_a_deactivated_owner_reads_nothing`), and both mutations were then caught: **37 of 37**. Not mutated: the
+    partial unique index in the migration (shown by the PostgreSQL migration test, not by a mutation).
+  - Not done here, by design: no sync, cursor, provider, provider message id or revision (slice 3); no proposal,
+    router, complaint, CAPA, draft, memory or vault code; no admin web screen (slice 12); no CLI for filing.
+  - Local results (2026-12-12; `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH=D:\QMS-OS-TEMP\ms-playwright`,
+    `QMS_E2E_PYTHON` the project venv):
+    - SQLite: **failed at the slice commit `21fe753`**: `1 failed, 1431 passed, 37 skipped`
+      (`test_org_admin.py::test_org_routes_are_exactly_the_planned_set_and_none_deletes`: its reviewed list of org
+      routes did not have the three new mailbox scope routes). The list was extended in `7f98d2b` (tests only); on
+      `7f98d2b`: `1432 passed, 37 skipped, 1 warning in 827.97s`.
+    - PostgreSQL marker: `625 passed, 1466 deselected` (started on `21fe753`; the change in `7f98d2b` is in a module
+      that is not in the marker set). An earlier run before the mutations and the two added tests: `624 passed`.
+    - PostgreSQL full: `2091 passed, 1 warning in 2293.00s` (collected after `7f98d2b`, so with the fixed list).
+    - Admin web (no admin web change): lint and typecheck clean; component tests `122 passed` in 11 files; build
+      passed (on `7f98d2b`).
+    - Browser tests: `15 passed (4.2m)`.
+    - ruff clean; mypy 121 files clean; image digest check 0 problems (on `7f98d2b`).
+    - Claims register current and housekeeping 0 findings (after this results commit's refresh).
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/services`, `apps/api/qms_os/api`,
+      `apps/api/qms_os/evidence`, `apps/api/migrations/versions`, `apps/api/tests`, `docs`) and `git` on
+      `fc23f2a..HEAD`: no leaks found.
+    - Only documentation changed after `7f98d2b`.
+    - Not run here: Python 3.11 (CI's `test-py311` job runs it); the slice's CI run; the hand mutations on
+      PostgreSQL.
+
+- **MVP-4 slice 1 (2026-12-12, on `feat/mvp4-slice1` from `283aece`; merged as `fc23f2a`, pull request #69,
+  2026-12-12 09:34:50 UTC; R-141 Accepted with it; CI run 48956730525, all eight jobs `pass`; mode `test`, synthetic
+  only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 1 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
   - Slice 1: "Mail fixtures, originals and parser", decisions "R-126 A", source "[SPEC] [SPEC §6]". Exit: "Each
@@ -1151,7 +1265,9 @@ Each item says how it was verified.
 - **R-124 (MVP-3 exit declared met, slice 10):** Accepted (Admin, 2026-12-12, via pull request #67, merged as
   `ac3093f`): MVP-3 declared met, slice 9 an open item. Evidence in `docs/MVP3-EXIT.md`, which lists what is still
   owed by the Admin (still open).
-- **R-141 (mail original and parser choices, MVP-4 slice 1):** Proposed (Claude Code, 2026-12-12); Accepted
+- **R-141 (mail original and parser choices, MVP-4 slice 1):** Accepted (Admin, 2026-12-12, via pull request
+  #69, merged as `fc23f2a`).
+- **R-142 (mailbox scope and mail read choices, MVP-4 slice 2):** Proposed (Claude Code, 2026-12-12); Accepted
   only if the Admin merges the slice's pull request.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
@@ -1216,9 +1332,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 14. Done: pull request #68 merged (`283aece`; ADR 0011 and R-125 to R-140 Accepted, option A for each).
-15. MVP-4 slice 1 (mail fixtures, originals and parser, R-126 A; R-141 Proposed): on `feat/mvp4-slice1` from
-   `283aece`, pull request to `main`; the Admin reviews and merges, which accepts R-141.
-16. Next in ADR 0011's order: slice 2 (mailbox scopes and consent; grant-governed mail reads, R-127 A).
+15. Done: pull request #69 merged (`fc23f2a`; MVP-4 slice 1, mail fixtures, originals and parser; R-141 Accepted).
+16. MVP-4 slice 2 (mailbox scopes and consent; grant-governed mail reads, R-127 A): on `feat/mvp4-slice2` from
+   `fc23f2a`, pull request to `main`; the Admin reviews and merges.
 
 ## Binding design decisions
 

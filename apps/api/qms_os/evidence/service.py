@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..models import EvidenceObject, User
 from ..services import access as ACC
+from ..services import mailbox as MB
 from ..services.common import AuditedRefusal, NotFound, RuleViolation, ServiceError, log
 from .contract import (
     AUDIO_MAX_BYTES,
@@ -134,12 +135,18 @@ def store_object(s: Session, store: EvidenceStore, *, data: bytes, mime: str, ow
 
 def readable_object(s: Session, user: User, sha256: str) -> EvidenceObject:
     """The metadata row, or the same 404 whether the hash is malformed, unknown or not readable (R-44, R-53). A mail
-    original is never served here, whatever the grants (R-141): mail is read only through mailbox scopes (R-127,
-    MVP-4 slice 2), so until then it is the same 404 as a missing object."""
+    original is read only through mailbox scopes, never under the evidence grants (R-141, R-127 A, R-142): it is
+    served only when ``mailbox.can_read_original`` allows it (the owner's own active scope covers the mailbox and
+    folder it is filed in), and is otherwise the same 404 as a missing object, with no subject, sender or snippet."""
     if not isinstance(sha256, str) or not HASH_RE.fullmatch(sha256):
         raise NotFound(NOT_FOUND)
     row = s.get(EvidenceObject, sha256)
-    if row is None or row.mime == MAIL or not ACC.decide(ACC.effective_access(s, user), ACC.evidence_resource(row)):
+    if row is None:
+        raise NotFound(NOT_FOUND)
+    if row.mime == MAIL:
+        if not MB.can_read_original(s, user, sha256):
+            raise NotFound(NOT_FOUND)
+    elif not ACC.decide(ACC.effective_access(s, user), ACC.evidence_resource(row)):
         raise NotFound(NOT_FOUND)
     return row
 

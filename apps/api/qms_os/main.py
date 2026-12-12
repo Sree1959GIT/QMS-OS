@@ -17,6 +17,7 @@ from .api import (
     document_routes,
     evidence_routes,
     knowledge_routes,
+    mailbox_routes,
     org_routes,
     provider_routes,
     routes,
@@ -125,6 +126,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(provider_routes.router)
     app.include_router(org_routes.router)
     app.include_router(evidence_routes.router)
+    app.include_router(mailbox_routes.router)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)
