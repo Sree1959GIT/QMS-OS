@@ -1134,6 +1134,68 @@ def test_mailbox_scope_migration_upgrades_from_its_parent_and_refuses_downgrade(
     require_schema_at_head(pg)
 
 
+def test_mail_sync_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration 5b9e2d7c4a18 (R-128 A, R-143), up from 3d8f1b6c5e27: a mailbox scope and a filed original survive; a
+    provider message revision is recorded once per (provider, mailbox, message id, revision); a stored record needs
+    its original and filing, a refused one its reason and neither; one cursor per provider and scope; the downgrade
+    raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    msg = text("insert into mail_sync_messages (provider_id, mailbox_ref, provider_message_id, revision, folder, "
+               "outcome, reason, sha256, mailbox_message_id, batch_id, recorded_at) values ('sim-mail', "
+               "'a@fixture-org.example', :m, :r, 'Inbox', :o, :reason, :h, :f, :b, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "3d8f1b6c5e27")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            scope = conn.scalar(text("insert into mailbox_scopes (user_id, mailbox_ref, created_at, granted_by_id, "
+                                     "opted_in_at) values (:u, 'a@fixture-org.example', now(), :u, now()) "
+                                     "returning id"), {"u": user})
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, "
+                              "synthetic, stored_at) values (:h, 1, 'message/rfc822', :u, 'internal', true, now())"),
+                         {"h": "a" * 64, "u": user})
+            filing = conn.scalar(text("insert into mailbox_messages (mailbox_ref, folder, sha256, filed_at) values "
+                                      "('a@fixture-org.example', 'Inbox', :h, now()) returning id"), {"h": "a" * 64})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "5b9e2d7c4a18")
+            batch = conn.scalar(text("insert into mail_sync_batches (provider_id, scope_id, started_by_id, kind, "
+                                     "cursor_before, cursor_after, seen, stored, already_present, refused, conflicts, "
+                                     "out_of_scope, committed_at) values ('sim-mail', :s, :u, 'delta', null, 'c1', "
+                                     "2, 1, 0, 1, 0, 0, now()) returning id"), {"s": scope, "u": user})
+            conn.execute(msg, {"m": "m1", "r": "r1", "o": "stored", "reason": None, "h": "a" * 64, "f": filing,
+                               "b": batch})
+            conn.execute(msg, {"m": "m2", "r": "r1", "o": "refused", "reason": "not_synthetic", "h": None, "f": None,
+                               "b": batch})
+            conn.execute(text("insert into mail_sync_cursors (provider_id, scope_id, cursor, version, updated_at) "
+                              "values ('sim-mail', :s, 'c1', 1, now())"), {"s": scope})
+        for bad in ({"m": "m1", "r": "r1", "o": "stored", "reason": None, "h": "a" * 64, "f": filing},  # key again
+                    {"m": "m3", "r": "r1", "o": "stored", "reason": None, "h": None, "f": None},       # no original
+                    {"m": "m3", "r": "r1", "o": "refused", "reason": None, "h": None, "f": None},      # no reason
+                    {"m": "m3", "r": "r1", "o": "refused", "reason": "x", "h": "a" * 64, "f": filing},  # both
+                    {"m": "m3", "r": "r1", "o": "skipped", "reason": "x", "h": None, "f": None}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(msg, {**bad, "b": batch})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(text("insert into mail_sync_cursors (provider_id, scope_id, cursor, version, updated_at) "
+                              "values ('sim-mail', :s, 'c2', 1, now())"), {"s": scope})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(text("insert into mail_sync_batches (provider_id, scope_id, started_by_id, kind, seen, "
+                              "stored, already_present, refused, conflicts, out_of_scope, committed_at) values "
+                              "('sim-mail', :s, :u, 'push', 0, 0, 0, 0, 0, 0, now())"), {"s": scope, "u": user})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "3d8f1b6c5e27")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "5b9e2d7c4a18"
+            assert conn.scalar(text("select count(*) from mail_sync_messages")) == 2
+            assert conn.scalar(text("select count(*) from mailbox_scopes")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1150,6 +1212,32 @@ from test_mail import (  # noqa: E402,F401
     test_a_refused_original_is_refused_before_anything_is_stored,
     test_another_message_type_is_still_refused_by_the_store,
     test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
+)
+
+# Mail sync, cursors and replay (MVP-4 slice 3; R-128 A, R-143): the module on PostgreSQL (one record per provider
+# key under the unique constraint, the cursor's compare-and-set, a crash mid-page, the scope locked while a page
+# commits); the API process stopped mid-sync is tests/test_mail_sync_restart_pg.py.
+from test_mail_sync import (  # noqa: E402,F401
+    ms,
+    test_a_crash_mid_page_keeps_committed_pages_only_and_the_next_sync_resumes_without_loss_or_duplicates,
+    test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing,
+    test_a_malformed_page_or_a_missing_message_stops_the_sync_and_keeps_nothing_of_it,
+    test_a_provider_that_stops_answering_mid_page_is_refused_and_keeps_committed_pages_only,
+    test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored,
+    test_a_scope_withdrawn_between_two_pages_stops_the_sync_before_the_next_page,
+    test_a_second_sync_that_read_the_same_cursor_version_is_refused_and_keeps_nothing,
+    test_an_original_already_stored_with_a_lower_classification_is_refused_not_reused,
+    test_an_outage_shows_a_degraded_state_and_refuses_the_sync,
+    test_folders_outside_the_scope_are_neither_fetched_nor_stored,
+    test_m1_a_change_delivered_twice_is_recorded_and_stored_once,
+    test_m2_a_replayed_cursor_stores_nothing_new_also_after_a_restart,
+    test_m3_an_expired_cursor_lists_the_mailbox_again_adds_only_what_is_missing_and_records_it,
+    test_mail_text_reaches_no_authority_and_the_sync_imports_none,
+    test_no_provider_or_no_store_is_a_degraded_state_too,
+    test_only_the_owner_of_an_active_scope_syncs_it,
+    test_sync_bodies_carry_no_message_content,
+    test_the_simulated_provider_opens_no_network_connection,
+    test_two_revisions_with_the_same_bytes_are_two_records_of_one_original,
 )
 
 # Mailbox scopes and grant-governed mail reads (MVP-4 slice 2; R-127 A, R-142): the whole module on PostgreSQL (the

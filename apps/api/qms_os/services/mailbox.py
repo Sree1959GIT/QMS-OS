@@ -284,7 +284,7 @@ def can_read_original(s: Session, reader: Reader, sha256: str) -> bool:
     return any(covers(scope, f.mailbox_ref, f.folder) for scope in _active_scopes(s, r.person_id) for f in filings)
 
 
-# ---------- filing (tests; the fixture sync of slice 3 is the later writer) ----------
+# ---------- filing (called by the mail sync of slice 3, services/mail_sync.py, and by tests) ----------
 
 def file_message(s: Session, mailbox_ref: str, folder: str, sha256: str) -> tuple[MailboxMessage, bool]:
     """File a stored mail original in one folder of one mailbox; returns (row, newly filed). Idempotent. Filing reads
