@@ -2,7 +2,8 @@
 // out, shows the step-up dialog when a request needs a fresh authenticator code, and opens one screen at a time.
 // The hints from the session only hide the org screens' menu and the authors' workflow buttons; the server decides
 // every request (R-68). Each screen loads its data when it opens and keeps nothing after it closes (docs/ROADMAP.md,
-// Slice 10 steps).
+// Slice 10 steps). The record screens (MVP-3 slice 7; R-112 A, R-122) are offered to every signed-in person: the
+// server decides which rows each person sees.
 import { useCallback, useEffect, useState } from "react";
 
 import { type ApiError, loadSession, type SessionInfo, setStepUpHandler, signOut } from "./api";
@@ -15,6 +16,7 @@ import { Guidelines } from "./Guidelines";
 import { People } from "./People";
 import { Projects } from "./Projects";
 import { Proposals } from "./Proposals";
+import { Documents, RoleProfiles, SkillVersions } from "./Records";
 import { SignIn } from "./SignIn";
 import { StepUpDialog } from "./StepUpDialog";
 import { ErrorMessage } from "./ui";
@@ -39,8 +41,14 @@ const WORKFLOW_SCREENS = {
   proposals: { title: "Proposals", view: Proposals, author: true },
   approvals: { title: "Approval inbox", view: Approvals, author: false },
 };
-type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS;
-const ALL_SCREENS = { ...SCREENS, ...WORKFLOW_SCREENS };
+// the read-only record screens (MVP-3 slice 7): lists and details only, no action
+const RECORD_SCREENS = {
+  documents: { title: "Documents", view: Documents },
+  skillVersions: { title: "Skill versions", view: SkillVersions },
+  roleProfiles: { title: "Role profiles", view: RoleProfiles },
+};
+type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS | keyof typeof RECORD_SCREENS;
+const ALL_SCREENS = { ...SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -107,6 +115,13 @@ export function App() {
                   {WORKFLOW_SCREENS[key].title}
                 </button>
               ))}
+          </nav>
+          <nav aria-label="Records">
+            {(Object.keys(RECORD_SCREENS) as (keyof typeof RECORD_SCREENS)[]).map((key) => (
+              <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
+                {RECORD_SCREENS[key].title}
+              </button>
+            ))}
           </nav>
           {View && <View key={screen} />}
         </>

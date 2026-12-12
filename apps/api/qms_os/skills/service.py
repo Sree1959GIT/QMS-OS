@@ -27,7 +27,8 @@ to an active agent of another person, refused when the profile's ceiling is wide
 narrow; ``agent_access`` keeps using the agent's own ceiling). One active attachment per agent; detaching is final.
 
 Reads: a skill version is read by whoever can read its source revision (``documents/service.py``); a role profile by
-``MA`` and org admins. Anything else is the same 404 as a missing record (R-44).
+``MA`` and org admins. Anything else is the same 404 as a missing record (R-44). The lists (MVP-3 slice 7; R-112 A,
+R-122) apply each single read's own check to every row and leave the others out, with no count.
 """
 from __future__ import annotations
 
@@ -129,6 +130,12 @@ def require_version(s: Session, user: User, version_id: int) -> SkillVersion:
     if v is None or not can_read_version(s, user, v):
         raise NotFound(SKILL_NOT_FOUND)
     return v
+
+
+def readable_versions(s: Session, user: User) -> list[SkillVersion]:
+    """The list read (MVP-3 slice 7; R-112 A, R-122): every skill version passing the single read's own check
+    (``can_read_version``), by id; the others are left out, with no count (R-44)."""
+    return [v for v in s.scalars(select(SkillVersion).order_by(SkillVersion.id)) if can_read_version(s, user, v)]
 
 
 def flags_of(s: Session, v: SkillVersion) -> list[SkillReviewFlag]:
@@ -318,11 +325,22 @@ def _profile_steward(s: Session, user: User) -> bool:
     return user.active and (user.role == Role.MA.value or holds_org_admin(s, user.id))
 
 
+def can_read_profile(s: Session, user: User, p: AgentRoleProfile) -> bool:
+    return _profile_steward(s, user)
+
+
 def require_profile(s: Session, user: User, profile_id: int) -> AgentRoleProfile:
     p = s.get(AgentRoleProfile, profile_id)
-    if p is None or not _profile_steward(s, user):
+    if p is None or not can_read_profile(s, user, p):
         raise NotFound(PROFILE_NOT_FOUND)
     return p
+
+
+def readable_profiles(s: Session, user: User) -> list[AgentRoleProfile]:
+    """The list read (MVP-3 slice 7; R-112 A, R-122): every role profile passing the single read's own check
+    (``can_read_profile``), by id; for anyone but ``MA`` and org admins an empty list, not a refusal (R-44)."""
+    return [p for p in s.scalars(select(AgentRoleProfile).order_by(AgentRoleProfile.id))
+            if can_read_profile(s, user, p)]
 
 
 def profile_skill_versions(s: Session, p: AgentRoleProfile) -> list[SkillVersion]:
