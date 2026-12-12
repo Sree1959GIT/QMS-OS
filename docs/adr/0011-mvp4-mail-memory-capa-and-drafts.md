@@ -1,9 +1,9 @@
 # ADR 0011 — MVP-4: fixture mail, isolated memory banks, routing, complaint and CAPA flow, external drafts
 
-- Status: **Accepted when pull request #68 merges** (decided by the Admin, 2026-12-12). Proposed by Claude Code on
-  2026-12-12; the Admin chose the recommended option, A, for every decision R-125 to R-140 (see *Admin's choices*).
-  This ADR and those rows in `docs/DECISIONS.md` become Accepted, with those options, when pull request #68 merges.
-  No code has been written for MVP-4.
+- Status: **Accepted** (Admin, 2026-12-12, via pull request #68, merged as `283aece` on 2026-12-12 07:09:30 UTC).
+  Proposed by Claude Code on 2026-12-12; the Admin chose the recommended option, A, for every decision R-125 to R-140
+  (see *Admin's choices*). This ADR and those rows in `docs/DECISIONS.md` were Accepted, with those options, when pull
+  request #68 merged. No code had been written for MVP-4 when it was accepted.
 - Related:
   - `docs/SPECIFICATION.md`: section 12, MVP-4 (line 166) and the release blockers (line 172); section 6 (mail,
     Hindsight, second-brain-os, retrieval tier); section 7 (Laya); section 9 (work items, digest-bound approval,
@@ -66,7 +66,7 @@ So MVP-4, as proposed, shows its three exit criteria with QMS-owned code on synt
 `test`. The live mail provider, Hindsight, Laya and WeKnora are each a gated slice or an accepted gap, decided by the
 Admin, and none of them is exit evidence.
 
-## Admin's choices (2026-12-12; Accepted when pull request #68 merges)
+## Admin's choices (2026-12-12; Accepted via pull request #68)
 
 The Admin took option A, the recommended conservative option, for each decision. Sections (a) to (o) keep their
 options and recommendations; the rows in `docs/DECISIONS.md` record the same choices.
@@ -472,5 +472,5 @@ Application clock 2026-12-01, as ADR 0009 (h). Addresses and names are fictional
 ## Open questions for the Admin
 
 None for the decisions above: the Admin's choices are recorded in *Admin's choices* and in rows R-125 to R-140
-(Accepted when pull request #68 merges). Still open, and owed only before the slice each gates: every item marked
-"Needs the Admin" above and under *Carried prerequisites*.
+(Accepted via pull request #68, merged as `283aece`). Still open, and owed only before the slice each gates: every
+item marked "Needs the Admin" above and under *Carried prerequisites*.
