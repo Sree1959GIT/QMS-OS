@@ -351,7 +351,7 @@ def withdraw_revision(s: Session, actor: User, revision_id: int) -> DocumentRevi
 
 def _refuse(status: int, message: str, actor: User, r: DocumentRevision, reason: str) -> AuditedRefusal:
     return AuditedRefusal(status, message, actor=actor, action="document.revision.approval_refused",
-                          entity="document_revision", entity_id=r.id, reason=reason)
+                          entity="document_revision", entity_id=r.id, reason=reason, public_reason=True)
 
 
 def _check_approver(s: Session, actor: User, doc: Document, r: DocumentRevision) -> None:
@@ -455,7 +455,7 @@ def propose_obsoletion(s: Session, actor: User, document_id: int, reason) -> Doc
 
 def _refuse_obsoletion(status: int, message: str, actor: User, doc: Document, reason: str) -> AuditedRefusal:
     return AuditedRefusal(status, message, actor=actor, action="document.obsoletion.approval_refused",
-                          entity="document", entity_id=doc.id, reason=reason)
+                          entity="document", entity_id=doc.id, reason=reason, public_reason=True)
 
 
 def approve_obsoletion(s: Session, actor: User, document_id: int, *, digest: str) -> DocumentObsoletion:

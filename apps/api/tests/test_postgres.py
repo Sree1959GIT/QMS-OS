@@ -1056,6 +1056,21 @@ from test_commit_before_response import (  # noqa: E402,F401
     test_the_ordering_check_tells_the_two_scopes_apart,
 )
 
+# The review and approve actions on the admin web's record screens (MVP-3 slice 8; R-112 B, R-123): the same tests on
+# PostgreSQL (the six step-up routes, the public refusal reasons, the 404 of an unreadable record).
+from test_record_actions import (  # noqa: E402,F401
+    ra,
+    test_a_digest_other_than_the_records_is_refused_digest_mismatch_with_the_reason_in_the_body,
+    test_a_person_who_is_not_qualified_is_refused_not_qualified_with_the_reason_in_the_body,
+    test_a_qualified_person_with_a_delegation_is_refused_delegation_with_the_reason_in_the_body,
+    test_a_record_the_caller_may_not_read_is_the_404_of_a_missing_one_with_no_reason,
+    test_a_resubmitted_revision_refuses_the_digest_shown_before,
+    test_another_audited_refusal_keeps_its_reason_private,
+    test_each_screen_action_is_an_existing_route_that_needs_a_fresh_step_up,
+    test_the_authors_own_action_is_refused_self_with_the_reason_in_the_body,
+    test_without_a_fresh_step_up_the_action_is_401_and_changes_nothing_then_succeeds_with_one,
+)
+
 # The read-only list routes behind the admin web's record screens (MVP-3 slice 7; R-112 A, R-122): the same tests on
 # PostgreSQL, for every fixture person.
 from test_record_lists import (  # noqa: E402,F401

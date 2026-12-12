@@ -2,8 +2,8 @@
 // out, shows the step-up dialog when a request needs a fresh authenticator code, and opens one screen at a time.
 // The hints from the session only hide the org screens' menu and the authors' workflow buttons; the server decides
 // every request (R-68). Each screen loads its data when it opens and keeps nothing after it closes (docs/ROADMAP.md,
-// Slice 10 steps). The record screens (MVP-3 slice 7; R-112 A, R-122) are offered to every signed-in person: the
-// server decides which rows each person sees.
+// Slice 10 steps). The record screens (MVP-3 slices 7 and 8; R-112, R-122, R-123) are offered to every signed-in
+// person: the server decides which rows each person sees and every review or approval.
 import { useCallback, useEffect, useState } from "react";
 
 import { type ApiError, loadSession, type SessionInfo, setStepUpHandler, signOut } from "./api";
@@ -41,7 +41,7 @@ const WORKFLOW_SCREENS = {
   proposals: { title: "Proposals", view: Proposals, author: true },
   approvals: { title: "Approval inbox", view: Approvals, author: false },
 };
-// the read-only record screens (MVP-3 slice 7): lists and details only, no action
+// the record screens (MVP-3 slices 7 and 8): lists and details, and on a record the review and approve actions
 const RECORD_SCREENS = {
   documents: { title: "Documents", view: Documents },
   skillVersions: { title: "Skill versions", view: SkillVersions },
