@@ -15,7 +15,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `success` with `gh run list`), on top of `ac3093f` (pull request #67: MVP-3 slice 10, R-124; its `main` run
   48942642435 `success`). **ADR 0011 and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option
   A for each: MVP-4 approved.** Work in progress: branch `feat/mvp4-slice1` from `283aece`: MVP-4 slice 1 (mail
-  fixtures, originals and parser, R-126 A; see *Next tasks*).
+  fixtures, originals and parser, R-126 A; R-141 Proposed; pull request to `main`, not merged; see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -36,7 +36,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 next.
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 in review.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -44,8 +44,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 1 (2026-12-12, on `feat/mvp4-slice1` from `283aece`; in progress, not merged; mode `test`,
-  synthetic only).**
+- **MVP-4 slice 1 (2026-12-12, on `feat/mvp4-slice1` from `283aece`; pull request to `main`, not merged; mode
+  `test`, synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 1 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
   - Slice 1: "Mail fixtures, originals and parser", decisions "R-126 A", source "[SPEC] [SPEC §6]". Exit: "Each
@@ -74,6 +74,49 @@ Each item says how it was verified.
     providers only; mail text can never grant, approve, release, sign or send anything (R-108, R-129); a decision
     ADR 0011 does not settle becomes the next R-number (Proposed) with the conservative option; no retries, skipped
     tests, longer blind timeouts or weaker assertions; hand mutations on the new checks.
+  - Done (mode `test`; one migration, no route): `qms_os/mail/` (no QMS import beyond the evidence contract, the
+    retrieval parsers, the DOCX fixture builder and the Git work-tree helper): `fixtures.py` generates eight synthetic
+    messages in code (fixed dates and boundaries, `.example` only; M4 `reply_quoting`, M5 `attachments`, M6
+    `injection`; never committed); `parser.py` parses with the standard `email` package set to raise on every defect,
+    giving headers, addresses, the UTC date, thread links (parent and root), the text of the inline `text/plain`
+    parts, quoted-text spans by the fixed rules `quote/1`, HTML parts by SHA-256 and size only (never decoded or
+    rendered) and attachments kept or refused with `type_not_allowed`, `name_not_allowed` or `content_refused`; a
+    whole message is refused with one of sixteen reason codes (`MESSAGE_REASONS`); the parsed form is
+    deterministic (`mail-parse/1`, a digest of its canonical JSON) and is not stored. The evidence store takes
+    `message/rfc822` (at most 1 MiB; the message must parse and carry only `.example` addresses and message ids,
+    else refused before anything is stored); migration `9c2e6b4d1a70` replaces `ck_evidence_objects_mime` with a
+    superset (reviewed by name, as R-97 and R-115); a stored mail original is the same 404 as a missing object on
+    both evidence routes until mailbox scopes (slice 2). CLI `python -m qms_os.mail write-fixtures DIR` (outside any
+    Git work tree) and `parse FILE`; storing uses `python -m qms_os.evidence put --mime message/rfc822`. Choices
+    ADR 0011 leaves open: **R-141 (Proposed)**. Tests: `apps/api/tests/test_mail.py` (the store, route and
+    refusal tests also run on PostgreSQL from `test_postgres.py`), the migration's static and PostgreSQL tests.
+  - The exit, criterion by criterion: "stored once by hash as `message/rfc822` (refused types and sizes refused
+    before storing)": `test_each_fixture_is_stored_once_by_hash_as_message_rfc822`,
+    `test_a_refused_original_is_refused_before_anything_is_stored`,
+    `test_another_message_type_is_still_refused_by_the_store`, `test_the_cli_stores_a_mail_original`; "parsing the
+    same original twice gives identical text, headers, thread links and quoted-text spans":
+    `test_parsing_the_same_original_twice_gives_identical_results` (every fixture) and the exact-value tests
+    (`test_headers_addresses_and_date_are_read_exactly`,
+    `test_thread_links_come_from_message_id_in_reply_to_and_references`,
+    `test_a_reply_quoting_an_earlier_message_has_its_quoted_text_separated`, `test_the_quote_rules_are_fixed`); "HTML
+    parts are kept and never rendered": `test_html_parts_are_kept_and_never_rendered`,
+    `test_the_mail_package_imports_no_html_parser_no_network_and_no_authority`; "an attachment of a type not
+    allowed is refused with its reason": `test_attachments_are_kept_or_refused_with_a_reason`,
+    `test_each_attachment_rule`; "mutations of the parser's refusals are caught":
+    `test_each_refusal_gives_its_reason` with `test_every_message_refusal_reason_is_exercised`, and 33 hand
+    mutations, each caught (below).
+  - Hand mutations (2026-12-12, each applied alone, `tests/test_mail.py` and `tests/test_migrations_static.py` run,
+    file restored): every whole-message refusal removed or widened in turn (size, NUL, line length, non-ASCII
+    header, defects not raised, header defects ignored, duplicate header, required header, text beside ids, two ids
+    in Message-ID, self-reference, several From addresses, date without time zone, `multipart/signed` allowed, part
+    count, depth, `binary` encoding, Latin-1 charset, undecodable text replaced); PDF attachments allowed; attachment
+    name, text content and DOCX preflight not checked; an attached message read; HTML put into the text; a named text
+    part read as body; the attribution and marker quote rules removed; the synthetic check removed; the store
+    skipping the mail check or only the synthetic check; the evidence routes serving mail; the migration adding a
+    second type: **33 of 33 caught**, each by a failing assertion (the first form of the text-content mutant crashed
+    with a `NameError`; it was rewritten so the mutant runs, and was then caught by an assertion).
+  - Not done here, by design: no mailbox scope, sync, cursor, proposal, router, complaint, CAPA, draft, memory or
+    vault code; no mail table; no admin web change.
 
 - **MVP-4 plan (2026-12-12, on `docs/mvp4-plan` from `ac3093f`; documentation only, no code; merged as `283aece`,
   pull request #68, 2026-12-12 07:09:30 UTC; ADR 0011 and R-125 to R-140 Accepted with it; CI run 48944301270, all
@@ -1094,6 +1137,8 @@ Each item says how it was verified.
 - **R-124 (MVP-3 exit declared met, slice 10):** Accepted (Admin, 2026-12-12, via pull request #67, merged as
   `ac3093f`): MVP-3 declared met, slice 9 an open item. Evidence in `docs/MVP3-EXIT.md`, which lists what is still
   owed by the Admin (still open).
+- **R-141 (mail original and parser choices, MVP-4 slice 1):** Proposed (Claude Code, 2026-12-12); Accepted
+  only if the Admin merges the slice's pull request.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1157,8 +1202,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
 14. Done: pull request #68 merged (`283aece`; ADR 0011 and R-125 to R-140 Accepted, option A for each).
-15. MVP-4 slice 1 (mail fixtures, originals and parser, R-126 A), first in the proposed order: on
-   `feat/mvp4-slice1` from `283aece`.
+15. MVP-4 slice 1 (mail fixtures, originals and parser, R-126 A; R-141 Proposed): on `feat/mvp4-slice1` from
+   `283aece`, pull request to `main`; the Admin reviews and merges, which accepts R-141.
+16. Next in ADR 0011's order: slice 2 (mailbox scopes and consent; grant-governed mail reads, R-127 A).
 
 ## Binding design decisions
 

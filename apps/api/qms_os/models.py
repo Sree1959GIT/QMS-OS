@@ -516,9 +516,10 @@ def _hex_only(column: str) -> str:
 EVIDENCE_HEX_CHECK = f"length(sha256) = 64 AND {_hex_only('sha256')} = ''"
 EVIDENCE_MIME_CHECK = ("mime IN ('text/plain', 'text/markdown', 'application/json', 'application/pdf', "
                        "'image/png', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', "
-                       "'audio/ogg')")
+                       "'audio/ogg', 'message/rfc822')")
 # DOCX added in MVP-2 slice 3 (R-94, a reviewed change to R-50; migration c4e8a1f05b27 widens ``mime`` to 128);
-# audio/ogg added in MVP-3 slice 1 (R-107 A, R-115; migration a7e3c5d29f14 replaces the CHECK again).
+# audio/ogg added in MVP-3 slice 1 (R-107 A, R-115; migration a7e3c5d29f14 replaces the CHECK again);
+# message/rfc822 added in MVP-4 slice 1 (R-126 A, R-141; migration 9c2e6b4d1a70 replaces the CHECK again).
 
 
 class EvidenceObject(Base):
