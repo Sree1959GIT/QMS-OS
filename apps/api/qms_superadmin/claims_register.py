@@ -23,6 +23,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "U": "UPSTREAMS.md", "D": "DECISIONS.md", "H": "HANDOFF.md", "B": "BENCHMARK-PLAN.md",
         "A3": "adr/0003-auth-dev-identity.md", "A5": "adr/0005-provider-contract-and-egress.md", "L": "LOCAL-RUNTIME.md",
         "R": "ROADMAP.md", "X": "MVP1-EXIT.md", "DM": "DEMO.md", "X2": "MVP2-EXIT.md",
+        "X3": "MVP3-EXIT.md",
     }
     TEXT = {k: (docs_dir / v).read_text(encoding="utf-8").splitlines() for k, v in FILES.items()}
     # the register itself is not a claim source: search UPSTREAMS only above it
@@ -246,7 +247,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "`LICENSE` at the tag, read 2026-10-07; notices read 2026-10-09", "slice 3b; MVP-2")
     add(refs(("U", "| A27 | WeKnora")), "Services and images in WeKnora's `docker-compose.yml`", V,
         "`docker-compose.yml` at the tag, read 2026-10-07; which are optional profiles read 2026-12-10", "slice 3b; MVP-2")
-    add(refs(("U", "| A27 | WeKnora"), ("X2", "WeKnora's retrieval and ACL features are not verified (C-100)")),
+    add(refs(("U", "| A27 | WeKnora"), ("X2", "WeKnora's retrieval and ACL features are not verified (C-100)"),
+              ("X3", "WeKnora's retrieval and ACL features are still not verified (C-100)")),
         "WeKnora model defaults; retrieval and ACL features", N,
         "not researched (R-28: no Tier C claim for its own sake)", "slice 3b; MVP-2")
     add(refs(("U", "| Component (as stated) |")), "WeKnora's third-party notices and `licenses/` files", V,
@@ -266,13 +268,15 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "not researched (R-28)", "MVP-4")
     add(refs(("U", "| — | edge-tts")), "edge-tts `7.2.8` is LGPL-3.0 (one MIT file)", V, "`LICENSE` at the tag, read 2026-10-07",
         "only if an admin enables it (R-20)")
-    add(refs(("U", "| — | edge-tts"), ("D", "| R-20 | edge-tts |")),
+    add(refs(("U", "| — | edge-tts"), ("D", "| R-20 | edge-tts |"), ("X3", "edge-tts sends text to a Microsoft online service (C-108)")),
         "edge-tts sends text to a Microsoft online service", V, "`src/edge_tts/constants.py` and README at the tag, "
         "read 2026-10-07", "only if an admin enables it (R-20)")
-    add(refs(("U", "| A19 | Digital-Secretary |")), "Digital-Secretary version, licence and modules", V,
+    add(refs(("U", "| A19 | Digital-Secretary |"), ("X3", "nothing copied (C-109)")),
+        "Digital-Secretary version, licence and modules", V,
         "`LICENSE`, `pyproject.toml` and `antidote/channels/` at `7cf6701e`, read 2026-12-11 (R-114)",
         "MVP-3 slice 6")
-    add(refs(("U", "| A20 | Telegram Bot API |")), "Telegram Bot API terms; voice notes as files; outbound-only polling", N,
+    add(refs(("U", "| A20 | Telegram Bot API |"), ("X3", "outbound-only polling are not verified (C-110)")),
+        "Telegram Bot API terms; voice notes as files; outbound-only polling", N,
         "not researched (R-28)", "MVP-2 (text simulator), MVP-3")
 
     # ---- UPSTREAMS: Tier D and platform ----
@@ -412,7 +416,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "",
         "Every statement in `docs/` (this file, `ROADMAP.md`, `DECISIONS.md`, `HANDOFF.md`, `BENCHMARK-PLAN.md`, `adr/`,",
         "`LOCAL-RUNTIME.md`, `MVP1-EXIT.md` and `DEMO.md` (both since 2026-10-22), `MVP2-EXIT.md` (since 2026-12-10,",
-        "R-102); there is no README) that asserts a",
+        "R-102), `MVP3-EXIT.md` (since 2026-12-12, R-124); there is no README) that asserts a",
         "feature, capability, licence, version or behaviour of an",
         "upstream or service, at the line where it stands (regenerated with `qms_superadmin claims-register`; R-28).",
         "about QMS OS's own code are covered by its tests and are not listed. **Verified** names the source already in the",
