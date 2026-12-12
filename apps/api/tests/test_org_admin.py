@@ -39,6 +39,9 @@ ORG_ROUTES = {
     ("POST", f"{ORG}/agents/{{agent_id}}/revoke"), ("GET", f"{ORG}/access-preview/agents/{{agent_id}}"),
     # MVP-2 slice 7: attach or detach an approved role profile (R-92, R-101); neither deletes nor reactivates
     ("POST", f"{ORG}/agents/{{agent_id}}/role-profile"), ("POST", f"{ORG}/agents/{{agent_id}}/role-profile/detach"),
+    # MVP-4 slice 2: mailbox scope grants and revocations (R-127 A, R-142); scope rows only, never a message
+    ("GET", f"{ORG}/mailbox-scopes"), ("POST", f"{ORG}/mailbox-scopes"),
+    ("POST", f"{ORG}/mailbox-scopes/{{scope_id}}/revoke"),
 }
 
 
