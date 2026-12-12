@@ -1225,6 +1225,7 @@ from test_mail_sync import (  # noqa: E402,F401
     test_a_provider_that_stops_answering_mid_page_is_refused_and_keeps_committed_pages_only,
     test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored,
     test_a_scope_withdrawn_between_two_pages_stops_the_sync_before_the_next_page,
+    test_a_scope_withdrawn_while_the_cursor_expires_is_refused_before_the_full_listing,
     test_a_second_sync_that_read_the_same_cursor_version_is_refused_and_keeps_nothing,
     test_an_original_already_stored_with_a_lower_classification_is_refused_not_reused,
     test_an_outage_shows_a_degraded_state_and_refuses_the_sync,

@@ -253,7 +253,11 @@ def test_m3_an_expired_cursor_lists_the_mailbox_again_adds_only_what_is_missing_
     before = ms.state()
     assert _full(ms, sid)["batches"] == 0 and ms.state() == before    # reconciled: the next sync finds nothing
     with ms.session() as s:
-        assert [b.kind for b in s.scalars(select(MailSyncBatch).order_by(MailSyncBatch.id))] == ["delta"] + ["full"] * 3
+        batches = list(s.scalars(select(MailSyncBatch).order_by(MailSyncBatch.id)))
+        assert [b.kind for b in batches] == ["delta"] + ["full"] * 3
+        # the expired cursor stays held until the listing's last page commits with the new one
+        assert [b.cursor_after for b in batches] == ["fxc1.1.3", "fxc1.1.3", "fxc1.1.3",
+                                                    f"fxc1.2.{len(MP.FIXTURE_CHANGES)}"]
 
 
 # ---------- the cursor never advances past an uncommitted message ----------
@@ -323,6 +327,11 @@ def test_an_outage_shows_a_degraded_state_and_refuses_the_sync(ms):
     assert r.status_code == 503, r.text
     assert ms.events("mail.sync.refused") == [("mail.sync.refused", {"reason": "provider_unavailable"})]
     assert (ms.count(MailSyncMessage), ms.count(MailSyncBatch), ms.count(MailSyncCursor)) == (0, 0, 0)
+    assert (ms.provider.calls, ms.provider.fetches) == (0, 0)          # refused on its health, before any listing
+    for call in (lambda p: p.changes(MAILBOX, None), lambda p: p.full_listing(MAILBOX, None),
+                 lambda p: p.fetch(MAILBOX, "fx-msg-0001", "r1")):
+        with pytest.raises(MP.ProviderUnavailable):                   # and the provider itself answers nothing
+            call(ms.provider)
     ms.provider.outage = False                       # back up: the sync goes through, nothing retried by itself
     assert _full(ms, sid)["stored"] == DISTINCT_KEYS
     mine = ms.as_(OWNER).get(f"{MINE}/{sid}/sync").json()
@@ -368,9 +377,11 @@ def test_only_the_owner_of_an_active_scope_syncs_it(ms):
                              enrolled_by_id=ms.users["viewer"])
         s.add(agent)
         s.flush()
+        checks = ms.provider.health_checks
         with pytest.raises(NotFound):                # an agent of the owner gets no sync, not even in the service
             MS.sync(s, ms.store, ms.app.state.mail, agent, sid)
         s.rollback()
+        assert (ms.provider.health_checks, ms.provider.calls) == (checks, 0)   # refused before the provider is asked
     assert ms.count(MailSyncBatch) == 0
     assert ms.as_(OWNER).post(f"{MINE}/{sid}/opt-out").status_code == 200       # withdrawn: no sync any more
     assert (ms.sync(sid).status_code, ms.sync(sid).json()) == (404, missing)
@@ -392,6 +403,29 @@ def test_a_scope_withdrawn_between_two_pages_stops_the_sync_before_the_next_page
     ms.use(Withdrawing())
     assert ms.sync(sid).status_code == 404
     assert ms.count(MailSyncBatch) == 1 and ms.count(MailSyncMessage) == 3      # page 1 only
+
+
+def test_a_scope_withdrawn_while_the_cursor_expires_is_refused_before_the_full_listing(ms):
+    """The scope is read afresh at the start of every page: withdrawn during the call that finds the cursor expired,
+    the sync stops before it asks for the full listing."""
+    sid = ms.activate()
+    asked = []
+
+    class ExpiringWithdrawn(MP.SimulatedMailProvider):
+        def changes(self, mailbox, cursor):
+            with ms.session() as s:
+                s.get(MailboxScope, sid).opted_out_at = s.get(MailboxScope, sid).created_at
+                s.commit()
+            raise MP.CursorExpired("expired (test)")
+
+        def full_listing(self, mailbox, page_token):
+            asked.append(page_token)
+            return super().full_listing(mailbox, page_token)
+
+    ms.use(ExpiringWithdrawn())
+    assert ms.sync(sid).status_code == 404
+    assert asked == [] and ms.count(MailSyncBatch) == 0
+    assert [a for a, _ in ms.events("mail.sync.")] == ["mail.sync.cursor_expired"]
 
 
 def test_folders_outside_the_scope_are_neither_fetched_nor_stored(ms):
