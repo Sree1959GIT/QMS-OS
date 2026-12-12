@@ -13,7 +13,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   view 65`: MVP-3 slice 7, R-122; head `177550e`; squash-merged; the pull request's CI run 48841742574, all eight
   jobs `pass` with `gh pr checks 65`; `main` run 48918584390 on `c1634b8` in progress when read), on top of
   `7107b35` (pull request #64: MVP-3 slice 6, R-121). **R-122 Accepted** (Admin, 2026-12-12, via pull request
-  #65). Work in progress: branch `feat/mvp3-slice8` from `c1634b8`, slice 8 (see *Verified state*).
+  #65). Work in progress: branch `feat/mvp3-slice8` from `c1634b8`, slice 8, scope quoted (see *Verified state*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -34,6 +34,31 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; in progress; mode `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0010, *Slices*, row 8 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in the documentation commit that comes before the slice's code):
+  - Slice 8: "Admin web: review and approve actions on those screens (R-112 B)". Exit: "The actions call the
+    existing routes with a fresh step-up; the screen shows the full digest confirmed; the author's own action is
+    refused by the server (`self`) and shown as refused; browser tests for each refusal code. Not an exit item".
+  - From ADR 0010 (h), R-112, option B: "A, plus review and approve actions that call the existing step-up,
+    digest-bound routes; the screen shows the full digest the person confirms, and the server decides every refusal
+    (`self`, `not_qualified`, `delegation`, `digest_mismatch`) as today." Option C, not in MVP-3: "B, plus forms to
+    propose documents, skill versions and profiles." Recommendation: "**A then B, in two slices; C not in MVP-3.**
+    The screens add no authority: every rule stays in the API and its tests. Not an MVP-3 exit item." R-112
+    (Accepted, option A then B): "Security-relevant (new read routes). Does not change R-44, R-85, R-86, R-93 or
+    R-101".
+  - Owed by the Admin? ADR 0010 lists as owed: the B8 thresholds and a named model (only before R-105 or R-106
+    option A), the AGPL-3.0 judgement and image pulls (slice 9), read access for the R-114 review (before slice 6,
+    granted and used) and, for live Telegram, the terms, token storage and the exact bot. Slice 8 needs none of them:
+    screen actions on existing API routes, synthetic fixtures; no speech model, Telegram bot or token, image pull or
+    container. Slice 7 was not the last MVP-3 slice (slices 8 to 10 remain).
+  - The Admin's task (2026-12-12): exactly slice 8, nothing from later slices (no WeKnora spike, no exit evidence, no
+    proposal forms); synthetic fixtures and `simulated` providers only (no real speech models, Telegram tokens or
+    network calls, downloads or containers); R-108 strict (no transcript, Telegram message or agent output can
+    approve, release or sign anything); a decision ADR 0010 does not settle becomes the next R-number (Proposed)
+    with the conservative option; no retries, skipped tests, longer blind timeouts or weaker assertions; hand
+    mutations on the new checks.
 
 - **MVP-3 slice 7 (2026-12-11, on `feat/mvp3-slice7` from `7107b35`; merged as `c1634b8`, pull request #65,
   2026-12-12; R-122 Accepted with it; CI run 48841742574, all eight jobs `pass`; mode `test`, synthetic only).** Scope and exit, quoted from ADR 0010, *Slices*, row 7 (and the same row in *MVP-3 plan* in
