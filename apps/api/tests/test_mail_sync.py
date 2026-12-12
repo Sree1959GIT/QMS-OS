@@ -441,7 +441,7 @@ def test_folders_outside_the_scope_are_neither_fetched_nor_stored(ms):
 
 
 def test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored(ms, monkeypatch):
-    real = F.message("inquiry").replace(b"buyer.a@customer-a.example", b"buyer.a@customer-a.com")
+    real = F.message("inquiry").replace(b"buyer.a@customer-a.example", b"buyer.a@customer-a.invalid")
     bad = MP.Change("fx-real-0001", "r1", "Inbox")
     log = (MP.Change("fx-msg-0001", "r1", "Inbox"), bad, bad)
     original = MP.fixture_bytes
