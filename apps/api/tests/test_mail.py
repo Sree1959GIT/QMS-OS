@@ -422,9 +422,10 @@ def test_another_message_type_is_still_refused_by_the_store(mx):
 
 
 def test_a_mail_original_is_never_served_by_the_evidence_routes(mx, engine, clock):
-    """R-141: until mailbox scopes (R-127, slice 2), a stored mail original is the same 404 as a missing object on
-    both evidence routes, for every fixture person, while a text object of the same owner and class is readable
-    (both ``internal``, which every fixture role's evidence grant covers)."""
+    """R-141: a stored mail original is never read under the evidence grants: filed in no mailbox (so no mailbox
+    scope covers it, R-127, R-142), it is the same 404 as a missing object on both evidence routes, for every fixture
+    person, while a text object of the same owner and class is readable (both ``internal``, which every fixture
+    role's evidence grant covers). Reads through a scope: ``tests/test_mailbox_scopes.py``."""
     from conftest import _As
     from fastapi.testclient import TestClient
 

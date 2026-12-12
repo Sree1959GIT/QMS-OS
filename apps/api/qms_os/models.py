@@ -427,8 +427,10 @@ class PlatformPermission(Base):
 
 
 # ---------- grants (MVP-1 slice 3; R-31, R-43, R-44) ----------
-# Effective grants = role + project + resource classification. Mailbox scope and time-limited delegation are declared
-# here but always empty in MVP-1 (no write path; ``services/access.py`` ignores them, and a test asserts it).
+# Effective grants = role + project + resource classification. Time-limited delegation is declared here but always
+# empty (no write path; ``services/access.py`` ignores it, and a test asserts it). Mailbox scopes were declared empty
+# in MVP-1 (R-31) and decide mail reads only from MVP-4 slice 2 (R-127 A, R-142; ``services/mailbox.py``); they never
+# decide any other resource.
 # Rows are never deleted (D-14): a grant is revoked and a membership removed by setting a timestamp.
 
 class RoleGrant(Base):
@@ -456,12 +458,47 @@ class ProjectMember(Base):
 
 
 class MailboxScope(Base):
-    """Declared, empty in MVP-1 (R-31): an explicit mailbox scope granted to a person (spec line 53)."""
+    """An explicit mailbox scope (spec line 53): one person's mailbox, optionally only named folders. Declared, empty
+    in MVP-1 (R-31); from MVP-4 slice 2 (R-127 A, R-142) a scope is **active** only when an org admin granted it with
+    a fresh step-up (``granted_by_id``) **and** the mailbox owner (``user_id``) opted in (``opted_in_at``), and it has
+    been neither revoked nor withdrawn by the owner. Its content (owner, mailbox, folders) never changes after the
+    grant; revocation and withdrawal are final (a new grant adds a new row, D-14). At most one open (not revoked, not
+    withdrawn) scope per mailbox (partial unique index). ``folders`` is a sorted JSON list of folder names, or NULL for
+    the whole mailbox."""
     __tablename__ = "mailbox_scopes"
+    __table_args__ = (
+        Index("uq_mailbox_scopes_open_mailbox", "mailbox_ref", unique=True,
+              postgresql_where=text("revoked_at IS NULL AND opted_out_at IS NULL"),
+              sqlite_where=text("revoked_at IS NULL AND opted_out_at IS NULL")),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     mailbox_ref: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    # MVP-4 slice 2 (migration 3d8f1b6c5e27): nullable, so the MVP-1 shape stays valid; a row without a grant is never
+    # active
+    folders: Mapped[str | None] = mapped_column(Text)
+    granted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    opted_in_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    opted_out_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    revoked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+
+class MailboxMessage(Base):
+    """A stored mail original (``message/rfc822`` in ``evidence_objects``) filed in one folder of one mailbox (MVP-4
+    slice 2; R-127 A, R-142). Read only through an active mailbox scope covering that mailbox and folder
+    (``services/mailbox.py``). Written only by ``services.mailbox.file_message`` (tests; the fixture sync of slice 3
+    is the later writer); there is no route that writes it and no update or delete."""
+    __tablename__ = "mailbox_messages"
+    __table_args__ = (
+        UniqueConstraint("mailbox_ref", "folder", "sha256", name="uq_mailbox_messages_mailbox_folder_sha256"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mailbox_ref: Mapped[str] = mapped_column(String(200))
+    folder: Mapped[str] = mapped_column(String(100))
+    sha256: Mapped[str] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    filed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class Delegation(Base):
