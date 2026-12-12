@@ -13,8 +13,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   view 66`: MVP-3 slice 8, R-123; head `06190d5`; squash-merged; the pull request's CI run 48929205411, all eight
   jobs `pass` with `gh pr checks 66`; `main` run 48930263237 on `148e532` in progress when read), on top of
   `c1634b8` (pull request #65: MVP-3 slice 7, R-122; its `main` run 48918584390 `success`). **R-123 Accepted**
-  (Admin, 2026-12-12, via pull request #66). Work in progress: branch `feat/mvp3-slice9` from `148e532`,
-  documentation only; slice 9 (the WeKnora spike) waits for the Admin (see *Next tasks*).
+  (Admin, 2026-12-12, via pull request #66). Work in progress: branch `feat/mvp3-exit` from `a706282` (the R-123
+  documentation commit on `feat/mvp3-slice9`, kept), slice 10, the MVP-3 exit evidence (see *Verified state*).
+  **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
+  judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
 - Stage: MVP-0 declared met (R-29, Admin, 2026-10-13, on the narrow reading of the exit, R-28; evidence in *MVP-0
   exit evidence* in `docs/ROADMAP.md`). **MVP-1 declared met (R-82, Admin, 2026-12-07)** on the evidence in
@@ -29,13 +31,35 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   3 merged (pull request #61, `12dc6c7`; R-117 Accepted with it); slice 4 merged (pull request #62, `93507a0`; R-118 Accepted with it); slice 5 merged (pull request #63,
   `8fbaa57`; R-119 and R-120 Accepted with it); slice 6 merged (pull request #64, `7107b35`; R-121 Accepted with
   it); slice 7 merged (pull request #65, `c1634b8`; R-122 Accepted with it); slice 8 merged (pull request #66,
-  `148e532`; R-123 Accepted with it).
+  `148e532`; R-123 Accepted with it); slice 9 deferred by the Admin (2026-12-12; not started, not failed); slice 10
+  in progress on `feat/mvp3-exit`.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-3 slice 10 (2026-12-12, on `feat/mvp3-exit` from `a706282`; in progress; documentation, mode unchanged:
+  every MVP-3 component `simulated` or `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0010, *Slices*, row 10 (and the same row in *MVP-3 plan* in `docs/ROADMAP.md`)
+  before anything else of the slice was written (this quote is in the documentation commit that comes before
+  `docs/MVP3-EXIT.md`):
+  - Slice 10: "MVP-3 exit evidence (`docs/MVP3-EXIT.md`)", source "[ROADMAP]". Exit: "An evidence row per exit
+    criterion with test names, the PostgreSQL runs, CI runs and what is not verified; the Admin decides".
+  - The MVP-3 scope and exit it reports on (`docs/SPECIFICATION.md` line 164, quoted in ADR 0010, *Context*):
+    "Telegram voice using Digital-Secretary pattern; local ASR/TTS; two-dimensional answer (full text + brief spoken
+    explanation), human correction and provenance. Exit: spoken/typed numerical consistency, read-it mode, reboot
+    recovery."
+  - From ADR 0010, *Consequences*: "'Local ASR/TTS' is met as interfaces and `simulated` providers only; a measured
+    local model is a benchmark item gated by R-25, R-27 and B8. The exit review must say so plainly, as MVP-2's did
+    for WeKnora." And: "The screens (R-112) and the WeKnora spike (R-113) are in the plan but outside the exit, so the
+    exit does not wait for them."
+  - The Admin's task (2026-12-12): slice 10 now; slice 9 stays deferred until the Admin gives the AGPL-3.0 judgement
+    and approves the image list (deferred by the Admin, not failed); each MVP-3 exit criterion with its evidence
+    (pull requests #59 to #66, test names, CI runs) marked met, not met or accepted gap, plus the open items still
+    owed by the Admin; the MVP-3 declaration as the next R-number (Proposed), accepted when the Admin merges; nothing
+    claimed that is not verified.
 
 - **MVP-3 slice 8 (2026-12-12, on `feat/mvp3-slice8` from `c1634b8`; merged as `148e532`, pull request #66,
   2026-12-12; R-123 Accepted with it; CI run 48929205411, all eight jobs `pass`; mode `test`, synthetic only).**
@@ -1042,7 +1066,8 @@ No dates or delivery commitments have been made. See *MVP-2 plan* in `docs/ROADM
 8. Done: pull request #64 merged (`7107b35`; MVP-3 slice 6; R-121 Accepted).
 9. Done: pull request #65 merged (`c1634b8`; MVP-3 slice 7; R-122 Accepted).
 10. Done: pull request #66 merged (`148e532`; MVP-3 slice 8; R-123 Accepted).
-11. Slice 9 (the WeKnora spike, R-16 option B, R-113 A) waits for the Admin: it starts only after the three
+11. Slice 9 (the WeKnora spike, R-16 option B, R-113 A): **deferred by the Admin (2026-12-12), not failed**; it
+   stays deferred until the Admin gives the AGPL-3.0 judgement and approves the image list. It starts only after the three
    conditions in ADR 0010 (i): the re-pin of WeKnora with the images, digests and licences re-read and recorded; the
    Admin's AGPL-3.0 judgement (ParadeDB, EbookLib) for a local, unmodified evaluation; the Admin's authorisation of
    the exact image pulls. Not an MVP-3 exit item (R-113).
