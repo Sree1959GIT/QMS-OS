@@ -48,8 +48,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 3 (2026-12-12, on `feat/mvp4-slice3` from `9d5054c`; in progress; mode `simulated`, synthetic
-  only).**
+- **MVP-4 slice 3 (2026-12-12, on `feat/mvp4-slice3` from `9d5054c`; pull request to `main`, not merged; mode
+  `simulated`, synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 3 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
   - Slice 3: "Mail sync, cursors and replay", decisions "R-128 A", source "[SPEC] [SPEC journey 6]". Exit: "M1 to M3
@@ -74,6 +74,77 @@ Each item says how it was verified.
     in slice 3 only as far as no proposal exists to duplicate; outbox replay (slice 7); the complaint journey
     (slice 11); any live provider (slice 14, gated). Nothing in slice 3 needs an item ADR 0011 marks as owed by the
     Admin.
+  - Built (commits `f12d291`, `0781d02`): `qms_os/mail/provider.py`, the `MailProvider` interface (changes since a
+    cursor, a full listing, fetch by stable message id and revision, health) and the `simulated` fixture provider
+    (the same ten changes for any synthetic mailbox, pages of three: one change delivered twice, one revision with
+    the same bytes, one whose bytes differ; switches to replay, expire every cursor, be down and stall a fetch;
+    `QMS_SIMULATED_MAIL_FAULTS` = `outage` and/or `stall-after-N` in demo or test mode only; the registry refuses any
+    provider that is not `simulated`). `qms_os/services/mail_sync.py`: the owner of an active scope syncs it; one
+    provider page per transaction with its originals, filings, records, batch row and cursor; compare-and-set on the
+    cursor's version (409 for a second sync); one record per (provider, mailbox, message id, revision) under the
+    unique key `uq_mail_sync_messages_key`, a recorded key never fetched again; folders outside the scope neither
+    fetched nor stored; the scope read afresh before every page and locked and checked again before the page
+    commits; `CursorExpired` gives a full listing applied under the same rules, the expired cursor held until the
+    listing's last page, `mail.sync.cursor_expired` and `mail.sync.reconciled` recorded; refusals audited as
+    `mail.sync.refused` with a reason kept out of the body. Routes `POST`/`GET /api/v1/mailbox-scopes/{id}/sync`
+    (the owner; counts only) and `GET /api/v1/mail-sync/status` (any signed-in human; the degraded state).
+    Migration `5b9e2d7c4a18` (additive: `mail_sync_cursors`, `mail_sync_batches`, `mail_sync_messages`, with unique
+    keys and CHECK constraints). Choices ADR 0011 leaves open: **R-143 (Proposed)**. Tests:
+    `apps/api/tests/test_mail_sync.py` (22 tests; 20 also on PostgreSQL from `test_postgres.py`, with the migration's
+    upgrade test), `apps/api/tests/test_mail_sync_restart_pg.py` (PostgreSQL); the reviewed lists in
+    `tests/test_mail.py` (the mail package's files and imports) and `tests/test_mailbox_scopes.py` (the mail routes)
+    extended for the new module and routes.
+  - The exit, criterion by criterion: "M1 to M3 ... one stored message per (provider, mailbox, message id, revision)
+    and no second proposal": `test_m1_a_change_delivered_twice_is_recorded_and_stored_once`,
+    `test_two_revisions_with_the_same_bytes_are_two_records_of_one_original`,
+    `test_m2_a_replayed_cursor_stores_nothing_new_also_after_a_restart`,
+    `test_m3_an_expired_cursor_lists_the_mailbox_again_adds_only_what_is_missing_and_records_it`; no proposal exists
+    before slice 4 and the sync writes none (`test_mail_text_reaches_no_authority_and_the_sync_imports_none`: the only
+    events a sync writes are `evidence.stored` and `mailbox.message_filed`). "a stop and restart of the API process
+    in the middle of a sync": `test_a_stop_in_the_middle_of_a_sync_loses_only_the_open_page_and_the_restarted_sync_resumes_once`
+    (PostgreSQL, the real server killed with `Popen.kill` while page 2 waits inside its transaction: page 1 and its
+    cursor kept, page 2 not, its original's bytes in the store with no row; the restarted server resumes, nothing
+    lost or twice; a further kill and restart stores nothing new; then the outage). "the cursor never advances past
+    an uncommitted message":
+    `test_a_crash_mid_page_keeps_committed_pages_only_and_the_next_sync_resumes_without_loss_or_duplicates`,
+    `test_a_provider_that_stops_answering_mid_page_is_refused_and_keeps_committed_pages_only`,
+    `test_a_second_sync_that_read_the_same_cursor_version_is_refused_and_keeps_nothing`. "the fixture provider's
+    outage shows a degraded state": `test_an_outage_shows_a_degraded_state_and_refuses_the_sync`,
+    `test_no_provider_or_no_store_is_a_degraded_state_too`, and run 4 of the restart test.
+  - Hand mutations (28, each applied alone to `services/mail_sync.py` or `mail/provider.py`, `tests/test_mail_sync.py`
+    run on SQLite, the file restored): first pass 22 caught; the 6 survivors were M10 (no `expire_all` at the start of
+    a page), M11 (the cursor read without `populate_existing`), M12 (an agent let through the owner check; refused
+    later by another check), M15 (no health check before listing; refused later by the listing), M20 (a full-listing
+    page clearing the held cursor) and P05 (the provider answering in an outage). New assertions (`0781d02`) catch
+    M10, M12, M15, M20 and P05 on the rerun: **27 of 28 caught**. M11 is not caught and is equivalent while the
+    `expire_all` stays (the cursor is always read after it in the same page). Caught in the first pass: the key
+    check removed, the version condition and the row-count check of the compare-and-set, a commit after every
+    message, the cursor committed before its page, the reconciliation not recorded or miscounted, the folder check,
+    the scope re-check before commit, the owner-only check, a refused message not recorded, a lower classification
+    reused, the degraded effect, an empty page writing a batch, the first-cursor conflict, a malformed change
+    accepted, a non-synthetic message stored, the store check, cursors that never expire, replay ignored, a
+    non-simulated provider registered, faults in operational mode, a full listing of every change. Not run on
+    PostgreSQL.
+  - Gates (2026-12-12, on `0781d02`, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH` under it,
+    `QMS_E2E_PYTHON` the project venv):
+    - SQLite: on `f12d291` before its two reviewed-list updates, `2 failed, 1451 passed, 38 skipped` (the mail
+      package's file list and the mail route list); after them, on `0781d02`: `1454 passed, 38 skipped`.
+    - PostgreSQL marker: on the slice code before the route-list update, `1 failed, 645 passed` (the same route
+      list); on `0781d02`: `647 passed, 1488 deselected in 1188.31s`.
+    - PostgreSQL full: `2135 passed, 7 warnings in 2341.47s`.
+    - Admin web (no admin web change): lint and typecheck clean; component tests `122 passed` in 11 files; build
+      passed.
+    - Browser tests: `15 passed (4.2m)`.
+    - ruff clean; mypy 124 files clean (one `annotation-unchecked` note on `mail/provider.py`); image digest check 0
+      problems.
+    - Claims register refreshed and housekeeping 0 findings (after this results commit).
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/mail`, `apps/api/qms_os/services`,
+      `apps/api/qms_os/api`, `apps/api/migrations/versions`, `apps/api/tests`, `docs`) and `git` on
+      `9d5054c..HEAD`: no leaks found.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; a
+      live mail provider (slice 14, gated).
 
 - **MVP-4 slice 2 (2026-12-12, on `feat/mvp4-slice2` from `fc23f2a`; merged as `9d5054c`, pull request #70,
   2026-12-12 13:35:46 UTC; R-142 Accepted with it; CI run 48970941006, all eight jobs `pass`; mode `test`, synthetic
@@ -1300,6 +1371,8 @@ Each item says how it was verified.
   #69, merged as `fc23f2a`).
 - **R-142 (mailbox scope and mail read choices, MVP-4 slice 2):** Accepted (Admin, 2026-12-12, via pull request
   #70, merged as `9d5054c`).
+- **R-143 (mail sync, cursor and replay choices, MVP-4 slice 3):** Proposed (Claude Code, 2026-12-12); Accepted
+  only if the Admin merges the slice's pull request.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1369,7 +1442,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 16. Done: pull request #70 merged (`9d5054c`; MVP-4 slice 2, mailbox scopes and consent; grant-governed mail
    reads; R-142 Accepted).
 17. MVP-4 slice 3 (mail sync, cursors and replay, R-128 A): on `feat/mvp4-slice3` from `9d5054c`, pull request to
-   `main`; the Admin reviews and merges.
+   `main`; the Admin reviews and merges. R-143 is Proposed and is Accepted only with that merge.
 
 ## Binding design decisions
 
