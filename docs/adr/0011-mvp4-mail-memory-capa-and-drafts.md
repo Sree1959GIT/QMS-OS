@@ -1,7 +1,8 @@
 # ADR 0011 — MVP-4: fixture mail, isolated memory banks, routing, complaint and CAPA flow, external drafts
 
-- Status: **Proposed** (Claude Code, 2026-12-12). Nothing here is decided until the Admin chooses an option for each
-  decision R-125 to R-140 in `docs/DECISIONS.md` (all **Proposal**) and merges the pull request that adds this file.
+- Status: **Accepted when pull request #68 merges** (decided by the Admin, 2026-12-12). Proposed by Claude Code on
+  2026-12-12; the Admin chose the recommended option, A, for every decision R-125 to R-140 (see *Admin's choices*).
+  This ADR and those rows in `docs/DECISIONS.md` become Accepted, with those options, when pull request #68 merges.
   No code has been written for MVP-4.
 - Related:
   - `docs/SPECIFICATION.md`: section 12, MVP-4 (line 166) and the release blockers (line 172); section 6 (mail,
@@ -65,7 +66,31 @@ So MVP-4, as proposed, shows its three exit criteria with QMS-owned code on synt
 `test`. The live mail provider, Hindsight, Laya and WeKnora are each a gated slice or an accepted gap, decided by the
 Admin, and none of them is exit evidence.
 
-## Decision summary (recommended options; Proposal)
+## Admin's choices (2026-12-12; Accepted when pull request #68 merges)
+
+The Admin took option A, the recommended conservative option, for each decision. Sections (a) to (o) keep their
+options and recommendations; the rows in `docs/DECISIONS.md` record the same choices.
+
+| Decision | Option chosen | In short |
+|---|---|---|
+| R-125 plan and exit | A | Seventeen slices; exit on synthetic fixtures; live provider, Hindsight, Laya, WeKnora outside the exit |
+| R-126 (a) mail fixtures | A | Synthetic `message/rfc822` originals; standard-library parser; HTML never rendered |
+| R-127 (b) mailbox scopes | A | Grant with step-up and the owner's opt-in; otherwise 404, no snippet |
+| R-128 (c) sync and replay | A | Fixture provider with cursors; idempotent on message id and revision; reconciling resync |
+| R-129 (d) facts from mail | A | Rule-based proposals only; mail grants nothing |
+| R-130 (e) dual control | A | Two different account admins, digest-bound, before any live connector |
+| R-131 (f) live mail provider | A | Gated slice outside the exit; one dedicated synthetic test mailbox |
+| R-132 (g) memory banks | A | QMS-owned, server-derived bank ids; Hindsight a gated evaluation |
+| R-133 (h) vault sync | A | One-way derived export |
+| R-134 (i) routing | A | Rules router after the policy gates; Laya not installed |
+| R-135 (j) complaint and CAPA | A | New records, section 9 states, three different people |
+| R-136 (k) external drafts | A | Digest-bound human review; outbox; `simulated` sender |
+| R-137 (l) role pack | A | Two profiles and generic skills; no agent runtime |
+| R-138 (m) screens | A | Drafts, complaint and CAPA, mailbox scope screens; not exit items |
+| R-139 (n) WeKnora spike | A | Gated slice 15, outside the exit |
+| R-140 (o) other MVP-3 items | A | Placed as in (o); mail stays the one live provider |
+
+## Decision summary (chosen options)
 
 1. **R-125** Adopt this plan; the three exit criteria are read as the testable statements in *Exit criteria* below;
    the live provider and the upstream evaluations are outside the exit. [SPEC] [ROADMAP]
@@ -446,5 +471,6 @@ Application clock 2026-12-01, as ADR 0009 (h). Addresses and names are fictional
 
 ## Open questions for the Admin
 
-The sixteen decisions R-125 to R-140, each with options and a recommendation in `docs/DECISIONS.md`. Anything marked
-"Needs the Admin" above is owed only before the slice it gates.
+None for the decisions above: the Admin's choices are recorded in *Admin's choices* and in rows R-125 to R-140
+(Accepted when pull request #68 merges). Still open, and owed only before the slice each gates: every item marked
+"Needs the Admin" above and under *Carried prerequisites*.

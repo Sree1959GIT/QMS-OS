@@ -50,8 +50,10 @@ Each item says how it was verified.
   each with options, a recommended option and the reason, and every item that needs the Admin marked; *MVP-4 plan*
   added to `docs/ROADMAP.md`, whose MVP-4 row now includes the router the specification names (line 166: "Laya router
   with rules fallback", left out of the row before). Sources read first: `CLAUDE.md`, this file, `docs/ROADMAP.md`,
-  `docs/MVP3-EXIT.md`, ADR 0010, rows R-103 to R-124, and `docs/SPECIFICATION.md` sections 1 to 14. Nothing in the
-  plan is decided; no code, migration, route, image, model or credential was touched.
+  `docs/MVP3-EXIT.md`, ADR 0010, rows R-103 to R-124, and `docs/SPECIFICATION.md` sections 1 to 14. Third commit:
+  the Admin's choices (2026-12-12, in the Claude Code session): **option A for every decision R-125 to R-140**,
+  recorded in the rows and in ADR 0011's *Admin's choices*; ADR 0011 and the rows become Accepted when pull request
+  #68 merges. No code, migration, route, image, model or credential was touched.
 
 - **MVP-3 slice 10 (2026-12-12, on `feat/mvp3-exit` from `a706282`; merged as `ac3093f`, pull request #67,
   2026-12-12 06:38:33 UTC; R-124 Accepted with it, MVP-3 declared met; CI run 48940594013, all eight jobs `pass`;
@@ -1059,8 +1061,9 @@ Each item says how it was verified.
 - **R-124 (MVP-3 exit declared met, slice 10):** Accepted (Admin, 2026-12-12, via pull request #67, merged as
   `ac3093f`): MVP-3 declared met, slice 9 an open item. Evidence in `docs/MVP3-EXIT.md`, which lists what is still
   owed by the Admin (still open).
-- **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Proposal (Claude Code, 2026-12-12), on `docs/mvp4-plan`;
-  the Admin decides each. Needs the Admin, by decision: R-130 two real account admins for real use; R-131 the mail
+- **MVP-4 decision pack (ADR 0011, R-125 to R-140):** decided by the Admin on 2026-12-12, option A for each
+  (pull request #68, `docs/mvp4-plan`); Accepted when pull request #68 merges. Still owed by the Admin, by decision,
+  only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
   backend, app registration and tenant consent, a dedicated synthetic test mailbox, token storage, the provider's
   terms, an egress entry and authorisation of the exact mailbox; R-132 image pulls and an embedding model for the
   Hindsight slice; R-134 only for option B (the *Scope statement* lifted for Laya, licence, weights, a model run);
@@ -1120,8 +1123,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 13. The Admin decides the branch clean-up proposal in *Open decisions* (now also `feat/mvp2-retrieval`,
    `fix/e2e-webserver-segfault`, `feat/mvp2-cited-answers` and `feat/mvp2-simulator`, squash-merged as pull requests
    #51 to #54).
-14. The Admin reviews the MVP-4 plan pull request (`docs/mvp4-plan`: ADR 0011 and R-125 to R-140) and answers each
-   decision; Claude Code records the choices on that branch before it merges. No MVP-4 slice starts before then.
+14. The Admin merges pull request #68 (`docs/mvp4-plan`: ADR 0011 and R-125 to R-140, option A for each, decided
+   2026-12-12), which accepts them. No MVP-4 slice starts before then; slice 1 (mail fixtures, originals and parser,
+   R-126 A) is first in the proposed order.
 
 ## Binding design decisions
 
