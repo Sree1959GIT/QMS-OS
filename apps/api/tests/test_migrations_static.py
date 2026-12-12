@@ -47,6 +47,11 @@ REVIEWED_CHANGES = {
         ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
         ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
     },
+    # R-126 A, R-141 (the same review as R-94): the CHECK constraint is replaced by a superset adding message/rfc822
+    "9c2e6b4d1a70_mail_originals.py": {
+        ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+        ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
+    },
 }
 DESTRUCTIVE_SQL = re.compile(r"\b(drop\s+table|drop\s+schema|delete\s+from|truncate)\b", re.I)
 
@@ -193,3 +198,6 @@ def test_the_reviewed_mime_change_only_adds_the_docx_type():
     voice = values(check_sql(trees["a7e3c5d29f14_voice_events_and_transcripts.py"], "create_check_constraint"))
     assert voice - after == {"audio/ogg"}                       # R-107 A, R-115: one audio type, nothing else
     assert after <= voice
+    mail = values(check_sql(trees["9c2e6b4d1a70_mail_originals.py"], "create_check_constraint"))
+    assert mail - voice == {"message/rfc822"}                   # R-126 A, R-141: one mail type, nothing else
+    assert voice <= mail

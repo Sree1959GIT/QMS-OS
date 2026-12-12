@@ -22,6 +22,7 @@ from .contract import (
     AUDIO_MAX_BYTES,
     DOCX,
     HASH_RE,
+    MAIL,
     MAX_BYTES,
     MIME_TYPES,
     OGG,
@@ -71,6 +72,13 @@ def check_content(data: bytes, mime: str) -> None:
             docx_preflight(data)
         except ParseRefused as e:
             raise RuleViolation(f"the DOCX is refused: {e}") from None
+        return
+    if mime == MAIL:                             # R-126 A, R-141: the whole message parses; .example addresses only
+        from ..mail.parser import MailRefused, parse, require_synthetic
+        try:
+            require_synthetic(parse(data))
+        except MailRefused as e:
+            raise RuleViolation(f"the message is refused ({e.reason}): {e}") from None
         return
     if mime == OGG:                              # R-107 A, R-115: the container header only; nothing is decoded
         if len(data) > AUDIO_MAX_BYTES:
@@ -125,11 +133,13 @@ def store_object(s: Session, store: EvidenceStore, *, data: bytes, mime: str, ow
 
 
 def readable_object(s: Session, user: User, sha256: str) -> EvidenceObject:
-    """The metadata row, or the same 404 whether the hash is malformed, unknown or not readable (R-44, R-53)."""
+    """The metadata row, or the same 404 whether the hash is malformed, unknown or not readable (R-44, R-53). A mail
+    original is never served here, whatever the grants (R-141): mail is read only through mailbox scopes (R-127,
+    MVP-4 slice 2), so until then it is the same 404 as a missing object."""
     if not isinstance(sha256, str) or not HASH_RE.fullmatch(sha256):
         raise NotFound(NOT_FOUND)
     row = s.get(EvidenceObject, sha256)
-    if row is None or not ACC.decide(ACC.effective_access(s, user), ACC.evidence_resource(row)):
+    if row is None or row.mime == MAIL or not ACC.decide(ACC.effective_access(s, user), ACC.evidence_resource(row)):
         raise NotFound(NOT_FOUND)
     return row
 

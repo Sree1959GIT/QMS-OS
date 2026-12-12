@@ -1048,12 +1048,56 @@ def test_voice_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
     require_schema_at_head(pg)
 
 
+def test_mail_originals_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration 9c2e6b4d1a70 (R-126 A, R-141), up from a7e3c5d29f14: an evidence row of type message/rfc822 is
+    refused before it and accepted after it (the replaced CHECK); another message type still is not; the downgrade
+    raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    row = text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, stored_at) "
+               "values (:h, 1, :m, :u, 'confidential', true, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "a7e3c5d29f14")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(row, {"h": "a" * 64, "m": "message/rfc822", "u": user})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "9c2e6b4d1a70")
+            conn.execute(row, {"h": "a" * 64, "m": "message/rfc822", "u": user})
+            conn.execute(row, {"h": "c" * 64, "m": "audio/ogg", "u": user})
+        for mime in ("message/partial", "text/html"):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(row, {"h": "b" * 64, "m": mime, "u": user})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "a7e3c5d29f14")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "9c2e6b4d1a70"
+            assert conn.scalar(text("select count(*) from evidence_objects")) == 2
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
     test_a_write_is_committed_before_its_response_starts,
     test_no_route_or_dependency_takes_get_session_except_through_db_session,
     test_the_ordering_check_tells_the_two_scopes_apart,
+)
+
+# Mail originals in the evidence store (MVP-4 slice 1; R-126 A, R-141): the same tests on PostgreSQL (the replaced
+# CHECK constraint, storing once by hash, refusal before anything is stored, the 404 on the evidence routes).
+from test_mail import (  # noqa: E402,F401
+    mx,
+    test_a_mail_original_is_never_served_by_the_evidence_routes,
+    test_a_refused_original_is_refused_before_anything_is_stored,
+    test_another_message_type_is_still_refused_by_the_store,
+    test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
 )
 
 # The review and approve actions on the admin web's record screens (MVP-3 slice 8; R-112 B, R-123): the same tests on
