@@ -77,10 +77,13 @@ class AuditedRefusal(ServiceError):
     ``public_reason`` (MVP-3 slice 8, R-123) puts the ``reason`` code in the response body as well, so that the
     admin web can show which refusal the server decided. Only the review and approval refusals of documents, skill
     versions and role profiles set it, and their routes read the target first (a record the caller may not read is
-    the 404 of a missing one, with no reason); only the codes in ``PUBLIC_REFUSAL_REASONS`` may be made public."""
+    the 404 of a missing one, with no reason); only the codes in ``PUBLIC_REFUSAL_REASONS`` may be made public. The
+    complaint and CAPA transitions (MVP-4 slice 6, R-146) read their target first too and add ``stale_version``,
+    ``wrong_state``, ``not_verified`` and ``capa_open``."""
 
     PUBLIC_REFUSAL_REASONS = frozenset({"self", "not_qualified", "delegation", "digest_mismatch",
-                                        "source_not_approved", "skill_not_approved"})
+                                        "source_not_approved", "skill_not_approved",
+                                        "stale_version", "wrong_state", "not_verified", "capa_open"})
 
     def __init__(self, status_code: int, message: str, *, actor: User, action: str, entity: str,
                  entity_id: int | None, reason: str, public_reason: bool = False):

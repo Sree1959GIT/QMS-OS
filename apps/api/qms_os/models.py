@@ -1677,3 +1677,128 @@ for _stmt in VOICE_IMMUTABLE_PG:
     event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
 for _stmt in VOICE_IMMUTABLE_SQLITE:
     event.listen(_skill_trigger_table(_stmt), "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
+
+
+# ---------- complaints and CAPAs (MVP-4 slice 6; ADR 0011 (j); R-135 A, R-146) ----------
+# Written only by ``complaints/service.py``, one signed-in human's transition at a time: each changes the record's
+# status and fields, raises its ``version`` by one and adds one ``work_item_transitions`` row in the same transaction
+# (unique per item and version, so two writers with the same expected version cannot both commit). Nothing is deleted
+# (D-14). No trigger (as R-143, R-144): that a record changes only through a transition and that a transition row is
+# never updated are rules of the application and its tests. The audit module's ``corrective_actions`` is unchanged.
+
+WORK_ITEM_STATES = ("'detected', 'triaged', 'proposed', 'evidence_checked', 'human_review', 'approved', "
+                    "'rejected', 'executed', 'independently_verified', 'closed', 'rework', 'blocked'")
+WORK_ITEM_BLOCKABLE = ("'detected', 'triaged', 'proposed', 'evidence_checked', 'human_review', 'approved', "
+                       "'rejected', 'executed', 'independently_verified', 'rework'")
+
+
+def _work_item_checks(table: str) -> tuple:
+    return (
+        CheckConstraint(f"status IN ({WORK_ITEM_STATES})", name=f"ck_{table}_status"),
+        CheckConstraint("version >= 1", name=f"ck_{table}_version"),
+        CheckConstraint("(status = 'blocked' AND blocked_from IS NOT NULL AND "
+                        f"blocked_from IN ({WORK_ITEM_BLOCKABLE})) OR "
+                        "(status <> 'blocked' AND blocked_from IS NULL)", name=f"ck_{table}_blocked"),
+    )
+
+
+class Complaint(Base):
+    """A customer complaint (R-135 A): registered by a signed-in person with at least one evidence link
+    (``complaint_evidence``), then moved through the section 9 states by humans only (``complaints/service.py``). It may
+    raise CAPAs; it closes only after independent verification and once every CAPA it raised is closed."""
+    __tablename__ = "complaints"
+    __table_args__ = _work_item_checks("complaints")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24))
+    summary: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str] = mapped_column(Text)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    proposal: Mapped[str | None] = mapped_column(Text)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    blocked_from: Mapped[str | None] = mapped_column(String(24))
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class Capa(Base):
+    """A corrective and preventive action raised from a complaint (R-135 A), with the same states and rules: its
+    owner, its approver and its independent verifier are three different people; it closes only after independent
+    verification."""
+    __tablename__ = "capas"
+    __table_args__ = _work_item_checks("capas")
+    id: Mapped[int] = mapped_column(primary_key=True)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(24))
+    summary: Mapped[str] = mapped_column(String(300))
+    detail: Mapped[str] = mapped_column(Text)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    proposal: Mapped[str | None] = mapped_column(Text)
+    due_date: Mapped[date | None] = mapped_column(Date)
+    blocked_from: Mapped[str | None] = mapped_column(String(24))
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    closed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class ComplaintEvidence(Base):
+    """One link from a complaint to the evidence it rests on, fixed at registration: a stored mail message, a chat
+    simulator event, a voice event or a document revision, with the SHA-256 that pins its content. A link grants
+    nothing: the evidence is still read only through its own rule."""
+    __tablename__ = "complaint_evidence"
+    __table_args__ = (
+        UniqueConstraint("complaint_id", "kind", "ref_id", name="uq_complaint_evidence_link"),
+        CheckConstraint("kind IN ('mail_message', 'channel_event', 'voice_event', 'document_revision')",
+                        name="ck_complaint_evidence_kind"),
+        CheckConstraint("length(sha256) = 64", name="ck_complaint_evidence_sha256"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"))
+    kind: Mapped[str] = mapped_column(String(24))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64))
+
+
+class WorkItemTransition(Base):
+    """One human transition of a complaint or a CAPA (section 9): the actor, the authority they acted on, the time,
+    the expected version and the resulting one, the digest of the record they confirmed, the exact payload (canonical
+    JSON) and its digest, and the digest of the record it left. ``register`` (a complaint) and ``raise`` (a CAPA)
+    start at expected version 0; every other row continues its item's versions one by one."""
+    __tablename__ = "work_item_transitions"
+    __table_args__ = (
+        UniqueConstraint("item_kind", "item_id", "version", name="uq_work_item_transitions_version"),
+        CheckConstraint("item_kind IN ('complaint', 'capa')", name="ck_work_item_transitions_kind"),
+        CheckConstraint("authority IN ('registrant', 'MA', 'owner', 'verifier')",
+                        name="ck_work_item_transitions_authority"),
+        CheckConstraint("version = expected_version + 1", name="ck_work_item_transitions_version"),
+        CheckConstraint("(expected_version = 0 AND action IN ('register', 'raise') AND from_status IS NULL "
+                        "AND confirmed_digest IS NULL) OR (expected_version >= 1 AND action NOT IN ('register', "
+                        "'raise') AND from_status IS NOT NULL AND confirmed_digest IS NOT NULL)",
+                        name="ck_work_item_transitions_start"),
+        CheckConstraint("length(payload_digest) = 64 AND length(result_digest) = 64",
+                        name="ck_work_item_transitions_digests"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_kind: Mapped[str] = mapped_column(String(16))
+    item_id: Mapped[int] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(24))
+    from_status: Mapped[str | None] = mapped_column(String(24))
+    to_status: Mapped[str] = mapped_column(String(24))
+    expected_version: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    authority: Mapped[str] = mapped_column(String(16))
+    machine: Mapped[str] = mapped_column(String(16))
+    confirmed_digest: Mapped[str | None] = mapped_column(String(64))
+    payload_json: Mapped[str] = mapped_column(Text)
+    payload_digest: Mapped[str] = mapped_column(String(64))
+    result_digest: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
