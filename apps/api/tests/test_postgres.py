@@ -1267,6 +1267,20 @@ from test_mail import (  # noqa: E402,F401
     test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
 )
 
+# The rules router after the policy gates (MVP-4 slice 5; R-134 A, R-145): the gates read the principal on PostgreSQL,
+# a refused request never reaches the router, a route writes nothing but its audit event.
+from test_routing import (  # noqa: E402,F401
+    rt,
+    test_a_request_a_gate_refuses_never_reaches_the_router,
+    test_a_request_the_rules_do_not_match_goes_to_retrieval_or_a_human,
+    test_a_route_grants_assigns_creates_or_sends_nothing,
+    test_an_agent_gets_its_persons_route_and_its_ceiling_is_unchanged,
+    test_each_fixture_request_gets_the_expected_typed_route,
+    test_the_audit_trail_never_holds_the_requests_text,
+    test_the_gates_run_in_their_order_and_the_first_refusal_decides,
+    test_words_in_other_forms_are_statements_and_pass_the_high_risk_gate,
+)
+
 # Rule-based proposals from mail (MVP-4 slice 4; R-129 A, R-144): the module on PostgreSQL (one set of proposals
 # under the unique constraint, derived in the sync's page transaction; the reads through the scope; the owner's
 # decision once; nothing else changes); the API process stopped mid-sync is tests/test_mail_sync_restart_pg.py.
