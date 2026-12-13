@@ -13,7 +13,10 @@ fifth fetch (``QMS_SIMULATED_MAIL_FAULTS=stall-after-4``): the first page (three
 cursor, the second page has stored one original's bytes in the content store and is waiting inside its open
 transaction when the server is stopped **abruptly** (``Popen.kill``). The server is started again on the same
 database and store, without the stall, and syncs again; then once more after another abrupt stop (case M2 after a
-restart); then in an outage (the degraded state). The test process prepares the database (migration, synthetic
+restart); then in an outage (the degraded state). From MVP-4 slice 4 (R-129 A, R-144) the proposals the rules
+``mail-facts/1`` draw from each stored message are counted too: they commit with their page, so the killed page
+leaves none and the restarted sync writes each set once ("no second proposal"). The test process prepares the
+database (migration, synthetic
 fixture, the mailbox scope granted and opted into through ``services.mailbox``, server-side sessions issued with the
 server's key) and reads it; it never writes a sync row itself. The database URL is never printed."""
 from __future__ import annotations
@@ -42,13 +45,16 @@ from qms_os.auth.keys import SecretBox, git_work_tree_of, load_key_file  # noqa:
 from qms_os.db import make_engine, make_sessionmaker  # noqa: E402
 from qms_os.evidence import local as L  # noqa: E402
 from qms_os.fixtures import load  # noqa: E402
+from qms_os.mail import facts as FX  # noqa: E402
 from qms_os.mail import fixtures as F  # noqa: E402
+from qms_os.mail import parser as P  # noqa: E402
 from qms_os.mail import provider as MP  # noqa: E402
 from qms_os.models import (  # noqa: E402
     ORG_ADMIN,
     AuditEvent,
     EvidenceObject,
     MailboxMessage,
+    MailProposal,
     MailSyncBatch,
     MailSyncCursor,
     MailSyncMessage,
@@ -65,6 +71,15 @@ WITHIN_S = 60.0
 ALL_KEYS = sorted((MP.SIMULATED_MAIL_ID, MAILBOX, m, r) for m, r in MP.FIXTURE_KEYS)
 FIRST_PAGE = sorted((MP.SIMULATED_MAIL_ID, MAILBOX, c.message_id, c.revision) for c in MP.FIXTURE_CHANGES[:3])
 DISTINCT_BYTES = len({MP.fixture_bytes(m, r) for m, r in MP.FIXTURE_KEYS})
+
+
+def _proposals(raws) -> list[tuple[str, str, int, int]]:
+    return sorted((P.parse(r).original_sha256, f.kind, f.start, f.end) for r in set(raws)
+                  for f in FX.extract(P.parse(r)))
+
+
+FIRST_PAGE_PROPOSALS = _proposals(MP.fixture_bytes(c.message_id, c.revision) for c in MP.FIXTURE_CHANGES[:3])
+ALL_PROPOSALS = _proposals(MP.fixture_bytes(m, r) for m, r in MP.FIXTURE_KEYS)
 
 
 class Rig:
@@ -128,7 +143,9 @@ class Rig:
                     "objects": s.scalar(select(func.count()).select_from(EvidenceObject)),
                     "filings": s.scalar(select(func.count()).select_from(MailboxMessage)),
                     "batches": s.scalar(select(func.count()).select_from(MailSyncBatch)),
-                    "cursor": None if cursor is None else (cursor.cursor, cursor.version)}
+                    "cursor": None if cursor is None else (cursor.cursor, cursor.version),
+                    "proposals": sorted((p.sha256, p.kind, p.span_start, p.span_end)
+                                        for p in s.scalars(select(MailProposal)))}
 
     def close(self):
         self.engine.dispose()
@@ -196,7 +213,9 @@ def test_a_stop_in_the_middle_of_a_sync_loses_only_the_open_page_and_the_restart
         c.kill()
         conn.close()
     stopped = rig.state()
-    assert stopped == {"keys": FIRST_PAGE, "objects": 3, "filings": 3, "batches": 1, "cursor": ("fxc1.1.3", 1)}
+    assert len(FIRST_PAGE_PROPOSALS) == 3 and len(ALL_PROPOSALS) == 7
+    assert stopped == {"keys": FIRST_PAGE, "objects": 3, "filings": 3, "batches": 1, "cursor": ("fxc1.1.3", 1),
+                       "proposals": FIRST_PAGE_PROPOSALS}
     with rig.session() as s:                         # its bytes are in the store, but nothing refers to them
         assert s.get(EvidenceObject, attachments) is None
         assert s.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "mail.sync.refused")) \
@@ -209,9 +228,10 @@ def test_a_stop_in_the_middle_of_a_sync_loses_only_the_open_page_and_the_restart
         code, body = c.call("POST", sync)
         assert code == 200, body
         assert (body["batches"], body["stored"], body["already_present"]) == (3, len(ALL_KEYS) - 3, 1), body
+        assert body["proposals"] == len(ALL_PROPOSALS) - len(FIRST_PAGE_PROPOSALS), body
         done = rig.state()
         assert done == {"keys": ALL_KEYS, "objects": DISTINCT_BYTES, "filings": DISTINCT_BYTES, "batches": 4,
-                        "cursor": (f"fxc1.1.{len(MP.FIXTURE_CHANGES)}", 4)}
+                        "cursor": (f"fxc1.1.{len(MP.FIXTURE_CHANGES)}", 4), "proposals": ALL_PROPOSALS}
         code, again = c.call("POST", sync)
         assert code == 200 and (again["batches"], again["stored"]) == (0, 0), again
         c.kill()

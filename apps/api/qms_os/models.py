@@ -577,6 +577,42 @@ class MailSyncMessage(Base):
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
+class MailProposal(Base):
+    """A fact drawn from a stored mail original by the deterministic rules ``mail-facts/1`` (MVP-4 slice 4; ADR 0011
+    (d); R-129 A, R-144): a **proposal** only, for the mailbox owner to accept or discard. It cites the original
+    (``sha256``) and a half-open character span of its parsed text (``parser``, ``mail-parse/1``); the quote is
+    rebuilt from the original when read, never stored. One set per (mailbox, original, rules): written only by
+    ``services.mail_proposals.derive`` in the mail sync's page transaction (``services/mail_sync.py``), with a unique
+    constraint behind it. Only ``status``, ``decided_by_id`` and ``decided_at`` change, once, from ``proposed`` to
+    ``accepted`` or ``discarded`` (final, nothing deleted, D-14). Nothing reads a proposal to grant, approve, release,
+    sign, send or route anything (R-108, R-129)."""
+    __tablename__ = "mail_proposals"
+    __table_args__ = (
+        UniqueConstraint("mailbox_ref", "sha256", "rules", "kind", "span_start", "span_end",
+                         name="uq_mail_proposals_fact"),
+        CheckConstraint("kind IN ('owner', 'due_date', 'commitment', 'complaint')", name="ck_mail_proposals_kind"),
+        CheckConstraint("status IN ('proposed', 'accepted', 'discarded')", name="ck_mail_proposals_status"),
+        CheckConstraint("span_start >= 0 AND span_end > span_start", name="ck_mail_proposals_span"),
+        CheckConstraint("(status = 'proposed' AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+                        "(status <> 'proposed' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL)",
+                        name="ck_mail_proposals_decision"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mailbox_ref: Mapped[str] = mapped_column(String(200))
+    sha256: Mapped[str] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    batch_id: Mapped[int] = mapped_column(ForeignKey("mail_sync_batches.id"))
+    rules: Mapped[str] = mapped_column(String(32))
+    parser: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(16))
+    span_start: Mapped[int] = mapped_column(Integer)
+    span_end: Mapped[int] = mapped_column(Integer)
+    value: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(16))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
 class Delegation(Base):
     """Declared, empty in MVP-1 (R-31): a time-limited delegation from one person to another (spec line 53)."""
     __tablename__ = "delegations"

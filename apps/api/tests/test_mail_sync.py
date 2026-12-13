@@ -96,6 +96,11 @@ class CrashingProvider(MP.SimulatedMailProvider):
 def ms(engine, clock, tmp_path, monkeypatch):
     """The fixture organisation, the viewer as org admin, an evidence store, an app on the test identity provider
     and a fixture mail provider the test controls (``ms.provider``)."""
+    return make_ms(engine, clock, tmp_path, monkeypatch)
+
+
+def make_ms(engine, clock, tmp_path, monkeypatch):
+    """The body of the ``ms`` fixture, also used by ``tests/test_mail_proposals.py`` (MVP-4 slice 4)."""
     if git_work_tree_of(tmp_path) is not None:            # workstation only; as tests/test_evidence.py
         monkeypatch.setattr(L, "git_work_tree_of", lambda _p: None)
     store = L.LocalContentStore(L.init_store(tmp_path / "store", "test"), qms_mode="test")
@@ -588,9 +593,13 @@ def _imports(path: Path, package: str) -> set[str]:
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 base = package.rsplit(".", node.level)[0]
-                names.add(f"{base}.{node.module}" if node.module else base)
+                module = f"{base}.{node.module}" if node.module else base
             else:
-                names.add(node.module or "")
+                module = node.module or ""
+            names.add(module)
+            # each imported name too, so that ``from . import org`` is ``qms_os.services.org`` (MVP-4 slice 4: a hand
+            # mutation importing a forbidden module this way survived the module-only list)
+            names.update(f"{module}.{a.name}" for a in node.names)
     return names
 
 
