@@ -463,7 +463,10 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
         ("GET", "/api/v1/evidence/{sha256}"), ("GET", "/api/v1/evidence/{sha256}/content"),
         ("GET", ORG), ("POST", ORG), ("POST", f"{ORG}/{{scope_id}}/revoke"),
         ("GET", MINE), ("POST", f"{MINE}/{{scope_id}}/opt-in"), ("POST", f"{MINE}/{{scope_id}}/opt-out"),
-        ("GET", f"{MINE}/{{scope_id}}/messages"), ("GET", f"{MINE}/{{scope_id}}/messages/{{sha256}}")}
+        ("GET", f"{MINE}/{{scope_id}}/messages"), ("GET", f"{MINE}/{{scope_id}}/messages/{{sha256}}"),
+        # MVP-4 slice 3 (R-128 A, R-143): the owner's sync of one scope and the provider's state; no message content
+        ("POST", f"{MINE}/{{scope_id}}/sync"), ("GET", f"{MINE}/{{scope_id}}/sync"),
+        ("GET", "/api/v1/mail-sync/status")}
     for (_, path), r in mail_routes.items():
         assert r.dependant.query_params == [], path
         if "messages" in path:

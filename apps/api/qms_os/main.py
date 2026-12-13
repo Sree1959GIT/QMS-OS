@@ -17,6 +17,7 @@ from .api import (
     document_routes,
     evidence_routes,
     knowledge_routes,
+    mail_sync_routes,
     mailbox_routes,
     org_routes,
     provider_routes,
@@ -32,6 +33,7 @@ from .auth.service import AuthContext
 from .db import make_engine, make_sessionmaker, prepare_schema
 from .evidence.contract import StoreRefused
 from .evidence.local import EVIDENCE_ENV, LocalContentStore
+from .mail.provider import default_mail_registry
 from .policy import Mode, load_context
 from .providers.gateway import ProviderGateway
 from .providers.registry import default_registry
@@ -97,6 +99,9 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     # MVP-3 slice 1: simulated only (R-115); slice 5: an outage only when QMS_SIMULATED_SPEECH_OUTAGE asks (R-119)
     app.state.speech = default_speech_registry(policy_ctx.mode, os.environ if env is None else env)
     app.state.evidence_store = _evidence_store(policy_ctx.mode, os.environ if env is None else env, evidence_store)
+    # MVP-4 slice 3: the simulated fixture mail provider only (R-128 A); faults only when QMS_SIMULATED_MAIL_FAULTS
+    # asks (R-143)
+    app.state.mail = default_mail_registry(policy_ctx.mode, os.environ if env is None else env)
     app.state.retrieval_adapter = None          # tests may set a factory (session -> RetrievalAdapter); answer_routes
 
     @app.middleware("http")
@@ -127,6 +132,8 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(org_routes.router)
     app.include_router(evidence_routes.router)
     app.include_router(mailbox_routes.router)
+    app.include_router(mail_sync_routes.router)
+    app.include_router(mail_sync_routes.status_router)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)

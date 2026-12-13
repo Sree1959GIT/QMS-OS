@@ -488,8 +488,9 @@ class MailboxScope(Base):
 class MailboxMessage(Base):
     """A stored mail original (``message/rfc822`` in ``evidence_objects``) filed in one folder of one mailbox (MVP-4
     slice 2; R-127 A, R-142). Read only through an active mailbox scope covering that mailbox and folder
-    (``services/mailbox.py``). Written only by ``services.mailbox.file_message`` (tests; the fixture sync of slice 3
-    is the later writer); there is no route that writes it and no update or delete."""
+    (``services/mailbox.py``). Written only by ``services.mailbox.file_message``, called by the mail sync of slice 3
+    (``services/mail_sync.py``, R-128 A, R-143) and by tests; there is no route that writes it directly and no update
+    or delete."""
     __tablename__ = "mailbox_messages"
     __table_args__ = (
         UniqueConstraint("mailbox_ref", "folder", "sha256", name="uq_mailbox_messages_mailbox_folder_sha256"),
@@ -499,6 +500,81 @@ class MailboxMessage(Base):
     folder: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(ForeignKey("evidence_objects.sha256"))
     filed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# ---------- mail sync (MVP-4 slice 3; ADR 0011 (c); R-128 A, R-143) ----------
+# Written only by ``services/mail_sync.py``. One provider page is one transaction: the messages it stores, its batch
+# row and the cursor commit together, so the cursor never advances past an uncommitted message. Nothing is updated or
+# deleted except the cursor row's own cursor and version (D-14).
+
+class MailSyncCursor(Base):
+    """The provider's cursor for one mailbox scope, as last committed with the messages before it. ``version`` rises
+    with every committed batch: a batch commits only if the version it read is still the stored one, so two syncs of
+    one scope never both advance the cursor."""
+    __tablename__ = "mail_sync_cursors"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "scope_id", name="uq_mail_sync_cursors_provider_scope"),
+        CheckConstraint("version >= 1", name="ck_mail_sync_cursors_version"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[str] = mapped_column(String(64))
+    scope_id: Mapped[int] = mapped_column(ForeignKey("mailbox_scopes.id"))
+    cursor: Mapped[str | None] = mapped_column(String(512))
+    version: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class MailSyncBatch(Base):
+    """One committed provider page (a delta page, or a page of a full listing after a cursor expired) and what it
+    did. Never updated."""
+    __tablename__ = "mail_sync_batches"
+    __table_args__ = (
+        CheckConstraint("kind IN ('delta', 'full')", name="ck_mail_sync_batches_kind"),
+        CheckConstraint("seen >= 0 AND stored >= 0 AND already_present >= 0 AND refused >= 0 AND conflicts >= 0 "
+                        "AND out_of_scope >= 0", name="ck_mail_sync_batches_counts"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[str] = mapped_column(String(64))
+    scope_id: Mapped[int] = mapped_column(ForeignKey("mailbox_scopes.id"))
+    started_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(8))
+    cursor_before: Mapped[str | None] = mapped_column(String(512))
+    cursor_after: Mapped[str | None] = mapped_column(String(512))
+    seen: Mapped[int] = mapped_column(Integer)
+    stored: Mapped[int] = mapped_column(Integer)
+    already_present: Mapped[int] = mapped_column(Integer)
+    refused: Mapped[int] = mapped_column(Integer)
+    conflicts: Mapped[int] = mapped_column(Integer)
+    out_of_scope: Mapped[int] = mapped_column(Integer)
+    committed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class MailSyncMessage(Base):
+    """One provider message revision, recorded once per (provider, mailbox, stable message id, revision): stored (its
+    original's SHA-256 and its filing) or refused (the parser's or the store's reason; nothing stored). Never
+    updated: the first record of a key stands."""
+    __tablename__ = "mail_sync_messages"
+    __table_args__ = (
+        UniqueConstraint("provider_id", "mailbox_ref", "provider_message_id", "revision",
+                         name="uq_mail_sync_messages_key"),
+        CheckConstraint("outcome IN ('stored', 'refused')", name="ck_mail_sync_messages_outcome"),
+        CheckConstraint("(outcome = 'stored' AND sha256 IS NOT NULL AND mailbox_message_id IS NOT NULL "
+                        "AND reason IS NULL) OR (outcome = 'refused' AND sha256 IS NULL "
+                        "AND mailbox_message_id IS NULL AND reason IS NOT NULL)",
+                        name="ck_mail_sync_messages_outcome_fields"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider_id: Mapped[str] = mapped_column(String(64))
+    mailbox_ref: Mapped[str] = mapped_column(String(200))
+    provider_message_id: Mapped[str] = mapped_column(String(256))
+    revision: Mapped[str] = mapped_column(String(128))
+    folder: Mapped[str] = mapped_column(String(100))
+    outcome: Mapped[str] = mapped_column(String(8))
+    reason: Mapped[str | None] = mapped_column(String(64))
+    sha256: Mapped[str | None] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    mailbox_message_id: Mapped[int | None] = mapped_column(ForeignKey("mailbox_messages.id"))
+    batch_id: Mapped[int] = mapped_column(ForeignKey("mail_sync_batches.id"))
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class Delegation(Base):
