@@ -163,8 +163,8 @@ Each item says how it was verified.
     - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/complaints`, `apps/api/qms_os/api`,
       `apps/api/migrations`, `apps/api/tests`, `docs`) and `git` on `9d8cb25..HEAD` (4 commits): no leaks found.
     - Housekeeping on `7ddafdf`: 2 findings (the ROADMAP MVP-0 "as of" still `58d0bbb`; the claims register's line
-      references into this file out of date), both fixed in this results commit; then housekeeping, gitleaks on
-      `docs` and on the branch's commits rerun (below).
+      references into this file out of date), both fixed in the results commit `f2e0e0c`; rerun on it: housekeeping
+      0 findings; gitleaks `docs` and `git` on `9d8cb25..HEAD` (5 commits) no leaks found.
     - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
       `.private` folder itself; Claude Code did not read that file.
     - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; a live
