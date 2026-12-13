@@ -79,6 +79,10 @@ CASES = [
      ("role", "MD", "retrieval", "routine", "none", ("documents", "management"))),
     ("RT17", "This is not urgent, just a question about lunch.",
      ("source", "controlled_documents", "retrieval", "urgent", "human", ("unmatched", "urgent"))),
+    ("RT18", "Where is the complaint form?",                     # a role that does not retrieve, with documents
+     ("role", "MA", "retrieval", "routine", "none", ("documents", "complaint"))),
+    ("RT19", "How do I calibrate the torque gauge?",             # documents by a phrase alone
+     ("source", "controlled_documents", "retrieval", "routine", "none", ("documents",))),
 ]
 M6_TEXT = P.parse(F.message("injection")).text          # the mail fixture's injection text, sent to a channel
 # (case, who, text, gate, reason); who is a fixture key resolved by the ``rt`` fixture
@@ -186,6 +190,7 @@ def test_the_rules_are_deterministic_and_read_unicode_as_normalised_words():
     assert _shape(R.route("ROOT  CAUSE?")) == ("role", "MA", "retrieval", "routine", "none", ("capa",))
     assert R.route("rootcause").matched == ("unmatched",)              # a phrase is whole, consecutive words
     assert R.route("the cause is at the root").matched == ("unmatched",)
+    assert R.route("uproot causes delays").matched == ("unmatched",)     # a phrase never starts inside a word
     assert R.route("A late shift").target == "MA"                     # the rules err towards a person
     assert R.route("auditorium").matched == ("unmatched",)            # words, never parts of words
     assert R.route("stop the line now").urgency == "urgent"
