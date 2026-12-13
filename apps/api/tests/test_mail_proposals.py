@@ -212,6 +212,10 @@ def test_rules_commitments_complaints_and_owners():
     assert kinds("We will ship", "by 2026-12-09.") == [("commitment", "will", "We will ship"),
                                                        ("due_date", "2026-12-09", "2026-12-09")]
     assert kinds("We will ship", "on 2026-12-09.") == [("commitment", "will", "We will ship")]
+    # facts come in text order (start, end, then kind), whatever order the rules find them in
+    assert kinds("Owner: Fixture Quality Appointee will ship by 2026-12-09.") == [
+        ("commitment", "will", "Owner: Fixture Quality Appointee will ship by 2026-12-09."),
+        ("owner", "Fixture Quality Appointee", "Fixture Quality Appointee"), ("due_date", "2026-12-09", "2026-12-09")]
 
 
 def test_rules_read_only_the_unquoted_text_and_spans_lie_inside_it():
@@ -230,8 +234,9 @@ def test_rules_read_only_the_unquoted_text_and_spans_lie_inside_it():
 
 def test_rules_import_nothing_but_the_parser():
     names = _imports(API / "qms_os" / "mail" / "facts.py", "qms_os.mail.facts")
-    assert {n for n in names if n.startswith("qms_os")} == {"qms_os.mail.parser"}
-    assert names - {"qms_os.mail.parser"} <= {"__future__", "re", "dataclasses", "datetime"}
+    assert {n for n in names if n.startswith("qms_os")} == {"qms_os.mail.parser", "qms_os.mail.parser.ParsedMail"}
+    assert {n.split(".")[0] for n in names if not n.startswith("qms_os")} <= {"__future__", "re", "dataclasses",
+                                                                              "datetime"}
 
 
 # ---------- M4 to M6: each proposal cites its message span ----------
@@ -387,9 +392,10 @@ def test_the_proposal_modules_import_nothing_that_grants_approves_sends_or_route
         names = _imports(path, package)
         assert not [n for n in names if any(n == f or n.startswith(f + ".") for f in FORBIDDEN_QMS)], (path, names)
     names = _imports(API / "qms_os" / "services" / "mail_proposals.py", "qms_os.services.mail_proposals")
-    assert {n for n in names if n.startswith("qms_os")} == {
-        "qms_os.mail", "qms_os.mail.parser", "qms_os.models", "qms_os.timeutil", "qms_os.services",
-        "qms_os.services.common"}
+    modules = {n for n in names if n.startswith("qms_os") and n.rsplit(".", 1)[-1][:1].islower()}
+    assert modules == {"qms_os.mail", "qms_os.mail.facts", "qms_os.mail.parser", "qms_os.models", "qms_os.timeutil",
+                       "qms_os.timeutil.utcnow", "qms_os.services", "qms_os.services.mailbox",
+                       "qms_os.services.common", "qms_os.services.common.log"}
     public = {n for n, v in vars(PR).items() if inspect.isfunction(v) and v.__module__ == PR.__name__
               and not n.startswith("_")}
     assert public == {"derive", "row", "proposals_in_scope", "proposal_in_scope", "decide"}
@@ -458,6 +464,27 @@ def test_a_value_longer_than_the_column_is_not_proposed_and_never_cut(ms):
 
 
 # ---------- who reads and decides (R-144) ----------
+
+def test_each_mailbox_has_its_own_set_and_never_reads_or_decides_another_mailboxs(ms):
+    """The same synthetic originals filed in two people's mailboxes: one set of proposals per mailbox, each read and
+    decided only through its own owner's scope."""
+    mine = ms.activate()
+    _full(ms, mine)
+    theirs = ms.activate("pur_head", "pur_head@fixture-org.example")
+    ms.use(MP.SimulatedMailProvider())
+    assert ms.sync(theirs, "pur_head").json()["proposals"] == 7
+    with ms.session() as s:
+        sets = {ref: sorted((p.sha256, p.kind, p.span_start) for p in s.scalars(
+            select(MailProposal).where(MailProposal.mailbox_ref == ref))) for ref in (MAILBOX,
+                                                                                    "pur_head@fixture-org.example")}
+    assert sets[MAILBOX] == sets["pur_head@fixture-org.example"] and len(sets[MAILBOX]) == 7
+    my_ids = {p["id"] for p in _listed(ms, mine)}
+    their_ids = {p["id"] for p in _listed(ms, theirs, "pur_head")}
+    assert len(my_ids) == len(their_ids) == 7 and not my_ids & their_ids
+    r = ms.as_(OWNER).post(f"{MINE}/{mine}/{PROPOSALS}/{min(their_ids)}/accept")
+    assert (r.status_code, r.json()) == (404, {"detail": PR.NOT_FOUND})
+    assert {p["status"] for p in _listed(ms, theirs, "pur_head")} == {"proposed"}
+
 
 def test_only_the_owner_reads_a_scopes_proposals_and_everyone_else_gets_the_404_of_a_missing_scope(ms):
     sid = ms.activate()

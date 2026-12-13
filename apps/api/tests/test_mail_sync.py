@@ -593,9 +593,13 @@ def _imports(path: Path, package: str) -> set[str]:
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 base = package.rsplit(".", node.level)[0]
-                names.add(f"{base}.{node.module}" if node.module else base)
+                module = f"{base}.{node.module}" if node.module else base
             else:
-                names.add(node.module or "")
+                module = node.module or ""
+            names.add(module)
+            # each imported name too, so that ``from . import org`` is ``qms_os.services.org`` (MVP-4 slice 4: a hand
+            # mutation importing a forbidden module this way survived the module-only list)
+            names.update(f"{module}.{a.name}" for a in node.names)
     return names
 
 
