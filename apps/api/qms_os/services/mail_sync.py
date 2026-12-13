@@ -26,6 +26,9 @@ The rules (R-128 A; the choices ADR 0011 leaves open are R-143):
 - **Refusals.** A message the parser or the synthetic-only rule refuses (R-141) is recorded once as ``refused`` with
   its reason and never stored; the cursor moves past it. A provider that is down, a missing evidence store or a
   malformed change stops the sync with an audited refusal (503 or 502); pages already committed stay.
+- **Proposals (slice 4; R-129 A, R-144).** Every message revision a page stores gets its proposals from the rules
+  ``mail-facts/1`` (``services/mail_proposals.py``) in the same transaction, once per (mailbox, original, rules): a
+  page that is not kept keeps no proposal, and a duplicate, a replay, a full listing or a restart adds none.
 
 Mail text never decides anything (R-108, R-129): whether a message is stored depends on its key, its folder and the
 parser's structural checks only, and nothing here grants, approves, releases, signs or sends anything, whatever a
@@ -42,7 +45,7 @@ from sqlalchemy.orm import Session
 from ..evidence import service as EV
 from ..evidence.contract import MAIL, EvidenceStore
 from ..evidence.local import sha256_of
-from ..mail.parser import MailRefused, parse, require_synthetic
+from ..mail.parser import MailRefused, ParsedMail, parse, require_synthetic
 from ..mail.provider import (
     Change,
     CursorExpired,
@@ -54,6 +57,7 @@ from ..mail.provider import (
 )
 from ..models import EvidenceObject, MailboxScope, MailSyncBatch, MailSyncCursor, MailSyncMessage, User
 from ..timeutil import utcnow
+from . import mail_proposals as PR
 from . import mailbox as MB
 from .access import LEVELS
 from .common import AuditedRefusal, NotFound, ServiceError, log
@@ -82,6 +86,7 @@ class _Totals:
     refused: int = 0
     conflicts: int = 0
     out_of_scope: int = 0
+    proposals: int = 0
     kinds: list[str] = field(default_factory=list)
 
     def add(self, b: MailSyncBatch) -> None:
@@ -125,27 +130,31 @@ def _folder_ok(name: str) -> bool:
     return True
 
 
-def _store(s: Session, store: EvidenceStore, scope: MailboxScope, raw: bytes) -> tuple[str | None, str | None]:
-    """(sha256, None) once the original is stored or reused, else (None, the refusal reason). Never overwrites."""
+def _store(s: Session, store: EvidenceStore, scope: MailboxScope,
+           raw: bytes) -> tuple[str | None, str | None, ParsedMail | None]:
+    """(sha256, None, parsed) once the original is stored or reused, else (None, the refusal reason, None). Never
+    overwrites."""
     try:
-        require_synthetic(parse(raw))              # structure and .example only (R-141); the text decides nothing
+        parsed = require_synthetic(parse(raw))     # structure and .example only (R-141); the text decides nothing
     except MailRefused as e:
-        return None, e.reason
+        return None, e.reason, None
     sha = sha256_of(raw)
     existing = s.get(EvidenceObject, sha)
     if existing is not None:
         if existing.mime != MAIL or LEVELS.index(existing.classification) < LEVELS.index(CLASSIFICATION):
-            return None, STORE_REASON
+            return None, STORE_REASON, None
         store.put(raw)                             # writes nothing; checks the stored copy against its hash
-        return sha, None
+        return sha, None, parsed
     EV.store_object(s, store, data=raw, mime=MAIL, owner_id=scope.user_id, classification=CLASSIFICATION,
                     synthetic=True, actor=None)
-    return sha, None
+    return sha, None, parsed
 
 
 def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User, scope: MailboxScope,
-           batch: MailSyncBatch, changes: tuple[Change, ...]) -> None:
+           batch: MailSyncBatch, changes: tuple[Change, ...]) -> int:
+    """Apply one page's changes; returns how many proposals the page wrote (slice 4)."""
     pid = provider.spec.provider_id
+    proposals = 0
     for c in changes:
         batch.seen += 1
         if not MB.covers(scope, scope.mailbox_ref, c.folder):
@@ -169,7 +178,7 @@ def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User
                           owner, scope, "message_unavailable") from None
         if not isinstance(raw, bytes):
             raise _refuse(502, "the mail provider gave a malformed message", owner, scope, "provider_malformed")
-        sha, reason = _store(s, store, scope, raw)
+        sha, reason, parsed = _store(s, store, scope, raw)
         row = MailSyncMessage(provider_id=pid, mailbox_ref=scope.mailbox_ref, provider_message_id=c.message_id,
                               revision=c.revision, folder=c.folder, batch_id=batch.id)
         if sha is None:
@@ -179,8 +188,11 @@ def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User
             filing, _ = MB.file_message(s, scope.mailbox_ref, c.folder, sha)
             row.outcome, row.sha256, row.mailbox_message_id = "stored", sha, filing.id
             batch.stored += 1
+            assert parsed is not None
+            proposals += PR.derive(s, scope.mailbox_ref, parsed, batch.id)
         s.add(row)
         s.flush()
+    return proposals
 
 
 def _advance(s: Session, cursor: MailSyncCursor | None, provider_id: str, scope: MailboxScope,
@@ -265,7 +277,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             s.add(batch)
             s.flush()
             try:
-                _apply(s, store, provider, owner, scope, batch, page.changes)
+                proposed = _apply(s, store, provider, owner, scope, batch, page.changes)
             except ProviderUnavailable:
                 raise _refuse(503, "the mail provider stopped answering; this page is not kept, committed pages "
                               "are", owner, scope, "provider_unavailable") from None
@@ -282,6 +294,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             raise SyncConflict("another sync of this mailbox scope committed first; nothing of this page is kept") \
                 from None
         totals.add(batch)
+        totals.proposals += proposed
         if full:
             page_token = page.next_page
             if page_token is None:
@@ -290,7 +303,8 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
     return {"scope_id": sid, "provider_id": pid, "integration_mode": INTEGRATION_MODE, "batches": totals.batches,
             "kinds": totals.kinds, "seen": totals.seen, "stored": totals.stored,
             "already_present": totals.already_present, "refused": totals.refused, "conflicts": totals.conflicts,
-            "out_of_scope": totals.out_of_scope, "reconciled": "full" in totals.kinds and not full, "more": more}
+            "out_of_scope": totals.out_of_scope, "proposals": totals.proposals,
+            "reconciled": "full" in totals.kinds and not full, "more": more}
 
 
 # ---------- status ----------

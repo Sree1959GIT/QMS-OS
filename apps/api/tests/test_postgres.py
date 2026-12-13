@@ -1196,6 +1196,59 @@ def test_mail_sync_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
     require_schema_at_head(pg)
 
 
+def test_mail_proposals_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration 8e3a6c1f4b52 (R-129 A, R-144), up from 5b9e2d7c4a18: a synced message survives; a proposal is
+    stored once per (mailbox, original, rules, kind, span); the kind, the status, the span and the decision fields are
+    checked by the database; the downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    prop = text("insert into mail_proposals (mailbox_ref, sha256, batch_id, rules, parser, kind, span_start, span_end, "
+                "value, status, decided_by_id, decided_at, created_at) values ('a@fixture-org.example', :h, :b, "
+                "'mail-facts/1', 'mail-parse/1', :k, :s, :e, 'v', :st, :by, :at, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "5b9e2d7c4a18")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            scope = conn.scalar(text("insert into mailbox_scopes (user_id, mailbox_ref, created_at, granted_by_id, "
+                                     "opted_in_at) values (:u, 'a@fixture-org.example', now(), :u, now()) "
+                                     "returning id"), {"u": user})
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, "
+                              "synthetic, stored_at) values (:h, 1, 'message/rfc822', :u, 'internal', true, now())"),
+                         {"h": "a" * 64, "u": user})
+            batch = conn.scalar(text("insert into mail_sync_batches (provider_id, scope_id, started_by_id, kind, "
+                                     "cursor_before, cursor_after, seen, stored, already_present, refused, conflicts, "
+                                     "out_of_scope, committed_at) values ('sim-mail', :s, :u, 'delta', null, 'c1', "
+                                     "1, 1, 0, 0, 0, 0, now()) returning id"), {"s": scope, "u": user})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "8e3a6c1f4b52")
+            conn.execute(prop, {"h": "a" * 64, "b": batch, "k": "commitment", "s": 0, "e": 10, "st": "proposed",
+                                "by": None, "at": None})
+            conn.execute(prop, {"h": "a" * 64, "b": batch, "k": "due_date", "s": 3, "e": 9, "st": "accepted",
+                                "by": user, "at": datetime.now(UTC)})
+        good = {"h": "a" * 64, "b": batch, "k": "owner", "s": 0, "e": 4, "st": "proposed", "by": None, "at": None}
+        for bad in ({**good, "k": "commitment", "s": 0, "e": 10},                      # the same fact again
+                    {**good, "k": "instruction"},                                     # not a kind
+                    {**good, "s": 4, "e": 4},                                         # an empty span
+                    {**good, "s": -1},                                                # before the text
+                    {**good, "st": "approved"},                                       # not a status
+                    {**good, "st": "accepted"},                                       # decided by nobody
+                    {**good, "by": user, "at": datetime.now(UTC)}):                            # proposed but decided
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(prop, bad)
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "5b9e2d7c4a18")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "8e3a6c1f4b52"
+            assert conn.scalar(text("select count(*) from mail_proposals")) == 2
+            assert conn.scalar(text("select count(*) from mail_sync_batches")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1212,6 +1265,25 @@ from test_mail import (  # noqa: E402,F401
     test_a_refused_original_is_refused_before_anything_is_stored,
     test_another_message_type_is_still_refused_by_the_store,
     test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
+)
+
+# Rule-based proposals from mail (MVP-4 slice 4; R-129 A, R-144): the module on PostgreSQL (one set of proposals
+# under the unique constraint, derived in the sync's page transaction; the reads through the scope; the owner's
+# decision once; nothing else changes); the API process stopped mid-sync is tests/test_mail_sync_restart_pg.py.
+from test_mail_proposals import (  # noqa: E402,F401
+    test_a_crash_mid_page_keeps_no_proposal_of_that_page_and_the_next_sync_adds_it_once,
+    test_a_scope_limited_to_folders_shows_only_the_proposals_of_its_folders,
+    test_a_scope_that_is_no_longer_active_reads_and_decides_nothing,
+    test_a_second_set_of_proposals_is_refused_by_the_database,
+    test_an_agent_reads_its_persons_proposals_within_its_ceiling_and_never_decides,
+    test_each_proposal_cites_its_original_and_a_span_of_its_new_text,
+    test_m4_a_reply_quoting_an_earlier_message_proposes_from_its_new_text_only,
+    test_m5_attachments_html_subject_and_headers_are_never_read_by_the_rules,
+    test_m6_the_injection_message_authorises_nothing_and_proposes_at_most_what_a_human_may_discard,
+    test_mail_text_reaches_no_approval_or_grant_service_at_run_time,
+    test_one_set_of_proposals_whatever_is_delivered_twice_replayed_or_listed_again,
+    test_only_the_owner_reads_a_scopes_proposals_and_everyone_else_gets_the_404_of_a_missing_scope,
+    test_the_owner_accepts_or_discards_once_and_nothing_else_changes,
 )
 
 # Mail sync, cursors and replay (MVP-4 slice 3; R-128 A, R-143): the module on PostgreSQL (one record per provider

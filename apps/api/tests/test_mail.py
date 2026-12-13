@@ -195,19 +195,22 @@ ALLOWED_QMS = {"qms_os.mail", "qms_os.mail.fixtures", "qms_os.mail.parser", "qms
 # MVP-4 slice 3 (R-128 A, R-143): the provider module also takes the provider spec, the registry's configuration error
 # and the runtime mode; its own network and authority checks are in tests/test_mail_sync.py
 ALLOWED_QMS_PROVIDER = ALLOWED_QMS | {"qms_os.providers.contract", "qms_os.providers.registry", "qms_os.policy"}
+# MVP-4 slice 4 (R-129 A, R-144): the rules mail-facts/1 read a parsed message only; their QMS import is the parser
+ALLOWED_QMS_FACTS = {"qms_os.mail.parser"}
 
 
 def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
     """HTML is never parsed or rendered; nothing opens a connection; and nothing in the package can reach a grant,
     approval, release, signature or send (R-108, R-129): its only QMS imports are listed in ``ALLOWED_QMS``."""
     files = sorted(MAIL_PACKAGE.glob("*.py"))
-    assert {f.name for f in files} == {"__init__.py", "__main__.py", "fixtures.py", "parser.py", "provider.py"}
+    assert {f.name for f in files} == {"__init__.py", "__main__.py", "facts.py", "fixtures.py", "parser.py",
+                                       "provider.py"}
     for f in files:
         names = _imports(f, "qms_os.mail")
         bad = [n for n in names if any(n == m or n.startswith(m + ".") for m in FORBIDDEN_STDLIB)]
         assert not bad, f"{f.name}: {bad}"
         qms = {n for n in names if n.startswith("qms_os")} - {"qms_os.mail"}
-        allowed_here = ALLOWED_QMS_PROVIDER if f.name == "provider.py" else ALLOWED_QMS
+        allowed_here = {"provider.py": ALLOWED_QMS_PROVIDER, "facts.py": ALLOWED_QMS_FACTS}.get(f.name, ALLOWED_QMS)
         assert qms <= allowed_here, f"{f.name}: {sorted(qms - allowed_here)}"
     # transitively: importing the parser and fixtures loads no QMS service, route, workflow, auth service or channel
     code = ("import sys, qms_os.mail.parser, qms_os.mail.fixtures; "

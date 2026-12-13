@@ -466,10 +466,13 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
         ("GET", f"{MINE}/{{scope_id}}/messages"), ("GET", f"{MINE}/{{scope_id}}/messages/{{sha256}}"),
         # MVP-4 slice 3 (R-128 A, R-143): the owner's sync of one scope and the provider's state; no message content
         ("POST", f"{MINE}/{{scope_id}}/sync"), ("GET", f"{MINE}/{{scope_id}}/sync"),
-        ("GET", "/api/v1/mail-sync/status")}
+        ("GET", "/api/v1/mail-sync/status"),
+        # MVP-4 slice 4 (R-129 A, R-144): the proposals of one scope's messages and the owner's decision on one
+        ("GET", f"{MINE}/{{scope_id}}/proposals"), ("POST", f"{MINE}/{{scope_id}}/proposals/{{proposal_id}}/accept"),
+        ("POST", f"{MINE}/{{scope_id}}/proposals/{{proposal_id}}/discard")}
     for (_, path), r in mail_routes.items():
         assert r.dependant.query_params == [], path
-        if "messages" in path:
+        if "messages" in path or "proposals" in path:
             assert "{scope_id}" in path, path
     sid = mb.activate()
     for row in mb.as_("viewer").get(ORG).json() + mb.as_("fin_head").get(MINE).json():
