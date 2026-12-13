@@ -70,6 +70,7 @@ from qms_os.services import mailbox as MB
 from qms_os.services.common import NotFound, RuleViolation
 
 PROPOSALS = "proposals"
+STALE = {"X-Test-Step-Up": "stale"}             # as tests/test_mailbox_scopes.py: no fresh step-up
 MAIL_WRITES = {"evidence_objects", "mailbox_messages", "mail_sync_cursors", "mail_sync_batches", "mail_sync_messages",
                "mail_proposals", "audit_events"}
 
@@ -585,6 +586,21 @@ def test_the_owner_accepts_or_discards_once_and_nothing_else_changes(ms):
     assert sum(1 for st, _ in rows.values() if st == "proposed") == len(rows) - 2
 
 
+def test_a_decision_needs_a_fresh_step_up_and_a_stale_session_changes_nothing(ms):
+    sid = ms.activate()
+    _full(ms, sid)
+    pid = _listed(ms, sid)[0]["id"]
+    for action in ("accept", "discard"):
+        r = ms.as_(OWNER, **STALE).post(f"{MINE}/{sid}/{PROPOSALS}/{pid}/{action}")
+        assert (r.status_code, r.json()["reason"]) == (401, "step_up_required"), action
+    assert ms.as_(OWNER, **STALE).get(f"{MINE}/{sid}/{PROPOSALS}").status_code == 200    # reading needs none
+    with ms.session() as s:
+        assert (s.get(MailProposal, pid).status, s.get(MailProposal, pid).decided_by_id) == ("proposed", None)
+    assert ms.events("mail.proposal.") == []
+    r = ms.as_(OWNER).post(f"{MINE}/{sid}/{PROPOSALS}/{pid}/accept")
+    assert r.status_code == 200 and r.json()["status"] == "accepted"
+
+
 def test_a_scope_that_is_no_longer_active_reads_and_decides_nothing(ms):
     sid = ms.activate()
     _full(ms, sid)
@@ -618,7 +634,10 @@ def test_the_proposal_routes_are_the_planned_set():
     assert set(found) == {("GET", "/api/v1/mailbox-scopes/{scope_id}/proposals"),
                           ("POST", "/api/v1/mailbox-scopes/{scope_id}/proposals/{proposal_id}/accept"),
                           ("POST", "/api/v1/mailbox-scopes/{scope_id}/proposals/{proposal_id}/discard")}
-    for r in found.values():
+    for (method, path), r in found.items():
         calls = {d.call for d in r.dependant.dependencies}
-        assert deps.current_user in calls and deps.step_up_user not in calls, r.path
+        if method == "GET":                                  # a read: signed in, no step-up
+            assert deps.current_user in calls and deps.step_up_user not in calls, path
+        else:                                                # a decision: a fresh step-up (R-3, R-144)
+            assert deps.step_up_user in calls and deps.current_user not in calls, path
         assert not r.dependant.query_params, r.path

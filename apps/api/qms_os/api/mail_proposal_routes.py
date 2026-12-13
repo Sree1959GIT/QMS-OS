@@ -7,8 +7,9 @@
 
 A scope that is missing, another person's or not active is the same 404 as in slice 2 (R-142), and a proposal the
 caller may not read is the same 404 as a missing one. No route takes a query. Signed-in humans only; agents get no
-route (R-48). A decision widens nothing, so it needs no step-up (R-144); CSRF as every unsafe route. Mail text
-decides nothing (R-108, R-129).
+route (R-48). Accepting or discarding is a decision, so it needs a fresh step-up as every decision route does (R-3's
+reviewed decision segments, ``tests/test_auth_routes.py``; R-144); CSRF as every unsafe route. Mail text decides
+nothing (R-108, R-129).
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from ..models import User
 from ..services import mail_proposals as PR
 from ..services import mailbox as MB
 from ..services.common import NotFound
-from .deps import DB_SESSION, current_user
+from .deps import DB_SESSION, current_user, step_up_user
 
 router = APIRouter(prefix="/api/v1/mailbox-scopes")
 
@@ -46,10 +47,10 @@ def scope_proposals(scope_id: int, request: Request, u: User = Depends(current_u
 
 
 @router.post("/{scope_id}/proposals/{proposal_id}/accept")
-def accept(scope_id: int, proposal_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
+def accept(scope_id: int, proposal_id: int, u: User = Depends(step_up_user), s: Session = DB_SESSION):
     return PR.row(PR.decide(s, u, scope_id, proposal_id, "accept"))
 
 
 @router.post("/{scope_id}/proposals/{proposal_id}/discard")
-def discard(scope_id: int, proposal_id: int, u: User = Depends(current_user), s: Session = DB_SESSION):
+def discard(scope_id: int, proposal_id: int, u: User = Depends(step_up_user), s: Session = DB_SESSION):
     return PR.row(PR.decide(s, u, scope_id, proposal_id, "discard"))
