@@ -319,6 +319,19 @@ def test_a_stale_expected_version_is_refused_and_changes_nothing(cx):
                               today=TODAY, fields={"note": "x"})
             assert e.value.reason == "stale_version"
             s.rollback()
+    # a boolean is not a version, even where it would compare equal (True == 1 on a record at version 1)
+    fresh = cx.register()
+    assert fresh["version"] == 1
+    with cx.maker() as s:
+        s.info["actor_kind"] = "human"
+        ma = s.get(User, cx.ids["ma"])
+        current = CS.record_digest(s, "complaint", s.get(Complaint, fresh["id"]))
+        with pytest.raises(CS.AuditedRefusal) as e:
+            CS.transition(s, ma, "complaint", fresh["id"], "triage", expected_version=True, digest=current,
+                          today=TODAY, fields={"owner_id": cx.ids[OWNER]})
+        assert e.value.reason == "stale_version"
+        s.rollback()
+    assert cx.read("complaint", fresh["id"])["status"] == "detected"
 
 
 def test_the_database_keeps_one_transition_per_version(cx):
@@ -514,6 +527,14 @@ def test_the_states_are_section_9s_and_overdue_is_read_not_stored(cx):
     from qms_os.models import WORK_ITEM_BLOCKABLE, WORK_ITEM_STATES
     assert WORK_ITEM_STATES == ", ".join(f"'{st}'" for st in ST.STATES)
     assert WORK_ITEM_BLOCKABLE == ", ".join(f"'{st}'" for st in ST.BLOCKABLE)
+    # the table itself, written out: section 9's starting states for each action
+    blockable = {st for st in ST.STATES if st not in ("closed", "blocked")}
+    assert {a: set(froms) for a, (froms, _) in ST.ACTIONS.items()} == {
+        "triage": {"detected"}, "propose": {"triaged", "rework"}, "check_evidence": {"proposed"},
+        "submit": {"evidence_checked"}, "approve": {"human_review"}, "reject": {"human_review"},
+        "rework": {"rejected", "executed"}, "execute": {"approved"}, "verify": {"executed"},
+        "close": {"independently_verified"}, "block": blockable, "unblock": {"blocked"},
+        "raise_capa": {"triaged", "proposed", "evidence_checked", "human_review", "approved", "executed", "rework"}}
     # every action from every state: allowed exactly where the table says
     for action, (froms, _) in ST.ACTIONS.items():
         for st in ST.STATES:
@@ -533,6 +554,9 @@ def test_the_states_are_section_9s_and_overdue_is_read_not_stored(cx):
     assert cx.snapshot() == before                                       # reading wrote nothing
     cx.advance("complaint", c["id"], "closed")
     assert cx.read("complaint", c["id"])["overdue"] is False
+    # a CAPA is raised from a triaged complaint at the earliest, never from detected
+    d = cx.register()
+    _refused(cx.act("complaint", d["id"], "raise_capa", "ma", {"summary": "s", "detail": "d"}), 409, "wrong_state")
 
 
 def test_each_action_is_taken_only_by_its_authority(cx):
