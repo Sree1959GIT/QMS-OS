@@ -56,6 +56,37 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 5 (2026-12-13, on `feat/mvp4-slice5` from `58d0bbb`; in progress, no pull request yet; mode
+  `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 5 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 5: "Rules router after the policy gates", decisions "R-134 A", source "[SPEC] [SPEC §7]". Exit: "Each
+    fixture request gets the expected typed route; a request the rules do not match goes to retrieval or a human; a
+    request a policy gate refuses never reaches the router; mutation tests reorder the gates and are caught".
+  - From ADR 0011 (i), R-134, option A: "A QMS-owned rules router (mode `test`): the existing policy checks run
+    first; a fixed, versioned rule set gives a typed route (target role or source, retrieval or none, urgency,
+    escalation); anything the rules do not match goes to retrieval or a human, never to a guess. Laya is not
+    installed; the scope item "Laya router" is an accepted gap; evaluating Laya later needs its own
+    `docs/UPSTREAMS.md` entry, its licence and model weights read, and the Admin lifting the *Scope statement* for
+    it." Recommendation: "\"Rules fallback\" is the behaviour the specification requires when Laya is absent, so it
+    can be built and tested now." R-134 (Accepted, option A): "Needs the Admin only for B: lifting the *Scope
+    statement* for Laya, its licence and weights, and a model run (R-25, R-27, benchmark thresholds). Does not change
+    the *Scope statement*".
+  - From the specification, section 7: Laya is for "bounded typed routing: route to role/knowledge source, choose
+    retrieval/no-retrieval, urgency and escalation. Deterministic high-risk policy gates precede it, and fallback is
+    rules-only"; "default to retrieval/escalation when uncertain". Section 1.1: "identity/ACL, source classifier,
+    immutable capture -> mandatory policy checks -> Laya typed route or rules fallback -> scoped ... retrieval";
+    mail and Telegram content "cannot grant tool permission".
+  - Not in slice 5 (later slices): complaint and CAPA records (slices 6 and 11: a route to a role creates, assigns
+    or changes nothing); drafts and the outbox (slice 7); memory (slice 8); vaults (slice 9); the role pack (slice
+    10: a route names a role code, not a role profile); screens (slice 12); Laya or any model (option B, not
+    chosen).
+  - Owed by the Admin? ADR 0011 marks as owed for R-134 only option B's items (the *Scope statement* lifted for
+    Laya, its licence and weights, a model run). Slice 5 is option A and needs none of them, nor any other item ADR
+    0011 marks as owed: deterministic rules over the text of a synthetic `InboundAgentEvent`; no live mail provider,
+    app registration, token, real mailbox, network call, download, image pull, model or container beyond the local
+    PostgreSQL test container.
+
 - **MVP-4 slice 4 (2026-12-13, on `feat/mvp4-slice4` from `1562cf4`; merged as `58d0bbb`, pull request #72,
   2026-12-13 05:41:41 UTC; R-144 Accepted with it; CI run 49066731229, all eight jobs `pass`; mode `test`,
   synthetic only).**
