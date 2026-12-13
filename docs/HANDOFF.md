@@ -60,6 +60,39 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 6 (2026-12-13, on `feat/mvp4-slice6` from `9d8cb25`; in progress, no pull request yet; mode
+  `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 6 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 6: "Complaint and CAPA records and transitions", decisions "R-135 A", source "[SPEC] [SPEC §9]". Exit:
+    "Every transition records actor, authority, time, digest and expected version; a stale expected version is
+    refused; owner, approver and verifier must differ (each refused as `self`); closure before independent
+    verification is refused; no agent route changes state".
+  - From ADR 0011 (j), R-135, option A: "New additive tables for complaints and CAPAs, using the section 9 states; a
+    complaint links to its evidence (a stored mail message, a simulator or voice event, a document revision) and may
+    raise a CAPA; every transition is a human action recording actor, authority, time, payload digest and expected
+    version; the CAPA owner, its approver and its independent verifier must be three different people; closure only
+    after independent verification; no agent route changes state. The audit module's `corrective_actions` stays as it
+    is; joining the two is a later decision." Recommendation: "Roles are candidates until R-4 (as D-04 and D-15): on
+    synthetic data `MA` approves and closes. Needs the Admin before operational use only: named owners and the
+    closure authority. Security-relevant." R-135 (Accepted, option A) adds "(and rework, blocked, overdue)" to the
+    states.
+  - From the specification, section 9: "States `detected -> triaged -> proposed -> evidence_checked -> human_review
+    -> approved/rejected -> executed -> independently_verified -> closed`; include rework/blocked/overdue. Every
+    transition records actor, authority, time, exact payload hash+expected_version, cited source spans, model and
+    prompt/skill versions, who approved, consequence, undo policy and trace. No LLM-accessible `approve` API." and
+    "Independent auditor must not approve own finding or verify own remediation when independence requires another
+    reviewer." Section 2: a functional agent may not "close CAPA/NCR". Section 5: the bundle
+    "complaint->investigation->CAPA->effectiveness".
+  - Not in slice 6 (later slices): a complaint raised from a mail proposal, the journey end to end and its replay
+    (slice 11, M8); reply drafts and the outbox (slice 7, M9); memory (slice 8); vaults (slice 9); the role pack
+    (slice 10); screens (slice 12); joining the audit module's `corrective_actions` (a later decision); wiring the
+    slice 5 router into any path (not decided).
+  - Owed by the Admin? ADR 0011 marks as owed for R-135 only "named owners and the closure authority", "before
+    operational use only". Slice 6 is synthetic (fixture people, candidate roles as D-04 and D-15) and needs none of
+    the items ADR 0011 marks as owed: no live mail provider, app registration, token, real mailbox, network call,
+    download, image pull, model or container beyond the local PostgreSQL test container.
+
 - **MVP-4 slice 5 (2026-12-13, on `feat/mvp4-slice5` from `58d0bbb`; merged as `9d8cb25`, pull request #73,
   2026-12-13 13:56:32 UTC; R-145 Accepted with it; CI run 49103091130, all eight jobs `pass`; mode `test`,
   synthetic only).**
