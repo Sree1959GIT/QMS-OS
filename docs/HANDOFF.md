@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `58d0bbb` (pull request #72 merged 2026-12-13 05:41:41 UTC, read with `gh pr
+- Baseline recorded here: `main` at `9d8cb25` (pull request #73 merged 2026-12-13 13:56:32 UTC, read with `gh pr
+  view 73`: MVP-4 slice 5, rules router after the policy gates; **R-145 Accepted with it** (Admin, 2026-12-13); head
+  `a8054dc`, whose tree is the same as `9d8cb25`'s; squash-merged; the pull request's CI run 49103091130, all eight
+  jobs `pass` with `gh pr checks 73`; `main` run 49118305815 on `9d8cb25` in progress when read with `gh run view`),
+  on top of `58d0bbb` (pull request #72 merged 2026-12-13 05:41:41 UTC, read with `gh pr
   view 72`: MVP-4 slice 4, rule-based proposals from mail and prompt injection; **R-144 Accepted with it** (Admin,
   2026-12-13); head `6bd47cd`, whose tree is the same as `58d0bbb`'s; squash-merged; the pull request's CI run
   49066731229, all eight jobs `pass` with `gh pr checks 72`; `main` run 49072894723 on `58d0bbb` `success` with
@@ -26,8 +30,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice5` from `58d0bbb`: MVP-4 slice 5 (rules router after the policy gates,
-  R-134 A; pull request open, not merged; see *Next tasks*).
+  progress: branch `feat/mvp4-slice6` from `9d8cb25`: MVP-4 slice 6 (complaint and CAPA records and transitions,
+  R-135 A), built, pull request open, not merged, R-146 Proposed (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -48,7 +52,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 built, pull request open (not merged; R-145 Proposed).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 built on `feat/mvp4-slice6`, pull request open, not merged (R-146 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -56,7 +60,118 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 5 (2026-12-13, on `feat/mvp4-slice5` from `58d0bbb`; pull request open, not merged; mode `test`,
+- **MVP-4 slice 6 (2026-12-13, on `feat/mvp4-slice6` from `9d8cb25`; built, pull request to `main` open, not
+  merged; R-146 Proposed; mode `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 6 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 6: "Complaint and CAPA records and transitions", decisions "R-135 A", source "[SPEC] [SPEC §9]". Exit:
+    "Every transition records actor, authority, time, digest and expected version; a stale expected version is
+    refused; owner, approver and verifier must differ (each refused as `self`); closure before independent
+    verification is refused; no agent route changes state".
+  - From ADR 0011 (j), R-135, option A: "New additive tables for complaints and CAPAs, using the section 9 states; a
+    complaint links to its evidence (a stored mail message, a simulator or voice event, a document revision) and may
+    raise a CAPA; every transition is a human action recording actor, authority, time, payload digest and expected
+    version; the CAPA owner, its approver and its independent verifier must be three different people; closure only
+    after independent verification; no agent route changes state. The audit module's `corrective_actions` stays as it
+    is; joining the two is a later decision." Recommendation: "Roles are candidates until R-4 (as D-04 and D-15): on
+    synthetic data `MA` approves and closes. Needs the Admin before operational use only: named owners and the
+    closure authority. Security-relevant." R-135 (Accepted, option A) adds "(and rework, blocked, overdue)" to the
+    states.
+  - From the specification, section 9: "States `detected -> triaged -> proposed -> evidence_checked -> human_review
+    -> approved/rejected -> executed -> independently_verified -> closed`; include rework/blocked/overdue. Every
+    transition records actor, authority, time, exact payload hash+expected_version, cited source spans, model and
+    prompt/skill versions, who approved, consequence, undo policy and trace. No LLM-accessible `approve` API." and
+    "Independent auditor must not approve own finding or verify own remediation when independence requires another
+    reviewer." Section 2: a functional agent may not "close CAPA/NCR". Section 5: the bundle
+    "complaint->investigation->CAPA->effectiveness".
+  - Not in slice 6 (later slices): a complaint raised from a mail proposal, the journey end to end and its replay
+    (slice 11, M8); reply drafts and the outbox (slice 7, M9); memory (slice 8); vaults (slice 9); the role pack
+    (slice 10); screens (slice 12); joining the audit module's `corrective_actions` (a later decision); wiring the
+    slice 5 router into any path (not decided).
+  - Owed by the Admin? ADR 0011 marks as owed for R-135 only "named owners and the closure authority", "before
+    operational use only". Slice 6 is synthetic (fixture people, candidate roles as D-04 and D-15) and needs none of
+    the items ADR 0011 marks as owed: no live mail provider, app registration, token, real mailbox, network call,
+    download, image pull, model or container beyond the local PostgreSQL test container.
+  - Built (commits `2d4daa4`, `7ddafdf`): `qms_os/complaints/`, mode `test`, synthetic only. `states.py`, the
+    machine `work-item/1`: section 9's states (`detected`, `triaged`, `proposed`, `evidence_checked`,
+    `human_review`, `approved`, `rejected`, `executed`, `independently_verified`, `closed`, `rework`, `blocked`),
+    each action's starting states and target (`rework` from `rejected` or `executed`; `block` from any state but
+    `closed` and `blocked`, `unblock` back to the state before; `raise_capa` keeps the complaint's state); `overdue`
+    is read from the due date, never stored. `service.py`: registration by a signed-in person with 1 to 10 links to
+    evidence they can read (a stored mail message under the slice 2 scope rule, their own simulator or voice event,
+    a document revision they may read), each kept with its SHA-256; `transition`, in this order: the record locked
+    and read (unreadable is the 404 of missing), `stale_version`, `digest_mismatch`, `wrong_state` (or
+    `not_verified` for a close before independent verification), the authority (`not_qualified`, `self`,
+    `delegation`), `capa_open`, then the payload (422); one `work_item_transitions` row per transition with actor,
+    authority, time, expected and new version, the digest confirmed, the exact payload and its digest and the
+    digest of the record it left; audited as `complaint.<action>` or `capa.<action>` without the payload's text;
+    every refusal audited as `complaint.transition_refused` or `capa.transition_refused` with its reason, and the
+    reason in the body. Routes in `api/complaint_routes.py`: registration and the 13 complaint and 12 CAPA actions
+    on `step_up_user` (26 POST routes), the lists, records and transition histories on `current_user`. New tables
+    `complaints`, `capas`, `complaint_evidence`, `work_item_transitions` (migration `d6f1a9c3e74b`, additive, with
+    checks: one row per version, `version = expected_version + 1`, the states and the blocked state's origin). The
+    audit module's `corrective_actions` unchanged. Choices ADR 0011 leaves open: **R-146 (Proposed)**. Tests:
+    `apps/api/tests/test_complaints.py` (20 tests; 18 also on PostgreSQL from `test_postgres.py`, with a migration
+    test from the parent revision there); `test_mail_proposals.py`'s tripwire list gains the two writers.
+  - The exit, criterion by criterion: "Every transition records actor, authority, time, digest and expected
+    version": `test_every_transition_records_actor_authority_time_digests_and_versions` (each action on a complaint
+    and a CAPA, its row and its audit event), `test_the_audit_trail_records_each_transition_without_its_text`. "a
+    stale expected version is refused": `test_a_stale_expected_version_is_refused_and_changes_nothing` (older,
+    newer, 0, a bool, a string, a float and none; nothing changes; each refusal audited),
+    `test_the_database_keeps_one_transition_per_version`. "owner, approver and verifier must differ (each refused as
+    `self`)": `test_owner_approver_and_verifier_must_be_three_people_each_refused_as_self` (the owner approving,
+    the owner verifying, the approver verifying, the owner closing). "closure before independent verification is
+    refused": `test_closure_before_independent_verification_is_refused_from_every_other_state` (`not_verified` from
+    every state but `independently_verified`; closed is final),
+    `test_a_complaint_closes_only_when_every_capa_it_raised_is_closed`. "no agent route changes state":
+    `test_no_agent_or_channel_principal_changes_state_on_any_route` (each of the 26 POST routes refuses agent and
+    Telegram principals with 403 and a stale step-up with 401, nothing written),
+    `test_the_service_refuses_anyone_but_a_signed_in_person`,
+    `test_nothing_but_the_complaint_routes_imports_the_complaint_service`. R-146:
+    `test_each_action_is_taken_only_by_its_authority`, `test_rework_after_a_rejection_or_a_failed_verification`,
+    `test_block_and_unblock_return_to_the_state_before`, `test_a_digest_that_is_not_the_records_is_refused`,
+    `test_registration_needs_evidence_the_registrant_can_read`, `test_only_the_people_on_a_record_ma_and_md_read_it`,
+    `test_payload_fields_are_checked_per_action`, `test_the_states_are_section_9s_and_overdue_is_read_not_stored`,
+    `test_the_complaint_modules_import_exactly_what_they_need`, `test_the_audit_modules_corrective_actions_are_untouched`.
+  - Hand mutations (56, each applied alone to `complaints/service.py`, `complaints/states.py`,
+    `api/complaint_routes.py` or `models.py`, `tests/test_complaints.py` and `tests/test_auth_routes.py` run on
+    SQLite, the file restored byte-equal): first pass **54 of 56** caught; the 2 survivors were S03 (a bool taken
+    for a version: `True` equals version 1) and S45 (a CAPA raised from `detected`). New assertions (`7ddafdf`: a
+    bool refused as `stale_version` on a record at version 1; the action table written out, and `raise_capa` from
+    `detected` refused as `wrong_state`) catch both, and a full rerun on the final tests caught **56 of 56**. Caught
+    in the first pass: the version or the digest not compared, an older version accepted, close from `executed`,
+    `not_verified` folded into `wrong_state`, the owner approving, verifying or closing, the approver verifying, a
+    delegation ignored, any active person verifying, anyone triaging, proposing, approving, closing or blocking, open
+    CAPAs ignored or only the first counted, an agent session or an inactive person accepted, a new proposal keeping
+    the approval, the version not raised, refusals audited under another action or without the action attempted,
+    the payload in the audit, a verifier recorded as `MA`, the wrong digest recorded as confirmed, the payload without
+    its expected version, the record digest without its evidence or summary, `MD`, past actors or verifiers read
+    wrongly, everyone reading, the list unfiltered, another person's chat or voice event or mail outside the scope
+    cited, no evidence or a link twice accepted, a due date of today accepted, another action's fields accepted, the
+    owner reworking after verification, unblock to `triaged`, a closed record blockable, overdue on the due date or
+    when closed, the routes without step-up, a wrong mail SHA-256 kept, a reject without a note, an inactive owner,
+    and the database's one-row-per-version and version checks dropped. Not run on PostgreSQL.
+  - Gates (2026-12-13, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH` under it, `QMS_E2E_PYTHON` the
+    project venv; each result read from its log file), all on `7ddafdf`:
+    - ruff clean; mypy 135 files clean; image digest check 3 scanned in 2 files, 0 problems.
+    - SQLite: `1509 passed, 38 skipped, 4 warnings in 952.42s`.
+    - PostgreSQL marker: `690 passed, 1543 deselected, 4 warnings in 1048.94s`.
+    - PostgreSQL full: `2233 passed, 7 warnings in 2876.24s`.
+    - Admin web (no admin web change in this slice): lint and typecheck clean; component tests `122 passed` in 11
+      files; build passed.
+    - Browser tests: `15 passed (4.4m)`.
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/complaints`, `apps/api/qms_os/api`,
+      `apps/api/migrations`, `apps/api/tests`, `docs`) and `git` on `9d8cb25..HEAD` (4 commits): no leaks found.
+    - Housekeeping on `7ddafdf`: 2 findings (the ROADMAP MVP-0 "as of" still `58d0bbb`; the claims register's line
+      references into this file out of date), both fixed in the results commit `f2e0e0c`; rerun on it: housekeeping
+      0 findings; gitleaks `docs` and `git` on `9d8cb25..HEAD` (5 commits) no leaks found.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; a live
+      mail provider (slice 14, gated); any model.
+
+- **MVP-4 slice 5 (2026-12-13, on `feat/mvp4-slice5` from `58d0bbb`; merged as `9d8cb25`, pull request #73,
+  2026-12-13 13:56:32 UTC; R-145 Accepted with it; CI run 49103091130, all eight jobs `pass`; mode `test`,
   synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 5 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
@@ -98,8 +213,8 @@ Each item says how it was verified.
     `controlled_documents`; a text with no word to a human; an urgent word escalates to a human. `service.py`,
     `decide`: the gates, then the rules; audited as `routing.refused` or `routing.routed` without the request's
     text; nothing else written (no table, no migration). Not wired: no HTTP route, CLI or channel path calls it, so
-    the chat simulator, voice and Telegram paths are unchanged. Choices ADR 0011 leaves open: **R-145 (Proposed;
-    Accepted only if the Admin merges this slice's pull request)**. Tests: `apps/api/tests/test_routing.py` (12
+    the chat simulator, voice and Telegram paths are unchanged. Choices ADR 0011 leaves open: **R-145 (Accepted with
+    pull request #73)**. Tests: `apps/api/tests/test_routing.py` (12
     tests; 8 also on PostgreSQL from `test_postgres.py`).
   - The exit, criterion by criterion: "Each fixture request gets the expected typed route":
     `test_each_fixture_request_gets_the_expected_typed_route` (19 synthetic requests, RT01 to RT19, each route and
@@ -1599,8 +1714,11 @@ Each item says how it was verified.
 - **R-144 (rule-based proposals from mail, MVP-4 slice 4):** Accepted (Admin, 2026-12-13, via pull request #72,
   merged as `58d0bbb`). Changed once before the pull request: decisions need a fresh step-up (R-3's route test
   refused the first text, which chose none).
-- **R-145 (rules router choices, MVP-4 slice 5):** Proposed (Claude Code, 2026-12-13); Accepted only if
-  the Admin merges the slice 5 pull request.
+- **R-145 (rules router choices, MVP-4 slice 5):** Accepted (Admin, 2026-12-13, via pull request #73,
+  merged as `9d8cb25`).
+- **R-146 (complaint and CAPA choices, MVP-4 slice 6):** Proposed (Claude Code, 2026-12-13); Accepted only if the
+  Admin merges the slice 6 pull request. Before operational use the Admin still owes R-135's named owners and the
+  closure authority (roles are candidates until R-4).
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1622,8 +1740,10 @@ Each item says how it was verified.
   merged as `9d5054c`, pull request #70; its tip `d50e661` has the same tree as `9d5054c`). Also
   `feat/mvp4-slice3` (local; squash-merged as `1562cf4`, pull request #71; its tip `be18928` has the same tree as
   `1562cf4`). Also `feat/mvp4-slice4` (local; squash-merged as `58d0bbb`, pull request #72; its tip `6bd47cd` has the
-  same tree as `58d0bbb`). The upstreams of `feat/mvp4-slice1` to `feat/mvp4-slice4` and `docs/mvp4-plan` show
-  `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
+  same tree as `58d0bbb`). Also `feat/mvp4-slice5` (local; squash-merged as `9d8cb25`, pull request #73; its tip
+  `a8054dc` has the same tree as `9d8cb25`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-13,
+  though the local remote-tracking ref has not been pruned). The upstreams of `feat/mvp4-slice1` to
+  `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
 - Engineering: R-4 unresolved (named owners for session and lockout candidate values, approver roles). Not decided:
   a breached-password lookup; payload-bound approval beyond baselines; database-level append-only enforcement (for
@@ -1675,10 +1795,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 17. Done: pull request #71 merged (`1562cf4`; MVP-4 slice 3, mail sync, cursors and replay; R-143 Accepted).
 18. Done: pull request #72 merged (`58d0bbb`; MVP-4 slice 4, rule-based proposals from mail; prompt injection;
    R-144 Accepted).
-19. MVP-4 slice 5 (rules router after the policy gates, R-134 A): on `feat/mvp4-slice5` from `58d0bbb`; pull
-   request to `main` open for the Admin's review (not merged). Merging it accepts R-145.
-20. Next after the merge: MVP-4 slice 6 (complaint and CAPA records and transitions, R-135 A), only on the Admin's
-   task.
+19. Done: pull request #73 merged (`9d8cb25`; MVP-4 slice 5, rules router after the policy gates; R-145 Accepted).
+20. MVP-4 slice 6 (complaint and CAPA records and transitions, R-135 A): built on `feat/mvp4-slice6` from `9d8cb25`
+   on the Admin's task of 2026-12-13; pull request to `main` open, not merged; the Admin reviews it and decides
+   R-146 (Accepted only with the merge).
 
 ## Binding design decisions
 

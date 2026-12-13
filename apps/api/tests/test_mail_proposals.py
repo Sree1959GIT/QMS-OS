@@ -335,7 +335,9 @@ def _tripwires(monkeypatch) -> list[str]:
     for mod_name, fn_names in (("qms_os.services.mailbox", ("grant", "revoke", "opt_in", "opt_out")),
                                ("qms_os.auth.service", ("approve_account_action", "grant_account_admin",
                                                         "revoke_account_admin", "revoke_sessions")),
-                               ("qms_os.auth.permissions", ("grant_org_admin", "revoke_org_admin"))):
+                               ("qms_os.auth.permissions", ("grant_org_admin", "revoke_org_admin")),
+                               # MVP-4 slice 6 (R-146): the complaint and CAPA writers
+                               ("qms_os.complaints.service", ("register", "transition"))):
         mod = importlib.import_module(mod_name)
         for name in fn_names:
             wire(mod, name)

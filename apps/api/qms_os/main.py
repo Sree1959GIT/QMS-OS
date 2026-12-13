@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from .api import (
     answer_routes,
     auth_routes,
+    complaint_routes,
     document_routes,
     evidence_routes,
     knowledge_routes,
@@ -136,6 +137,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(mail_sync_routes.router)
     app.include_router(mail_sync_routes.status_router)
     app.include_router(mail_proposal_routes.router)          # MVP-4 slice 4 (R-129 A, R-144)
+    app.include_router(complaint_routes.router)              # MVP-4 slice 6 (R-135 A, R-146)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)

@@ -1249,12 +1249,95 @@ def test_mail_proposals_migration_upgrades_from_its_parent_and_refuses_downgrade
     require_schema_at_head(pg)
 
 
+def test_complaints_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration d6f1a9c3e74b (R-135 A, R-146), up from 8e3a6c1f4b52: an existing mail proposal survives; a complaint,
+    its evidence link and its first transition are stored; the status, the version, the blocked state, the evidence
+    kind and one transition per (item, version) with version = expected version + 1 are checked by the database; the
+    downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    complaint = text("insert into complaints (version, status, summary, detail, blocked_from, created_by_id, "
+                     "created_at, updated_at) values (:v, :st, 's', 'd', :bf, :u, now(), now()) returning id")
+    step = text("insert into work_item_transitions (item_kind, item_id, action, from_status, to_status, "
+                "expected_version, version, actor_id, authority, machine, confirmed_digest, payload_json, "
+                "payload_digest, result_digest, at) values (:k, :i, :a, :f, 'detected', :ev, :v, :u, :au, "
+                "'work-item/1', :cd, '{}', :pd, :rd, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "8e3a6c1f4b52")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "d6f1a9c3e74b")
+            cid = conn.scalar(complaint, {"v": 1, "st": "detected", "bf": None, "u": user})
+            conn.execute(text("insert into complaint_evidence (complaint_id, kind, ref_id, sha256) values "
+                              "(:c, 'channel_event', 1, :h)"), {"c": cid, "h": "a" * 64})
+            good = {"k": "complaint", "i": cid, "a": "register", "f": None, "ev": 0, "v": 1, "u": user,
+                    "au": "registrant", "cd": None, "pd": "b" * 64, "rd": "c" * 64}
+            conn.execute(step, good)
+        nxt = {**good, "a": "triage", "f": "detected", "ev": 1, "v": 2, "au": "MA", "cd": "d" * 64}
+        for bad in (good,                                                     # version 1 again
+                    {**nxt, "v": 3},                                          # not expected + 1
+                    {**nxt, "cd": None},                                      # confirmed no digest
+                    {**nxt, "a": "register"},                                 # register after the start
+                    {**good, "i": cid + 1, "a": "triage"},                    # starts without register or raise
+                    {**nxt, "au": "agent"},                                   # no such authority
+                    {**nxt, "k": "finding"},
+                    {**nxt, "pd": "short"}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(step, bad)
+        for v, st, bf in ((1, "overdue", None), (0, "detected", None), (1, "blocked", None),
+                          (1, "triaged", "triaged"), (1, "blocked", "closed")):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.scalar(complaint, {"v": v, "st": st, "bf": bf, "u": user})
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(text("insert into complaint_evidence (complaint_id, kind, ref_id, sha256) values "
+                              "(:c, 'audit_finding', 2, :h)"), {"c": cid, "h": "a" * 64})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "8e3a6c1f4b52")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "d6f1a9c3e74b"
+            assert conn.scalar(text("select count(*) from complaints")) == 1
+            assert conn.scalar(text("select count(*) from work_item_transitions")) == 1
+            assert conn.scalar(text("select count(*) from complaint_evidence")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
     test_a_write_is_committed_before_its_response_starts,
     test_no_route_or_dependency_takes_get_session_except_through_db_session,
     test_the_ordering_check_tells_the_two_scopes_apart,
+)
+
+# Complaint and CAPA records and transitions (MVP-4 slice 6; R-135 A, R-146): the DB-backed tests on PostgreSQL (every
+# transition's record, the stale version and the unique version per item, three different people, closure only after
+# independent verification, no agent route, the reads, the evidence links, the CHECK constraints).
+from test_complaints import (  # noqa: E402,F401
+    cx,
+    test_a_complaint_closes_only_when_every_capa_it_raised_is_closed,
+    test_a_digest_that_is_not_the_records_is_refused,
+    test_a_stale_expected_version_is_refused_and_changes_nothing,
+    test_block_and_unblock_return_to_the_state_before,
+    test_closure_before_independent_verification_is_refused_from_every_other_state,
+    test_each_action_is_taken_only_by_its_authority,
+    test_every_transition_records_actor_authority_time_digests_and_versions,
+    test_no_agent_or_channel_principal_changes_state_on_any_route,
+    test_only_the_people_on_a_record_ma_and_md_read_it,
+    test_owner_approver_and_verifier_must_be_three_people_each_refused_as_self,
+    test_payload_fields_are_checked_per_action,
+    test_registration_needs_evidence_the_registrant_can_read,
+    test_rework_after_a_rejection_or_a_failed_verification,
+    test_the_audit_modules_corrective_actions_are_untouched,
+    test_the_audit_trail_records_each_transition_without_its_text,
+    test_the_database_keeps_one_transition_per_version,
+    test_the_service_refuses_anyone_but_a_signed_in_person,
+    test_the_states_are_section_9s_and_overdue_is_read_not_stored,
 )
 
 # Mail originals in the evidence store (MVP-4 slice 1; R-126 A, R-141): the same tests on PostgreSQL (the replaced
