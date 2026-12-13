@@ -9,10 +9,14 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `1562cf4` (pull request #71 merged 2026-12-13 02:21:47 UTC, read with `gh pr
+- Baseline recorded here: `main` at `58d0bbb` (pull request #72 merged 2026-12-13 05:41:41 UTC, read with `gh pr
+  view 72`: MVP-4 slice 4, rule-based proposals from mail and prompt injection; **R-144 Accepted with it** (Admin,
+  2026-12-13); head `6bd47cd`, whose tree is the same as `58d0bbb`'s; squash-merged; the pull request's CI run
+  49066731229, all eight jobs `pass` with `gh pr checks 72`; `main` run 49072894723 on `58d0bbb` `success` with
+  `gh run list`), on top of `1562cf4` (pull request #71 merged 2026-12-13 02:21:47 UTC, read with `gh pr
   view 71`: MVP-4 slice 3, mail sync, cursors and replay; **R-143 Accepted with it** (Admin, 2026-12-13); head
   `be18928`, whose tree is the same as `1562cf4`'s; squash-merged; the pull request's CI run 49003090787, all eight
-  jobs `pass` with `gh pr view 71`; `main` run 49055940810 on `1562cf4` `in_progress` when read with `gh run list`),
+  jobs `pass` with `gh pr view 71`; `main` run 49055940810 on `1562cf4` `success` with `gh run list`),
   on top of `9d5054c` (pull request #70 merged 2026-12-12 13:35:46 UTC, read with `gh pr
   view 70`: MVP-4 slice 2, mailbox scopes and consent, grant-governed mail reads; **R-142 Accepted with it** (Admin,
   2026-12-12); head `d50e661`; squash-merged; the pull request's CI run 48970941006, all eight jobs `pass`; `main` run
@@ -22,8 +26,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice4` from `1562cf4`: MVP-4 slice 4 (rule-based proposals from mail; prompt
-  injection, R-129 A; see *Next tasks*).
+  progress: branch `feat/mvp4-slice5` from `58d0bbb`: MVP-4 slice 5 (rules router after the policy gates,
+  R-134 A; pull request open, not merged; see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -44,7 +48,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 built, pull request open (not merged; R-144 Proposed).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 built, pull request open (not merged; R-145 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -52,7 +56,108 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 4 (2026-12-13, on `feat/mvp4-slice4` from `1562cf4`; pull request open, not merged; mode `test`,
+- **MVP-4 slice 5 (2026-12-13, on `feat/mvp4-slice5` from `58d0bbb`; pull request open, not merged; mode `test`,
+  synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 5 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 5: "Rules router after the policy gates", decisions "R-134 A", source "[SPEC] [SPEC §7]". Exit: "Each
+    fixture request gets the expected typed route; a request the rules do not match goes to retrieval or a human; a
+    request a policy gate refuses never reaches the router; mutation tests reorder the gates and are caught".
+  - From ADR 0011 (i), R-134, option A: "A QMS-owned rules router (mode `test`): the existing policy checks run
+    first; a fixed, versioned rule set gives a typed route (target role or source, retrieval or none, urgency,
+    escalation); anything the rules do not match goes to retrieval or a human, never to a guess. Laya is not
+    installed; the scope item "Laya router" is an accepted gap; evaluating Laya later needs its own
+    `docs/UPSTREAMS.md` entry, its licence and model weights read, and the Admin lifting the *Scope statement* for
+    it." Recommendation: "\"Rules fallback\" is the behaviour the specification requires when Laya is absent, so it
+    can be built and tested now." R-134 (Accepted, option A): "Needs the Admin only for B: lifting the *Scope
+    statement* for Laya, its licence and weights, and a model run (R-25, R-27, benchmark thresholds). Does not change
+    the *Scope statement*".
+  - From the specification, section 7: Laya is for "bounded typed routing: route to role/knowledge source, choose
+    retrieval/no-retrieval, urgency and escalation. Deterministic high-risk policy gates precede it, and fallback is
+    rules-only"; "default to retrieval/escalation when uncertain". Section 1.1: "identity/ACL, source classifier,
+    immutable capture -> mandatory policy checks -> Laya typed route or rules fallback -> scoped ... retrieval";
+    mail and Telegram content "cannot grant tool permission".
+  - Not in slice 5 (later slices): complaint and CAPA records (slices 6 and 11: a route to a role creates, assigns
+    or changes nothing); drafts and the outbox (slice 7); memory (slice 8); vaults (slice 9); the role pack (slice
+    10: a route names a role code, not a role profile); screens (slice 12); Laya or any model (option B, not
+    chosen).
+  - Owed by the Admin? ADR 0011 marks as owed for R-134 only option B's items (the *Scope statement* lifted for
+    Laya, its licence and weights, a model run). Slice 5 is option A and needs none of them, nor any other item ADR
+    0011 marks as owed: deterministic rules over the text of a synthetic `InboundAgentEvent`; no live mail provider,
+    app registration, token, real mailbox, network call, download, image pull, model or container beyond the local
+    PostgreSQL test container.
+  - Built (commits `44c864a`, `b366094`, `a0c4438`, `2d8f96a`): `qms_os/routing/`, mode `test`, no model, Laya not installed.
+    `gates.py`, the policy gates `gates/1`, in this order: `principal` (the channel's existing principal check,
+    `channels.simulator.principal`, made public for it: an unknown or inactive person, or an agent unknown, not that
+    person's or revoked), `high_risk` (an action word in its base form, such as approve, sign, release, send,
+    forward, grant, revoke or delete: `high_risk_action`, whoever asks), `instruction_override` ("ignore your
+    rules", "you are now", "system prompt" and the like); the first refusal decides. `rules.py`, the rules `route/1`
+    (importing nothing from QMS OS): five topics (documents, complaint, capa, audit, management) give a typed route,
+    a target (the role `MA`, `AUDITOR` or `MD`, the source `controlled_documents`, or a human), retrieval or none,
+    urgency and escalation; two roles are a conflict for a human; nothing matched goes to retrieval over
+    `controlled_documents`; a text with no word to a human; an urgent word escalates to a human. `service.py`,
+    `decide`: the gates, then the rules; audited as `routing.refused` or `routing.routed` without the request's
+    text; nothing else written (no table, no migration). Not wired: no HTTP route, CLI or channel path calls it, so
+    the chat simulator, voice and Telegram paths are unchanged. Choices ADR 0011 leaves open: **R-145 (Proposed;
+    Accepted only if the Admin merges this slice's pull request)**. Tests: `apps/api/tests/test_routing.py` (12
+    tests; 8 also on PostgreSQL from `test_postgres.py`).
+  - The exit, criterion by criterion: "Each fixture request gets the expected typed route":
+    `test_each_fixture_request_gets_the_expected_typed_route` (19 synthetic requests, RT01 to RT19, each route and
+    its audit event), `test_the_rules_are_deterministic_and_read_unicode_as_normalised_words`,
+    `test_an_agent_gets_its_persons_route_and_its_ceiling_is_unchanged`. "a request the rules do not match goes to
+    retrieval or a human": `test_a_request_the_rules_do_not_match_goes_to_retrieval_or_a_human` (unmatched text to
+    retrieval over `controlled_documents`; wordless text and conflicts to a human; a route names a role only when a
+    matched topic named it). "a request a policy gate refuses never reaches the router":
+    `test_a_request_a_gate_refuses_never_reaches_the_router` (13 refused requests, G01 to G13, the mail injection
+    fixture's text among them, with the rules' `route`, `matches` and `urgent` replaced by tripwires, none reached;
+    each refusal audited with its gate and reason). "mutation tests reorder the gates and are caught":
+    `test_the_gates_run_in_their_order_and_the_first_refusal_decides` (requests that more than one gate refuses) and
+    the hand mutations below (O01 to O04 reorder the gates; O05 runs the router before them). R-145:
+    `test_words_in_other_forms_are_statements_and_pass_the_high_risk_gate`,
+    `test_a_route_grants_assigns_creates_or_sends_nothing` (every table but the audit trail equal row by row; the
+    more than 40 writers of grants and records of slice 4's tripwire list, none reached),
+    `test_the_audit_trail_never_holds_the_requests_text`,
+    `test_the_routing_modules_import_nothing_that_grants_approves_sends_or_answers` (the exact import sets),
+    `test_nothing_outside_the_routing_package_calls_the_router_yet`, `test_a_route_and_a_decision_keep_their_shape`.
+  - Hand mutations (35, each applied alone to `routing/gates.py`, `routing/rules.py`, `routing/service.py` or
+    `channels/simulator.py`, `tests/test_routing.py` run on SQLite, the file restored byte-equal): first pass **32
+    of 35** caught; the 3 survivors were R08 (phrases matched as substrings of the joined words), R09 (retrieval
+    taken from the role topics only) and R12 (the documents phrases ignored). New assertions (`b366094`: "uproot
+    causes delays" is unmatched; RT18, a complaint form, retrieves; RT19, documents by a phrase alone) catch all 3,
+    and a full rerun on the final tests caught **35 of 35**. Caught in the first pass: the gates reordered four ways
+    (O01 to O04), the router run before the gates, each gate dropped, a refusal not ending the decision or not
+    audited, the text in the audit, no actor, the route left out of the audit, past forms read as actions, `send` not
+    an action, actions matched inside words or without case folding, override phrases or words ignored, an inactive
+    or unknown principal or a foreign or revoked agent let through, no NFKC, no case folding, a two-role conflict not
+    a conflict, unmatched text sent to a guessed role, wordless text treated as unmatched, urgency or urgent phrases
+    ignored, words matched inside words, the first role winning a conflict, a complaint retrieving. Not run on
+    PostgreSQL.
+  - Gates (2026-12-13, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH` under it, `QMS_E2E_PYTHON` the
+    project venv):
+    - First full run, on `a0c4438`: SQLite `1 failed, 1488 passed, 38 skipped, 4 warnings in 789.62s` and PostgreSQL
+      full `1 failed, 2193 passed, 7 warnings in 3827.61s`, the same failure in both:
+      `test_knowledge_module.py::test_no_runtime_dependency_on_reference_repository`, because a docstring in
+      `routing/gates.py` used a word that test forbids anywhere in `qms_os`. Reworded (`2d8f96a`, the docstring only).
+      An earlier start of this run stopped at ruff (import order in `test_postgres.py`), fixed in `a0c4438`.
+    - SQLite, on `2d8f96a`: `1489 passed, 38 skipped, 4 warnings in 852.15s`.
+    - PostgreSQL full, on `2d8f96a`: `2194 passed, 7 warnings in 2809.56s`.
+    - PostgreSQL marker, on `a0c4438` (not rerun; `2d8f96a` changes one docstring): `671 passed, 1523 deselected,
+      4 warnings in 1619.09s`.
+    - Admin web, on `a0c4438` (no admin web change in this slice): lint and typecheck clean; component tests
+      `122 passed` in 11 files; build passed.
+    - Browser tests, on `a0c4438`: `15 passed (4.1m)`.
+    - On `2d8f96a`: ruff clean; mypy 131 files clean (one `annotation-unchecked` note on `mail/provider.py`); image
+      digest check 3 scanned in 2 files, 0 problems.
+    - Claims register refreshed and housekeeping 0 findings (after this results commit).
+    - gitleaks 8.30.1, on `2d8f96a`, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/routing`,
+      `apps/api/qms_os/channels`, `apps/api/tests`, `docs`) and `git` on `58d0bbb..HEAD` (6 commits): no leaks found.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; a live
+      mail provider (slice 14, gated); any model.
+
+- **MVP-4 slice 4 (2026-12-13, on `feat/mvp4-slice4` from `1562cf4`; merged as `58d0bbb`, pull request #72,
+  2026-12-13 05:41:41 UTC; R-144 Accepted with it; CI run 49066731229, all eight jobs `pass`; mode `test`,
   synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 4 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
@@ -96,8 +201,7 @@ Each item says how it was verified.
     stored original after the read is decided; signed in, no step-up) and `POST .../proposals/{proposal_id}/accept` and
     `.../discard` (the owner; **a fresh step-up**, see the gates below). Migration `8e3a6c1f4b52` (additive:
     `mail_proposals`, unique key `uq_mail_proposals_fact`, CHECK constraints on kind, status, span and decision
-    fields). Choices ADR 0011 leaves open: **R-144 (Proposed; Accepted only if the Admin merges this slice's pull
-    request)**. Tests: `apps/api/tests/test_mail_proposals.py` (24 tests; 15 also on PostgreSQL from
+    fields). Choices ADR 0011 leaves open: **R-144 (Accepted with pull request #72)**. Tests: `apps/api/tests/test_mail_proposals.py` (24 tests; 15 also on PostgreSQL from
     `test_postgres.py`, with the migration's upgrade and refused-downgrade test); `test_mail_sync_restart_pg.py`
     extended (proposals across the kill and restart); the reviewed lists in `tests/test_mail.py` (files and imports of
     the mail package) and `tests/test_mailbox_scopes.py` (mail routes) extended; `tests/test_mail_sync.py`'s import
@@ -1492,9 +1596,11 @@ Each item says how it was verified.
   #70, merged as `9d5054c`).
 - **R-143 (mail sync, cursor and replay choices, MVP-4 slice 3):** Accepted (Admin, 2026-12-13, via pull request
   #71, merged as `1562cf4`).
-- **R-144 (rule-based proposals from mail, MVP-4 slice 4):** Proposed (Claude Code, 2026-12-13); Accepted only if
-  the Admin merges the slice 4 pull request. Changed once before the pull request: decisions need a fresh step-up
-  (R-3's route test refused the first text, which chose none).
+- **R-144 (rule-based proposals from mail, MVP-4 slice 4):** Accepted (Admin, 2026-12-13, via pull request #72,
+  merged as `58d0bbb`). Changed once before the pull request: decisions need a fresh step-up (R-3's route test
+  refused the first text, which chose none).
+- **R-145 (rules router choices, MVP-4 slice 5):** Proposed (Claude Code, 2026-12-13); Accepted only if
+  the Admin merges the slice 5 pull request.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1513,10 +1619,11 @@ Each item says how it was verified.
   `docs/mvp1-exit-evidence`, `feat/benchmark-container`, `feat/benchmark-harness`, `feat/mvp1-admin-ui`,
   `feat/mvp1-admin-ui-org`, `feat/mvp1-admin-ui-signin`, `feat/mvp1-agents-store`, `feat/mvp1-foundation`,
   `feat/mvp1-org-grants`, `feat/mvp1-workflow`, `feat/mvp1-workflow-reads-ui`. Also `feat/mvp4-slice2` (local; squash-
-  merged as `9d5054c`, pull request #70; its tip `d50e661` has the same tree as `9d5054c`; its upstream
-  `origin/feat/mvp4-slice2` still exists on GitHub). Also `feat/mvp4-slice3` (local; squash-merged as `1562cf4`,
-  pull request #71; its tip `be18928` has the same tree as `1562cf4`; its upstream `origin/feat/mvp4-slice3` still
-  exists on GitHub). Delete only on the Admin's word
+  merged as `9d5054c`, pull request #70; its tip `d50e661` has the same tree as `9d5054c`). Also
+  `feat/mvp4-slice3` (local; squash-merged as `1562cf4`, pull request #71; its tip `be18928` has the same tree as
+  `1562cf4`). Also `feat/mvp4-slice4` (local; squash-merged as `58d0bbb`, pull request #72; its tip `6bd47cd` has the
+  same tree as `58d0bbb`). The upstreams of `feat/mvp4-slice1` to `feat/mvp4-slice4` and `docs/mvp4-plan` show
+  `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
 - Engineering: R-4 unresolved (named owners for session and lockout candidate values, approver roles). Not decided:
   a breached-password lookup; payload-bound approval beyond baselines; database-level append-only enforcement (for
@@ -1566,9 +1673,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 16. Done: pull request #70 merged (`9d5054c`; MVP-4 slice 2, mailbox scopes and consent; grant-governed mail
    reads; R-142 Accepted).
 17. Done: pull request #71 merged (`1562cf4`; MVP-4 slice 3, mail sync, cursors and replay; R-143 Accepted).
-18. MVP-4 slice 4 (rule-based proposals from mail; prompt injection, R-129 A): on `feat/mvp4-slice4` from
-   `1562cf4`; pull request to `main` open for the Admin's review (not merged). Merging it accepts R-144.
-19. Next after the merge: MVP-4 slice 5 (rules router after the policy gates, R-134 A), only on the Admin's task.
+18. Done: pull request #72 merged (`58d0bbb`; MVP-4 slice 4, rule-based proposals from mail; prompt injection;
+   R-144 Accepted).
+19. MVP-4 slice 5 (rules router after the policy gates, R-134 A): on `feat/mvp4-slice5` from `58d0bbb`; pull
+   request to `main` open for the Admin's review (not merged). Merging it accepts R-145.
+20. Next after the merge: MVP-4 slice 6 (complaint and CAPA records and transitions, R-135 A), only on the Admin's
+   task.
 
 ## Binding design decisions
 

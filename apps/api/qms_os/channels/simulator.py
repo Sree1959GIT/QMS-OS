@@ -102,6 +102,12 @@ def _principal(s: Session, event: InboundAgentEvent) -> tuple[str | None, User |
     return None, person, agent
 
 
+def principal(s: Session, event: InboundAgentEvent) -> tuple[str | None, User | None, AgentProfile | None]:
+    """Step 1's principal check, also the first policy gate of the router (MVP-4 slice 5; ``routing/gates.py``,
+    R-145): a refusal reason or ``None``, with the person and the agent it resolved."""
+    return _principal(s, event)
+
+
 def _still_readable(s: Session, access: ACC.AccessSet, citations: list[dict]) -> bool:
     for c in citations:
         r = s.get(DocumentRevision, c["revision_id"])
