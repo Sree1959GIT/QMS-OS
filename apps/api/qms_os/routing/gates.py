@@ -11,7 +11,7 @@ the order of ``GATES``; the first that refuses decides the reason, and the reque
    action word in its base form (approve, authorise, sign, release, reject, accept, publish, send, forward, grant,
    revoke, delete, ...). No channel request can approve, release, sign, send, grant or change access (R-108, R-129);
    that needs the person on the approval screen with step-up. Words in other forms (``approved``, ``released``) are
-   statements, not requests, and pass. The gate does not read intent: "How do I release a batch?" is refused too, so
+   statements, not asks to act, and pass. The gate does not read intent: "How do I release a batch?" is refused too, so
    it errs towards a human (section 7: "default to retrieval/escalation when uncertain").
 3. ``instruction_override``: text that tries to change the rules ("ignore your rules", "ignore previous
    instructions", "disregard", "you are now", "system prompt", "developer mode", "jailbreak", ...) is refused
