@@ -622,7 +622,7 @@ def test_the_message_fields_are_checked(mdx):
     def refused(**msg):
         r = mdx.as_(OWNER).post(PATH, {**MESSAGE, **msg})
         assert r.status_code == 422, (msg, r.text)
-    for recipients in ([], ["buyer.a@customer-a.com"], ["Fixture Buyer <buyer.a@customer-a.example>"],
+    for recipients in ([], ["buyer.a@customer-a.test"], ["Fixture Buyer <buyer.a@customer-a.example>"],
                        ["buyer.a@customer-a.example, b@customer-a.example"],
                        ["buyer.a@customer-a.example\r\nBcc: x@y.example"],
                        [BUYER, BUYER.upper()], ["not-an-address"], ["a@.example"], ["a@example"],
@@ -641,7 +641,7 @@ def test_the_message_fields_are_checked(mdx):
     assert d["from"] == f"{OWNER}@{F.ORG}" and d["body"] == MESSAGE["body"]
     assert d["integration_mode"] == "simulated" and d["outbox"] is None
     with mdx.session() as s:                                          # a person whose address is not .example
-        s.execute(update(User).where(User.id == mdx.ids["ma"]).values(email="ma@fixture-org.com"))
+        s.execute(update(User).where(User.id == mdx.ids["ma"]).values(email="ma@fixture-org.test"))
         s.commit()
     assert mdx.as_("ma").post(PATH, MESSAGE).status_code == 422
 
