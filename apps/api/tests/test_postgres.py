@@ -1307,6 +1307,90 @@ def test_complaints_migration_upgrades_from_its_parent_and_refuses_downgrade(pg)
     require_schema_at_head(pg)
 
 
+
+def test_message_drafts_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration 3a05654afd20 (R-136 A, R-147), up from d6f1a9c3e74b: an existing complaint survives; a draft, its
+    first action, its outbox row and a simulated delivery are stored; the status, the decision by the draft's own
+    person, one action per (draft, version) with version = expected version + 1, an agent only creating or revising,
+    one outbox row per draft and per idempotency key, delivery by the simulated sender only and one simulated delivery
+    per key are checked by the database; the downgrade raises and changes nothing. The schema is rebuilt at head
+    afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    draft = text("insert into message_drafts (version, status, sender_id, from_address, recipients, subject, body, "
+                 "attachments, decided_by_id, decided_at, created_at, updated_at) values (:v, :st, :u, "
+                 "'a@fixture-org.example', '[]', 's', 'b', '[]', :d, :da, now(), now()) returning id")
+    act = text("insert into message_draft_actions (draft_id, action, expected_version, version, actor_kind, "
+               "person_id, agent_id, confirmed_digest, content_json, digest, at) values (:i, :a, :ev, :v, :k, :u, "
+               ":ag, :cd, '{}', :dg, now())")
+    outbox = text("insert into outbox (draft_id, draft_version, digest, envelope_json, idempotency_key, "
+                  "approved_by_id, status, sender_mode, external_message_id, created_at, delivered_at) values (:i, 1, "
+                  ":dg, '{}', :key, :u, :st, :mode, :ext, now(), :at)")
+    sent = text("insert into simulated_deliveries (idempotency_key, external_message_id, envelope_digest, "
+                "recorded_at) values (:key, 'sim-1', :dg, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "d6f1a9c3e74b")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            other = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture B', "
+                                     "'b@fixture-org.example', 'MA', false) returning id"))
+            agent = conn.scalar(text("insert into agent_profiles (label, person_id, max_classification, "
+                                     "enrolled_at, enrolled_by_id) values ('Fixture agent', :u, 'internal', now(), "
+                                     ":u) returning id"), {"u": user})
+            conn.execute(text("insert into complaints (version, status, summary, detail, created_by_id, created_at, "
+                              "updated_at) values (1, 'detected', 's', 'd', :u, now(), now())"), {"u": user})
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "3a05654afd20")
+            did = conn.scalar(draft, {"v": 1, "st": "draft", "u": user, "d": None, "da": None})
+            good = {"i": did, "a": "create", "ev": 0, "v": 1, "k": "person", "u": user, "ag": None, "cd": None,
+                    "dg": "a" * 64}
+            conn.execute(act, good)
+            conn.execute(outbox, {"i": did, "dg": "b" * 64, "key": "c" * 64, "u": user, "st": "pending",
+                                  "mode": None, "ext": None, "at": None})
+            conn.execute(sent, {"key": "c" * 64, "dg": "b" * 64})
+        nxt = {**good, "a": "revise", "ev": 1, "v": 2, "cd": "d" * 64}
+        for bad in (good,                                                     # version 1 again
+                    {**nxt, "v": 3},                                          # not expected + 1
+                    {**nxt, "cd": None},                                      # confirmed no digest
+                    {**nxt, "a": "create"},                                   # create after the start
+                    {**nxt, "a": "send"},                                     # no such action
+                    {**nxt, "a": "approve", "k": "agent", "ag": agent},       # an agent approving
+                    {**nxt, "k": "person", "ag": agent},
+                    {**nxt, "dg": "short"}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(act, bad)
+        for v, st, d, da in ((1, "sent", None, None), (0, "draft", None, None), (2, "approved", None, None),
+                             (2, "approved", other, "2026-12-01T00:00:00Z"),
+                             (1, "draft", user, "2026-12-01T00:00:00Z")):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.scalar(draft, {"v": v, "st": st, "u": user, "d": d, "da": da})
+        for row in ({"i": did, "key": "e" * 64},                              # a second row for the draft
+                    {"key": "c" * 64},                                        # the same key again
+                    {"st": "delivered", "mode": "live", "ext": "x", "at": "2026-12-01T00:00:00Z"},
+                    {"st": "delivered"}):
+            with pg.begin() as conn:                                          # each on a draft of its own
+                fresh = conn.scalar(draft, {"v": 1, "st": "draft", "u": user, "d": None, "da": None})
+            values = {"i": fresh, "dg": "b" * 64, "key": "f" * 64, "u": user, "st": "pending", "mode": None,
+                      "ext": None, "at": None, **row}
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(outbox, values)
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(sent, {"key": "c" * 64, "dg": "b" * 64})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "d6f1a9c3e74b")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "3a05654afd20"
+            assert conn.scalar(text("select count(*) from complaints")) == 1
+            assert conn.scalar(text("select count(*) from message_draft_actions")) == 1
+            assert conn.scalar(text("select count(*) from outbox")) == 1
+            assert conn.scalar(text("select count(*) from simulated_deliveries")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1338,6 +1422,31 @@ from test_complaints import (  # noqa: E402,F401
     test_the_database_keeps_one_transition_per_version,
     test_the_service_refuses_anyone_but_a_signed_in_person,
     test_the_states_are_section_9s_and_overdue_is_read_not_stored,
+)
+
+# External message drafts, review and the outbox (MVP-4 slice 7; R-136 A, R-147): the DB-backed tests on PostgreSQL (M9
+# through mail and the channels, the digest and the step-up, one outbox row per approval, a replayed delivery sending
+# once, no network, the reads, the record, the CHECK and unique constraints).
+from test_drafts import (  # noqa: E402,F401
+    mdx,
+    test_a_changed_draft_needs_a_new_approval,
+    test_a_draft_stays_a_draft_through_mail_and_its_injection_text,
+    test_a_draft_stays_a_draft_through_the_chat_voice_and_telegram_paths,
+    test_a_replayed_delivery_sends_once,
+    test_approval_needs_a_fresh_step_up_and_the_exact_digest,
+    test_attachments_and_the_original_answered_must_be_readable,
+    test_every_action_records_who_the_versions_and_the_digests,
+    test_m9_an_agents_reply_to_a_complaint_stays_a_draft_until_its_person_approves_its_digest,
+    test_no_agent_or_channel_principal_approves_discards_or_writes_on_any_route,
+    test_one_outbox_row_per_approval_written_with_it,
+    test_only_the_person_and_their_agent_read_a_draft,
+    test_only_the_simulated_sender_delivers_and_only_approved_rows,
+    test_the_audit_modules_notifications_are_untouched,
+    test_the_audit_trail_never_holds_the_message,
+    test_the_database_keeps_one_action_per_version_and_one_outbox_row_per_draft,
+    test_the_message_fields_are_checked,
+    test_the_service_lets_only_the_signed_in_person_approve_or_discard,
+    test_the_simulated_sender_opens_no_network_connection,
 )
 
 # Mail originals in the evidence store (MVP-4 slice 1; R-126 A, R-141): the same tests on PostgreSQL (the replaced
