@@ -340,7 +340,10 @@ def _tripwires(monkeypatch) -> list[str]:
                                ("qms_os.complaints.service", ("register", "transition")),
                                # MVP-4 slice 7 (R-147): the draft writers and the outbox's delivery
                                ("qms_os.drafts.service", ("create", "revise", "approve", "discard")),
-                               ("qms_os.drafts.outbox", ("deliver", "deliver_pending"))):
+                               ("qms_os.drafts.outbox", ("deliver", "deliver_pending")),
+                               # MVP-4 slice 8 (R-148): the memory writers and the shared bank's review
+                               ("qms_os.memory.service", ("write", "correct", "expire", "restore", "propose_lesson",
+                                                          "approve_lesson", "reject_lesson"))):
         mod = importlib.import_module(mod_name)
         for name in fn_names:
             wire(mod, name)

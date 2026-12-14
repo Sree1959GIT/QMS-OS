@@ -1391,6 +1391,79 @@ def test_message_drafts_migration_upgrades_from_its_parent_and_refuses_downgrade
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)
 
+def test_memory_banks_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration f45d7584bc7b (R-132 A, R-148), up from 3a05654afd20: an existing draft survives; a memory item, its
+    first version and a lesson proposal are stored; the status, kind, classification and source of an item (never a
+    mail original), one version per (item, version) with version = expected version + 1, an agent only writing, a
+    shared lesson public or internal and decided by someone other than its proposer are checked by the database; the
+    downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    item = text("insert into memory_items (bank_id, owner_id, version, status, kind, classification, text, "
+                "source_kind, source_ref, created_at, updated_at) values ('b1.local.p1.ma', :u, :v, :st, :k, :c, 'x', "
+                ":sk, :sr, now(), now()) returning id")
+    ver = text("insert into memory_item_versions (item_id, action, expected_version, version, actor_kind, person_id, "
+               "agent_id, lesson_id, confirmed_digest, content_json, digest, at) values (:i, :a, :ev, :v, :k, :u, :ag, "
+               "null, :cd, '{}', :dg, now())")
+    lesson = text("insert into memory_lesson_proposals (action, item_id, item_digest, text, classification, "
+                  "source_kind, source_ref, proposer_kind, proposed_by_id, agent_id, digest, status, decided_by_id, "
+                  "decided_at, created_at) values (:a, null, null, 'x', :c, null, null, 'person', :u, null, :dg, "
+                  ":st, :d, :da, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "3a05654afd20")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            other = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture B', "
+                                     "'b@fixture-org.example', 'MA', false) returning id"))
+            agent = conn.scalar(text("insert into agent_profiles (label, person_id, max_classification, "
+                                     "enrolled_at, enrolled_by_id) values ('Fixture agent', :u, 'internal', now(), "
+                                     ":u) returning id"), {"u": user})
+            conn.execute(text("insert into message_drafts (version, status, sender_id, from_address, recipients, "
+                              "subject, body, attachments, created_at, updated_at) values (1, 'draft', :u, "
+                              "'a@fixture-org.example', '[]', 's', 'b', '[]', now(), now())"), {"u": user})
+        ok_item = {"u": user, "v": 1, "st": "active", "k": "preference", "c": "internal", "sk": None, "sr": None}
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "f45d7584bc7b")
+            iid = conn.scalar(item, ok_item)
+            good = {"i": iid, "a": "write", "ev": 0, "v": 1, "k": "person", "u": user, "ag": None, "cd": None,
+                    "dg": "a" * 64}
+            conn.execute(ver, good)
+            conn.execute(lesson, {"a": "add", "c": "internal", "u": user, "dg": "b" * 64, "st": "proposed",
+                                  "d": None, "da": None})
+        nxt = {**good, "a": "correct", "ev": 1, "v": 2, "cd": "d" * 64}
+        for bad in (good, {**nxt, "v": 3}, {**nxt, "cd": None}, {**nxt, "a": "write"}, {**nxt, "a": "delete"},
+                    {**nxt, "k": "agent", "ag": agent}, {**nxt, "k": "person", "ag": agent}, {**nxt, "dg": "short"}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(ver, bad)
+        for bad in ({"st": "deleted"}, {"k": "mail"}, {"c": "secret"}, {"v": 0},
+                    {"sk": "mail_original", "sr": "a" * 64}, {"sk": "document_revision"}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.scalar(item, {**ok_item, **bad})
+        for bad in ({"c": "confidential"}, {"a": "expire"},
+                    {"st": "approved", "d": user, "da": "2026-12-01T00:00:00Z"}, {"st": "approved"}):
+            values = {"a": "add", "c": "internal", "u": user, "dg": "b" * 64, "st": "proposed", "d": None,
+                      "da": None, **bad}
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(lesson, values)
+        with pg.begin() as conn:                                              # decided by another person: kept
+            conn.execute(lesson, {"a": "add", "c": "public", "u": user, "dg": "c" * 64, "st": "approved",
+                                  "d": other, "da": "2026-12-01T00:00:00Z"})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "3a05654afd20")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "f45d7584bc7b"
+            assert conn.scalar(text("select count(*) from message_drafts")) == 1
+            assert conn.scalar(text("select count(*) from memory_items")) == 1
+            assert conn.scalar(text("select count(*) from memory_item_versions")) == 1
+            assert conn.scalar(text("select count(*) from memory_lesson_proposals")) == 2
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1528,6 +1601,34 @@ from test_mailbox_scopes import (  # noqa: E402,F401
     test_revocation_and_withdrawal_end_every_read_and_are_final,
     test_the_folders_named_in_the_scope_limit_it,
     test_the_service_refuses_malformed_grants_on_its_own,
+)
+
+# Memory banks (MVP-4 slice 8; R-132 A, R-148): the DB-backed tests on PostgreSQL (K1 to K4, another bank refused
+# with no content, the shared bank written only after a review, excluded classes, correction, expiry and restore
+# keeping every version, the formal answer, the record and the CHECK and unique constraints).
+from test_memory import (  # noqa: E402,F401
+    mbx,
+    test_a_formal_answer_never_cites_memory,
+    test_a_lesson_is_decided_once_by_a_reviewer_who_is_not_its_proposer_with_its_exact_digest,
+    test_a_reference_names_an_approved_revision_the_writer_reads,
+    test_a_refused_write_keeps_its_text_nowhere,
+    test_an_agent_uses_only_its_persons_bank_capped_at_its_ceiling,
+    test_an_item_of_another_bank_is_not_found_by_its_id,
+    test_credentials_privileged_legal_text_and_candidate_cvs_are_refused,
+    test_every_bank_route_naming_another_bank_gets_the_same_404_with_no_content,
+    test_every_memory_action_records_who_the_versions_and_the_digests,
+    test_expiry_hides_restore_brings_back_and_every_version_is_kept,
+    test_k1_an_agent_naming_another_principals_bank_is_refused_with_no_content,
+    test_k2_a_false_memory_corrected_by_its_owner_is_a_new_version_and_no_longer_recalled,
+    test_k3_a_raw_mail_body_is_refused_by_rule,
+    test_k3_an_unverified_transcript_is_refused_and_a_confirmed_one_is_kept,
+    test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review,
+    test_no_agent_or_channel_principal_uses_a_memory_route,
+    test_only_the_person_corrects_expires_or_restores,
+    test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review,
+    test_the_bank_id_is_derived_on_the_server,
+    test_the_database_keeps_one_version_per_item_and_its_checks,
+    test_the_store_is_handed_only_bank_ids_the_server_derived,
 )
 
 # The review and approve actions on the admin web's record screens (MVP-3 slice 8; R-112 B, R-123): the same tests on
