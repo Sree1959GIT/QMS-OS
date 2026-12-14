@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `5521962` (pull request #75 merged 2026-12-14 09:22:52 UTC, read with `gh pr
+- Baseline recorded here: `main` at `e6d95fd` (pull request #76 **merged** 2026-12-14 10:51:30 UTC, read with `gh
+  pr view 76`: documentation only, R-147 shown Accepted, baseline `5521962`, slice 7 merged; head `5038fa6`;
+  squash-merged; the pull request's CI run 49265409288, all eight jobs `pass` with `gh pr checks 76`; `main` run
+  49269342379 on `e6d95fd` `success` with `gh run list`), on top of `5521962` (pull request #75 merged 2026-12-14
+  09:22:52 UTC, read with `gh pr
   view 75`: MVP-4 slice 7, external message drafts, review and outbox; **R-147 Accepted with it** (Admin,
   2026-12-14); head `32e1aa1`, whose tree is the same as `5521962`'s; squash-merged; the pull request's CI run
   49212240445, all eight jobs `pass` with `gh pr checks 75`; `main` run 49253539404 on `5521962` `success` with
@@ -38,8 +42,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice7-accepted` from `5521962`: documentation only (R-147 Accepted, this
-  baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice8` from `e6d95fd`: MVP-4 slice 8, memory banks (R-132 A), on the Admin's word
+  of 2026-12-14 (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -1874,6 +1878,8 @@ Each item says how it was verified.
   ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned). Also `feat/mvp4-slice7` (local;
   squash-merged as `5521962`, pull request #75; its tip `32e1aa1` has the same tree as `5521962`; its upstream is no
   longer on GitHub with `git ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned).
+  Also `docs/mvp4-slice7-accepted` (local; squash-merged as `e6d95fd`, pull request #76; its tip `5038fa6` has the
+  same tree as `e6d95fd`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-14).
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -1932,7 +1938,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    Accepted).
 21. Done: pull request #75 merged (`5521962`; MVP-4 slice 7, external message drafts, review and outbox; R-147
    Accepted).
-22. Next, on the Admin's word: MVP-4 slice 8 (memory banks, R-132 A), a QMS-owned memory service with a
+22. Done: pull request #76 merged (`e6d95fd`; documentation only: R-147 shown Accepted, baseline `5521962`).
+23. In progress, on the Admin's word (2026-12-14): MVP-4 slice 8 (memory banks, R-132 A), a QMS-owned memory service with a
    `reference` adapter on PostgreSQL in mode `test`, synthetic only. It needs nothing the Admin owes: R-132 and
    ADR 0011 (g) owe image pulls, an embedding model and R-27 for slice 16 (the Hindsight evaluation) only.
    (Corrected 2026-12-14: item 21's earlier text said slice 8 needed them.)
