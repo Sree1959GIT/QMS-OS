@@ -1802,3 +1802,116 @@ class WorkItemTransition(Base):
     payload_digest: Mapped[str] = mapped_column(String(64))
     result_digest: Mapped[str] = mapped_column(String(64))
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# ---------- external message drafts and the outbox (MVP-4 slice 7; ADR 0011 (k); R-136 A, R-147) ----------
+# Written only by ``drafts/service.py`` (drafts, their actions and the outbox row of an approval) and
+# ``drafts/outbox.py`` (delivery). A draft changes only through an action, which raises its ``version`` by one and adds
+# one ``message_draft_actions`` row in the same transaction (unique per draft and version). Approval writes the one
+# outbox row of the draft in the same transaction. Nothing is deleted (D-14). No trigger (as R-143, R-144, R-146):
+# that a draft changes only through an action and that action and delivery rows are never updated are rules of the
+# application and its tests. The audit module's ``notifications`` is unchanged.
+
+class MessageDraft(Base):
+    """An external message draft (R-136 A): the exact message one person would send (``sender_id``, from their own
+    address), written by that person or by their agent, sent only after that person approved its exact digest with a
+    fresh step-up. ``recipients`` and ``attachments`` are sorted JSON lists (addresses; SHA-256 of evidence objects);
+    ``in_reply_to`` is the SHA-256 of the mail original it answers, if any. ``approved`` and ``discarded`` are final,
+    and only the sender decides (CHECK)."""
+    __tablename__ = "message_drafts"
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'approved', 'discarded')", name="ck_message_drafts_status"),
+        CheckConstraint("version >= 1", name="ck_message_drafts_version"),
+        CheckConstraint("(status = 'draft' AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+                        "(status <> 'draft' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL "
+                        "AND decided_by_id = sender_id)", name="ck_message_drafts_decision"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    from_address: Mapped[str] = mapped_column(String(200))
+    recipients: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(String(300))
+    body: Mapped[str] = mapped_column(Text)
+    attachments: Mapped[str] = mapped_column(Text)
+    in_reply_to: Mapped[str | None] = mapped_column(ForeignKey("evidence_objects.sha256"))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class MessageDraftAction(Base):
+    """One action on a draft: who (the person, or their agent for ``create`` and ``revise`` only: CHECK), the expected
+    and resulting version, the digest confirmed (none for ``create``), and the draft's canonical content and digest
+    after the action."""
+    __tablename__ = "message_draft_actions"
+    __table_args__ = (
+        UniqueConstraint("draft_id", "version", name="uq_message_draft_actions_version"),
+        CheckConstraint("action IN ('create', 'revise', 'approve', 'discard')", name="ck_message_draft_actions_action"),
+        CheckConstraint("version = expected_version + 1", name="ck_message_draft_actions_version"),
+        CheckConstraint("(expected_version = 0 AND action = 'create' AND confirmed_digest IS NULL) OR "
+                        "(expected_version >= 1 AND action <> 'create' AND confirmed_digest IS NOT NULL)",
+                        name="ck_message_draft_actions_start"),
+        CheckConstraint("(actor_kind = 'person' AND agent_id IS NULL) OR (actor_kind = 'agent' AND agent_id IS NOT "
+                        "NULL AND action IN ('create', 'revise'))", name="ck_message_draft_actions_actor"),
+        CheckConstraint("length(digest) = 64", name="ck_message_draft_actions_digest"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("message_drafts.id"))
+    action: Mapped[str] = mapped_column(String(16))
+    expected_version: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer)
+    actor_kind: Mapped[str] = mapped_column(String(8))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_profiles.id"))
+    confirmed_digest: Mapped[str | None] = mapped_column(String(64))
+    content_json: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class OutboxMessage(Base):
+    """The outbox row of one approved draft (spec section 9, transactional outbox): the exact envelope approved and its
+    digest, written with the approval in one transaction; one per draft (unique). Delivery records the sender's mode
+    (``simulated`` only: CHECK) and the external message id the sender returned, once."""
+    __tablename__ = "outbox"
+    __table_args__ = (
+        UniqueConstraint("draft_id", name="uq_outbox_draft"),
+        UniqueConstraint("idempotency_key", name="uq_outbox_idempotency_key"),
+        CheckConstraint("status IN ('pending', 'delivered')", name="ck_outbox_status"),
+        CheckConstraint("(status = 'pending' AND delivered_at IS NULL AND external_message_id IS NULL AND "
+                        "sender_mode IS NULL) OR (status = 'delivered' AND delivered_at IS NOT NULL AND "
+                        "external_message_id IS NOT NULL AND sender_mode = 'simulated')", name="ck_outbox_delivery"),
+        CheckConstraint("length(digest) = 64 AND length(idempotency_key) = 64", name="ck_outbox_hashes"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("message_drafts.id"))
+    draft_version: Mapped[int] = mapped_column(Integer)
+    digest: Mapped[str] = mapped_column(String(64))
+    envelope_json: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str] = mapped_column(String(64))
+    approved_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(16))
+    sender_mode: Mapped[str | None] = mapped_column(String(16))
+    external_message_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class SimulatedDelivery(Base):
+    """What the ``simulated`` sender recorded instead of sending (``drafts/outbox.py``): one row per idempotency key
+    (unique), so a replayed delivery records nothing new and returns the same external message id. Nothing leaves the
+    host."""
+    __tablename__ = "simulated_deliveries"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_simulated_deliveries_key"),
+        CheckConstraint("length(idempotency_key) = 64 AND length(envelope_digest) = 64",
+                        name="ck_simulated_deliveries_hashes"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(64))
+    external_message_id: Mapped[str] = mapped_column(String(64))
+    envelope_digest: Mapped[str] = mapped_column(String(64))
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)

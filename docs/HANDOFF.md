@@ -9,10 +9,14 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `9d8cb25` (pull request #73 merged 2026-12-13 13:56:32 UTC, read with `gh pr
+- Baseline recorded here: `main` at `281b2e3` (pull request #74 merged 2026-12-13 16:39:28 UTC, read with `gh pr
+  view 74`: MVP-4 slice 6, complaint and CAPA records and transitions; **R-146 Accepted with it** (Admin, 2026-12-13);
+  head `e378eb1`, whose tree is the same as `281b2e3`'s; squash-merged; the pull request's CI run 49134118676, all
+  eight jobs `pass` with `gh pr checks 74`; `main` run 49135434399 on `281b2e3` `success` with `gh run list`), on top
+  of `9d8cb25` (pull request #73 merged 2026-12-13 13:56:32 UTC, read with `gh pr
   view 73`: MVP-4 slice 5, rules router after the policy gates; **R-145 Accepted with it** (Admin, 2026-12-13); head
   `a8054dc`, whose tree is the same as `9d8cb25`'s; squash-merged; the pull request's CI run 49103091130, all eight
-  jobs `pass` with `gh pr checks 73`; `main` run 49118305815 on `9d8cb25` in progress when read with `gh run view`),
+  jobs `pass` with `gh pr checks 73`; `main` run 49118305815 on `9d8cb25` `success` with `gh run list`),
   on top of `58d0bbb` (pull request #72 merged 2026-12-13 05:41:41 UTC, read with `gh pr
   view 72`: MVP-4 slice 4, rule-based proposals from mail and prompt injection; **R-144 Accepted with it** (Admin,
   2026-12-13); head `6bd47cd`, whose tree is the same as `58d0bbb`'s; squash-merged; the pull request's CI run
@@ -30,8 +34,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice6` from `9d8cb25`: MVP-4 slice 6 (complaint and CAPA records and transitions,
-  R-135 A), built, pull request open, not merged, R-146 Proposed (see *Next tasks*).
+  progress: branch `feat/mvp4-slice7` from `281b2e3`: MVP-4 slice 7 (external message drafts, review and outbox,
+  R-136 A), built; pull request to `main` open, not merged; R-147 Proposed (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -52,7 +56,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 built on `feat/mvp4-slice6`, pull request open, not merged (R-146 Proposed).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 built on `feat/mvp4-slice7`, pull request open (R-147 Proposed).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -60,8 +64,124 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 6 (2026-12-13, on `feat/mvp4-slice6` from `9d8cb25`; built, pull request to `main` open, not
-  merged; R-146 Proposed; mode `test`, synthetic only).**
+- **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; built; pull request to `main` open, not
+  merged; R-147 Proposed; mode `simulated` and `test`, synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 7 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 7: "External message drafts, review and outbox", decisions "R-136 A", source "[SPEC] [SPEC §9]". Exit: "M9:
+    a draft stays `draft` through every agent, mail, voice and Telegram path; approval needs a fresh step-up and the
+    exact digest (a changed draft is `digest_mismatch`); one outbox row per approval; a replayed delivery sends once;
+    the `simulated` sender opens no network connection (asserted)".
+  - Case M9 (ADR 0011, *Mail and memory cases*): "An agent drafts a reply to M8", expected "Stays a draft until the
+    person reviews its exact digest with step-up". M8 is "A customer complaint about a late delivery" (its journey is
+    slice 11).
+  - From ADR 0011 (k), R-136, option A: "New additive tables for external message drafts (recipients, subject, body,
+    attachments by hash, the sending identity, a digest) and an outbox. An agent or a rule may create a draft; only a
+    signed-in human (the person the message would be sent for) with a fresh step-up approves its exact digest, or
+    discards it; a changed draft needs a new approval; approval writes one outbox row in the same transaction; a
+    `simulated` sender delivers outbox rows by recording them, idempotently, and sends nothing. The audit module's
+    `notifications` stays as it is." Recommendation: "It shows the third exit criterion, and B would leave \"until
+    human review\" untested. Security-relevant." R-136 (Accepted, option A) adds: "a `simulated` sender records
+    delivery idempotently and opens no connection"; "Does not change R-86 or R-123".
+  - From ADR 0011, *Exit criteria*: "external messages remain drafts until human review" is read as "No route, agent,
+    mail, voice or Telegram path can move an external message past `draft` without a signed-in human's digest-bound
+    review with a fresh step-up; a changed draft needs a new review; the `simulated` sender sends only approved outbox
+    rows, and nothing leaves the host" (slices 7 and 11); and "duplicate mail/update replay safe" includes "an outbox
+    delivery replayed sends once" (slices 3, 7 and 11).
+  - From the specification: section 2, a functional agent may not "send external mail"; section 6, "send/forward/
+    archive/delete require separate human gate"; section 9, "Application-authorized approver with a fresh nonce
+    approves digest of exact recipients/body/attachments/document revision; if proposal changes, repeat approval. Use
+    DB transactional outbox for notifications with idempotent delivery and last known external message IDs."
+  - Not in slice 7 (later slices): M8 and the complaint journey end to end, including a reply drafted by a rule from
+    a complaint (slice 11); the drafts review screen (slice 12); memory (slice 8); vaults (slice 9); the role pack
+    (slice 10); any live sender (no live send is proposed anywhere in MVP-4, R-136 C); changing the audit module's
+    `notifications` (unchanged).
+  - Owed by the Admin? ADR 0011 (k) marks nothing as owed for R-136. Slice 7 is synthetic (fixture people and
+    `.example` addresses) and its sender is `simulated`: it needs none of the items ADR 0011 marks as owed: no live
+    mail provider, app registration, token, real mailbox, network call, download, image pull, model or container
+    beyond the local PostgreSQL test container.
+  - Built (commit `10eb6f1`): `qms_os/drafts/`, mode `simulated` (the sender) and `test`, synthetic only.
+    `service.py`: a draft is the exact message one person would send: from their own `.example` address, to 1 to 20
+    plain `.example` recipients (lower-cased, sorted, each once), a one-line subject (no control, format or
+    separator characters), a body (no control character but line feed and tab, no bidirectional control), 0 to 10
+    attachments by the SHA-256 of evidence the author can read and optionally the mail original it answers; its
+    digest is the SHA-256 of its canonical JSON (`message-draft/1`, R-59's canonical form) over the id, version and
+    every field. `create` and `revise`: the signed-in person or their active agent (service only); `approve` and
+    `discard`: only the person, signed in, with the digest and version they read, checked in the order 404,
+    `digest_mismatch`, `stale_version`, `wrong_state`, fields (422); every action raises the version and writes one
+    `message_draft_actions` row; approval re-checks the evidence is still readable and writes the draft's one
+    `outbox` row (the exact envelope, its digest, the idempotency key) in the same transaction. `outbox.py`:
+    `deliver` and `deliver_pending` (service calls only; no route, CLI or scheduler); `SimulatedSender`, the only
+    sender, records one `simulated_deliveries` row per idempotency key and returns an id derived from it; any other
+    sender mode is refused. Routes in `api/draft_routes.py` under `/api/v1/message-drafts`: create, list, read,
+    actions and revise on `current_user`; approve and discard on `step_up_user`. New tables `message_drafts`,
+    `message_draft_actions`, `outbox`, `simulated_deliveries` (migration `3a05654afd20`, additive, with checks: the
+    decision by the sender, one action per version with `version = expected_version + 1`, an agent only creating or
+    revising, a delivered row's `sender_mode = 'simulated'`). The audit module's `notifications` unchanged. Choices
+    ADR 0011 leaves open: **R-147 (Proposed)**. Tests: `apps/api/tests/test_drafts.py` (20 tests; 19 also on
+    PostgreSQL from `test_postgres.py`, with a migration test from the parent revision there);
+    `test_mail_proposals.py`'s tripwire list gains the six writers.
+  - The exit, criterion by criterion: "M9: a draft stays `draft` through every agent, mail, voice and Telegram
+    path": `test_m9_an_agents_reply_to_a_complaint_stays_a_draft_until_its_person_approves_its_digest` (an agent
+    drafts a reply to a complaint's mail; it stays `draft` until its person approves its digest with a fresh
+    step-up), `test_a_draft_stays_a_draft_through_mail_and_its_injection_text` (sync and proposals over the
+    injection fixture with the drafts writers tripwired), `test_a_draft_stays_a_draft_through_the_chat_voice_and_telegram_paths`,
+    `test_no_agent_or_channel_principal_approves_discards_or_writes_on_any_route` (agent and Telegram principals
+    403, a stale step-up 401, nothing written), `test_the_service_lets_only_the_signed_in_person_approve_or_discard`,
+    `test_nothing_but_the_draft_routes_imports_the_draft_package`. "approval needs a fresh step-up and the exact
+    digest (a changed draft is `digest_mismatch`)": `test_approval_needs_a_fresh_step_up_and_the_exact_digest`,
+    `test_a_changed_draft_needs_a_new_approval`. "one outbox row per approval":
+    `test_one_outbox_row_per_approval_written_with_it` (one row, its key by R-147's formula written out, rolled back
+    with its approval), `test_the_database_keeps_one_action_per_version_and_one_outbox_row_per_draft`. "a replayed
+    delivery sends once": `test_a_replayed_delivery_sends_once` (a second run, a crash after the sender recorded,
+    a sender that had recorded before the row was marked: one delivery each, the same external id). "the
+    `simulated` sender opens no network connection (asserted)": `test_the_simulated_sender_opens_no_network_connection`
+    (sockets patched to fail while it delivers; the drafts modules import nothing that could connect),
+    `test_only_the_simulated_sender_delivers_and_only_approved_rows`. R-147: `test_the_message_fields_are_checked`,
+    `test_attachments_and_the_original_answered_must_be_readable`, `test_only_the_person_and_their_agent_read_a_draft`,
+    `test_every_action_records_who_the_versions_and_the_digests`, `test_the_audit_trail_never_holds_the_message`,
+    `test_the_draft_modules_import_exactly_what_they_need`, `test_the_audit_modules_notifications_are_untouched`.
+  - Hand mutations (23, each applied alone to `drafts/service.py`, `drafts/outbox.py`, `api/draft_routes.py` or
+    `models.py`, `tests/test_drafts.py` run on SQLite, the file restored byte-equal): first pass **18 of 21 valid**
+    caught; two were not valid tests of the tests (M7's pattern matched nothing, M22's replacement was a syntax
+    error) and were rerun as written. The 3 survivors: M13 (the idempotency key without the version: the test
+    compared with the service's own function), M17 (a discarded draft's outbox row delivered: the test used only a
+    never-approved draft, which the decider check also refuses) and M18 (deliver's envelope check dropped: the
+    simulated sender's own check refused it too). New assertions in the code commit: the key and the external id
+    by R-147's formulas written out; a discarded draft's row refused; a recording sender that is never called for a
+    refused row. A full rerun of all 23 on the final tests caught **23 of 23**: the digest, version or state check
+    skipped, the version not raised on approval, `_human` accepting anyone, anyone reading, a `.com` recipient, a
+    control character in the subject, a bidirectional control in the body, approval without re-reading the
+    evidence, attachments unchecked, no outbox row, the key without its version, an agent audited as a human, a
+    delivered row delivered again, a sender of another mode, a draft not approved delivered, the envelope unchecked,
+    a sender key reused for another envelope, approve and discard without step-up, the decision CHECK without the
+    sender, and a delivered row of any mode. Not run on PostgreSQL. Two refused test inputs were afterwards moved
+    from `.com` to the reserved `.test` names (results commit); `tests/test_drafts.py` rerun: 20 passed.
+  - Gates (2026-12-14, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH` under it, `QMS_E2E_PYTHON` the
+    project venv; each result read from its log file), on `10eb6f1` (the PostgreSQL full run collected after the
+    `.test` change, so it ran the final tests):
+    - ruff clean; mypy 139 files clean; image digest check 3 scanned in 2 files, 0 problems.
+    - SQLite: `1529 passed, 38 skipped, 4 warnings in 1040.26s`.
+    - PostgreSQL marker: `709 passed, 1563 deselected, 4 warnings in 1433.95s`.
+    - PostgreSQL full: `2272 passed, 7 warnings in 3098.04s`.
+    - Admin web (no admin web change in this slice): lint and typecheck clean; component tests `122 passed` in 11
+      files; build passed; bundle check 0 problems. `pnpm run licences` failed locally before checking anything:
+      `pnpm licenses list` reported `ERR_PNPM_MISSING_PACKAGE_INDEX_FILE` for `eslint@10.15.0` in the local pnpm
+      store (an environment fault, not this slice; not repaired here because `pnpm install` downloads; CI runs it).
+    - Browser tests: `15 passed (4.2m)`.
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/drafts`, `apps/api/qms_os/api`,
+      `apps/api/migrations`, `apps/api/tests`, `docs`) and `git` on `281b2e3..HEAD` (3 commits): no leaks found.
+      Added addresses outside `.example`: only two refused test inputs, moved to reserved `.test` names.
+    - Housekeeping: 1 finding (7 claims register line references into this file out of date), fixed by
+      refreshing the register in the results commit; rerun: 0 findings.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; any
+      live sender or mail provider (none exists; R-136 C); any model.
+
+- **MVP-4 slice 6 (2026-12-13, on `feat/mvp4-slice6` from `9d8cb25`; merged as `281b2e3`, pull request #74,
+  2026-12-13 16:39:28 UTC; R-146 Accepted with it; CI run 49134118676, all eight jobs `pass`; mode `test`, synthetic
+  only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 6 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
   - Slice 6: "Complaint and CAPA records and transitions", decisions "R-135 A", source "[SPEC] [SPEC §9]". Exit:
@@ -110,7 +230,7 @@ Each item says how it was verified.
     on `step_up_user` (26 POST routes), the lists, records and transition histories on `current_user`. New tables
     `complaints`, `capas`, `complaint_evidence`, `work_item_transitions` (migration `d6f1a9c3e74b`, additive, with
     checks: one row per version, `version = expected_version + 1`, the states and the blocked state's origin). The
-    audit module's `corrective_actions` unchanged. Choices ADR 0011 leaves open: **R-146 (Proposed)**. Tests:
+    audit module's `corrective_actions` unchanged. Choices ADR 0011 leaves open: **R-146 (Accepted with pull request #74)**. Tests:
     `apps/api/tests/test_complaints.py` (20 tests; 18 also on PostgreSQL from `test_postgres.py`, with a migration
     test from the parent revision there); `test_mail_proposals.py`'s tripwire list gains the two writers.
   - The exit, criterion by criterion: "Every transition records actor, authority, time, digest and expected
@@ -1716,9 +1836,11 @@ Each item says how it was verified.
   refused the first text, which chose none).
 - **R-145 (rules router choices, MVP-4 slice 5):** Accepted (Admin, 2026-12-13, via pull request #73,
   merged as `9d8cb25`).
-- **R-146 (complaint and CAPA choices, MVP-4 slice 6):** Proposed (Claude Code, 2026-12-13); Accepted only if the
-  Admin merges the slice 6 pull request. Before operational use the Admin still owes R-135's named owners and the
+- **R-146 (complaint and CAPA choices, MVP-4 slice 6):** Accepted (Admin, 2026-12-13, via pull request #74,
+  merged as `281b2e3`). Before operational use the Admin still owes R-135's named owners and the
   closure authority (roles are candidates until R-4).
+- **R-147 (message draft, review and outbox choices, MVP-4 slice 7):** Proposed (Claude Code, 2026-12-14) with
+  the slice 7 pull request; the Admin decides (merging it accepts R-147). No live sender: R-136 C stays owed.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1742,7 +1864,9 @@ Each item says how it was verified.
   `1562cf4`). Also `feat/mvp4-slice4` (local; squash-merged as `58d0bbb`, pull request #72; its tip `6bd47cd` has the
   same tree as `58d0bbb`). Also `feat/mvp4-slice5` (local; squash-merged as `9d8cb25`, pull request #73; its tip
   `a8054dc` has the same tree as `9d8cb25`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-13,
-  though the local remote-tracking ref has not been pruned). The upstreams of `feat/mvp4-slice1` to
+  though the local remote-tracking ref has not been pruned). Also `feat/mvp4-slice6` (local; squash-merged as `281b2e3`,
+  pull request #74; its tip `e378eb1` has the same tree as `281b2e3`; its upstream is no longer on GitHub with `git
+  ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned). The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
 - Engineering: R-4 unresolved (named owners for session and lockout candidate values, approver roles). Not decided:
@@ -1796,9 +1920,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 18. Done: pull request #72 merged (`58d0bbb`; MVP-4 slice 4, rule-based proposals from mail; prompt injection;
    R-144 Accepted).
 19. Done: pull request #73 merged (`9d8cb25`; MVP-4 slice 5, rules router after the policy gates; R-145 Accepted).
-20. MVP-4 slice 6 (complaint and CAPA records and transitions, R-135 A): built on `feat/mvp4-slice6` from `9d8cb25`
-   on the Admin's task of 2026-12-13; pull request to `main` open, not merged; the Admin reviews it and decides
-   R-146 (Accepted only with the merge).
+20. Done: pull request #74 merged (`281b2e3`; MVP-4 slice 6, complaint and CAPA records and transitions; R-146
+   Accepted).
+21. MVP-4 slice 7 (external message drafts, review and outbox, R-136 A): built on `feat/mvp4-slice7` from
+   `281b2e3` on the Admin's task of 2026-12-14; pull request to `main` open, waiting for the Admin's review and
+   decision on R-147 (Proposed). Next after it: MVP-4 slice 8 (memory banks, R-132 A),
+   which needs the image pulls and embedding model R-132 marks as owed by the Admin.
 
 ## Binding design decisions
 

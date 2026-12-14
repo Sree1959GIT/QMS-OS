@@ -337,7 +337,10 @@ def _tripwires(monkeypatch) -> list[str]:
                                                         "revoke_account_admin", "revoke_sessions")),
                                ("qms_os.auth.permissions", ("grant_org_admin", "revoke_org_admin")),
                                # MVP-4 slice 6 (R-146): the complaint and CAPA writers
-                               ("qms_os.complaints.service", ("register", "transition"))):
+                               ("qms_os.complaints.service", ("register", "transition")),
+                               # MVP-4 slice 7 (R-147): the draft writers and the outbox's delivery
+                               ("qms_os.drafts.service", ("create", "revise", "approve", "discard")),
+                               ("qms_os.drafts.outbox", ("deliver", "deliver_pending"))):
         mod = importlib.import_module(mod_name)
         for name in fn_names:
             wire(mod, name)
