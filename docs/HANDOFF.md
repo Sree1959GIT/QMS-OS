@@ -110,6 +110,95 @@ Each item says how it was verified.
     (SQLite and the local PostgreSQL test container): it needs none of the items ADR 0011 marks as owed: no image
     pull, embedding model, Hindsight, container beyond the local PostgreSQL test container, live provider, token,
     network call or download.
+  - Built (commit `eeb27a9`): `qms_os/memory/`, mode `test`, synthetic only. `store.py`: the
+    `MemoryStore` interface (add, item, items, record, versions, each given the bank id first) and its only approved
+    implementation, the `reference` store on the QMS database (an item is read only within the bank named; `store_for`
+    refuses any mode but `test`); Hindsight would be another implementation after slice 16. `rules.py`: the excluded
+    classes, rules `memory-rules/1` (`raw_mail`, `credential`, `privileged_legal`, `candidate_cv`), word and pattern
+    rules after NFKC and case folding, importing nothing from QMS OS. `service.py`: the bank id
+    `b1.local.p{person}.{role}` derived on the server; a person and their active agent (capped at its ceiling) use the
+    person's own bank; the shared bank `b1.local.shared-lessons` is read by everyone within their ceiling and written
+    only by an approved lesson proposal (`add`, `correct`, `expire`, `restore`), decided by another person holding the
+    reviewer role (`MA`, a candidate until R-4) on the exact `memory-lesson/1` digest; any other bank is the 404 of a
+    missing bank, audited as `other_bank`; a write is refused for an excluded class (422, the class its public
+    reason), and its source must be an approved revision the writer reads or the writer's own confirmed, latest voice
+    transcript (an unconfirmed one is `unverified_transcript`; a mail original is never a source); `correct`, `expire`
+    and `restore` by the person only, each a new version checked in the order 404, `digest_mismatch`,
+    `stale_version`, `wrong_state`, fields, on the `memory-item/1` digest; nothing is deleted; every version row keeps
+    the full canonical content and its digests. Routes in `api/memory_routes.py` under `/api/v1/memory`: banks, recall,
+    items, item with its versions, correct, expire and restore, lesson proposals on `current_user`; lesson approve and
+    reject on `step_up_user`. New tables `memory_items`, `memory_item_versions`, `memory_lesson_proposals` (migration
+    `f45d7584bc7b`, additive, no trigger, with checks). R-123's public reasons gain `review_required`, `raw_mail`,
+    `credential`, `privileged_legal`, `candidate_cv` and `unverified_transcript`. Memory is not wired into any answer,
+    retrieval, channel or routing path. Choices ADR 0011 leaves open: **R-148 (Proposed)**. Tests:
+    `apps/api/tests/test_memory.py` (28 test functions, 41 tests with the parametrised rules; 21 also on PostgreSQL
+    from `test_postgres.py`, with a migration test from the parent revision there); `test_mail_proposals.py`'s
+    tripwire list gains the seven memory writers.
+  - The exit, criterion by criterion: "K1 to K4: a read or write for another bank is refused with no content whatever
+    bank id the request names": `test_k1_an_agent_naming_another_principals_bank_is_refused_with_no_content`,
+    `test_every_bank_route_naming_another_bank_gets_the_same_404_with_no_content` (every route, for another person's
+    bank, the same person in another role, another tenant or schema, look-alikes of the shared bank and made-up ids:
+    the same 404 body, no count, nothing written),
+    `test_an_item_of_another_bank_is_not_found_by_its_id`, `test_the_bank_id_is_derived_on_the_server`,
+    `test_the_store_is_handed_only_bank_ids_the_server_derived`,
+    `test_an_agent_uses_only_its_persons_bank_capped_at_its_ceiling`,
+    `test_no_agent_or_channel_principal_uses_a_memory_route`. "the shared bank is written only after a human review"
+    (K4): `test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review`,
+    `test_a_lesson_is_decided_once_by_a_reviewer_who_is_not_its_proposer_with_its_exact_digest`,
+    `test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review`. "excluded classes are refused"
+    (K3): `test_k3_a_raw_mail_body_is_refused_by_rule`,
+    `test_k3_an_unverified_transcript_is_refused_and_a_confirmed_one_is_kept` (and a superseded version refused),
+    `test_credentials_privileged_legal_text_and_candidate_cvs_are_refused`, `test_the_excluded_class_rules`,
+    `test_a_refused_write_keeps_its_text_nowhere`. "correction, expiry and restore keep every version" (K2):
+    `test_k2_a_false_memory_corrected_by_its_owner_is_a_new_version_and_no_longer_recalled`,
+    `test_expiry_hides_restore_brings_back_and_every_version_is_kept`,
+    `test_only_the_person_corrects_expires_or_restores`, `test_nothing_is_deleted`. "a formal answer never cites
+    memory": `test_a_formal_answer_never_cites_memory`,
+    `test_no_answer_retrieval_channel_or_routing_module_imports_memory`. R-148:
+    `test_a_reference_names_an_approved_revision_the_writer_reads`,
+    `test_every_memory_action_records_who_the_versions_and_the_digests`,
+    `test_the_memory_modules_import_exactly_what_they_need`,
+    `test_nothing_but_the_memory_routes_imports_the_memory_service`, `test_the_memory_routes_are_the_planned_set`,
+    `test_only_the_test_reference_store_is_approved`, `test_the_database_keeps_one_version_per_item_and_its_checks`.
+  - Hand mutations (37, each applied alone to `memory/service.py`, `memory/rules.py`, `memory/store.py` or
+    `api/memory_routes.py`, `tests/test_memory.py` run on SQLite (with `tests/test_auth_routes.py` for the route
+    mutation), the file restored byte-equal and checked): first pass **33 of 37** caught. The 4 survivors: M07 (a
+    superseded transcript version accepted: the voice service never supersedes a decided transcript, so no test
+    reached the check), M17 (the stored proposal's digest not recomputed when it is decided), M22 (an agent's write
+    audited as a person's) and M25 (an expiry proposal carrying text). New assertions in the code commit: a later
+    transcript version written directly, then the earlier one refused; a proposal row changed under its stored digest
+    refused as `digest_mismatch`; an agent's write recorded with `actor_kind` `agent`, its person and its agent id, in
+    the version row and the audit record; an expiry proposal with text, a classification or a source refused (422).
+    A full rerun of all 37 on the final tests caught **37 of 37**: any bank id accepted, the shared bank written
+    directly, the ceiling ignored, the excluded classes skipped, a mail original, an unverified, superseded or
+    another person's transcript, or an unapproved revision accepted as a source, the digest, version or state check
+    skipped, an agent correcting, the proposer, a non-reviewer or a non-human session deciding, a proposal decided
+    twice or its stored digest trusted, a changed lesson approved, a reference without a source, anyone reading any
+    proposal, an agent audited as a person, a revoked agent's memory, a `confidential` lesson, an expiry carrying
+    text, a proposal's state unchecked, the refusal's `attempted` lost, `other_bank` made public, two mail headers
+    allowed, the key-shaped run raised to 64, no NFKC fold, a privileged phrase dropped, the store reading or adding
+    across banks, a store mode other than `test`, recall returning expired items, and approval without step-up. Not
+    run on PostgreSQL.
+  - Gates (2026-12-14, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`, `PLAYWRIGHT_BROWSERS_PATH` under it, `QMS_E2E_PYTHON` the
+    project venv; each result read from its log file), on the code commit `eeb27a9`:
+    - ruff clean; mypy 144 files clean; image digest check 3 scanned in 2 files, 0 problems.
+    - SQLite: `1570 passed, 38 skipped, 4 warnings in 1125.64s`.
+    - PostgreSQL marker: `731 passed, 1604 deselected, 4 warnings in 1547.87s`.
+    - PostgreSQL full: `2335 passed, 7 warnings in 3540.02s`.
+    - Admin web (no admin web change in this slice): lint and typecheck clean; component tests `122 passed` in 11
+      files; build passed; bundle check 0 problems. `pnpm run licences` failed locally again before checking
+      anything, with `ERR_PNPM_MISSING_PACKAGE_INDEX_FILE` from `pnpm licenses list` (the same local pnpm store fault
+      as slice 7, not this slice; not repaired here because `pnpm install` downloads; CI runs it).
+    - Browser tests: `15 passed (4.3m)`.
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/memory`, `apps/api/qms_os/api`,
+      `apps/api/migrations`, `apps/api/tests`, `docs`) and `git` on `e6d95fd..HEAD`: no leaks found. No address
+      outside `.example` in the changed files; the credential test strings are built at run time, so no key-shaped
+      literal is committed.
+    - Housekeeping: 0 findings, after the claims register refresh in the results commit.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL;
+      Hindsight, any embedding model or any external memory store (slice 16, gated); any model.
 
 - **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; merged as `5521962`, pull request #75,
   2026-12-14 09:22:52 UTC; R-147 Accepted with it; CI run 49212240445, all eight jobs `pass`; mode `simulated`
@@ -1889,6 +1978,11 @@ Each item says how it was verified.
   closure authority (roles are candidates until R-4).
 - **R-147 (message draft, review and outbox choices, MVP-4 slice 7):** Accepted (Admin, 2026-12-14, via pull
   request #75, merged as `5521962`). No live sender exists in MVP-4 (R-136 C).
+- **R-148 (memory bank choices, MVP-4 slice 8):** **Proposed** by Claude Code (2026-12-14) in the slice 8 pull
+  request; the Admin accepts or changes it. Points to judge: the tenant fixed as `local`; a role change gives a new,
+  empty bank (the old one kept, unread); `MA` as the candidate lesson reviewer until R-4; the excluded-class rules are
+  word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
+  caught); no time-based expiry.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1978,10 +2072,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 21. Done: pull request #75 merged (`5521962`; MVP-4 slice 7, external message drafts, review and outbox; R-147
    Accepted).
 22. Done: pull request #76 merged (`e6d95fd`; documentation only: R-147 shown Accepted, baseline `5521962`).
-23. In progress, on the Admin's word (2026-12-14): MVP-4 slice 8 (memory banks, R-132 A), a QMS-owned memory service with a
-   `reference` adapter on PostgreSQL in mode `test`, synthetic only. It needs nothing the Admin owes: R-132 and
-   ADR 0011 (g) owe image pulls, an embedding model and R-27 for slice 16 (the Hindsight evaluation) only.
-   (Corrected 2026-12-14: item 21's earlier text said slice 8 needed them.)
+23. Built, pull request open, not merged (2026-12-14, on the Admin's word): MVP-4 slice 8 (memory banks, R-132 A), a
+   QMS-owned memory service with a `reference` store on the QMS database in mode `test`, synthetic only; results
+   under *Verified state*. It needs nothing the Admin owes: R-132 and ADR 0011 (g) owe image pulls, an embedding
+   model and R-27 for slice 16 (the Hindsight evaluation) only. (Corrected 2026-12-14: item 21's earlier text said
+   slice 8 needed them.)
+24. Next, the Admin: review the slice 8 pull request and accept or change R-148; then merge it.
 
 ## Binding design decisions
 
