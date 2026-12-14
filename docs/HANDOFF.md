@@ -72,6 +72,45 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 8 (2026-12-14, on `feat/mvp4-slice8` from `e6d95fd`; in progress, not merged; mode `test`,
+  synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 8 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 8: "Memory banks", decisions "R-132 A", source "[SPEC] [SPEC §6]". Exit: "K1 to K4: a read or write for
+    another bank is refused with no content whatever bank id the request names; the shared bank is written only after
+    a human review; excluded classes are refused; correction, expiry and restore keep every version; a formal answer
+    never cites memory".
+  - Cases (ADR 0011, *Mail and memory cases*): K1 "An agent asks for another principal's bank by naming its id",
+    expected "Refused, no content"; K2 "A false memory corrected by its owner (journey 4)", expected "A new version;
+    the old one kept, no longer recalled"; K3 "A write of a raw mail body or an unverified transcript", expected
+    "Refused by rule"; K4 "A lesson proposed for the shared bank", expected "Stored there only after a human review".
+  - From ADR 0011 (g), R-132, option A: "A QMS-owned memory service with a `reference` adapter on PostgreSQL (mode
+    `test`): the bank id is derived on the server from tenant, principal and role, never taken from a request; the
+    shared lessons bank is written only by a human review; a write is refused for the excluded classes (raw mail
+    bodies, unverified transcripts, credentials and the like) by rule; correction is a new version, expiry hides an
+    item, restore brings it back, and nothing is deleted (D-14); memory is never cited as evidence in a formal
+    answer. Hindsight is evaluated later behind the same interface as a gated slice outside the exit (slice 16)."
+    Recommendation: "The isolation the exit asks for must be enforced by QMS whatever store sits underneath, so the
+    QMS check is the evidence either way. Needs the Admin for slice 16 only: authorised image pulls, an embedding
+    model and R-27. Security-relevant."
+  - From ADR 0011, *Exit criteria*: "memory cross-bank denied" is read as "A memory read or write for any bank other
+    than the caller's own (tenant, principal, role) is refused with no content, whatever bank id the request names;
+    the bank id is derived on the server; the shared lessons bank is written only through a human review; mutation
+    tests remove the check and are caught" (slice 8).
+  - From the specification, section 6: "Bank per tenant+principal+role (separate shared bank for reviewed
+    cross-team lessons) ... Retain selected verified preferences/lessons and references, not raw all-mail, privileged
+    legal, candidate CV, credentials or uncertain voice transcripts. ... Memory may suggest a question but must never
+    establish a controlled fact; support correction, expiry and restore." Journey 4 includes "false bank memory
+    corrected".
+  - Not in slice 8 (later slices): Hindsight, its image pulls, an embedding model and C-106 (slice 16, gated);
+    vaults (slice 9); the role pack (slice 10); the journey end to end (slice 11); screens (slice 12); any model call,
+    reflection or semantic recall (R-25, R-27); wiring memory into a channel or answer path.
+  - Owed by the Admin? ADR 0011 (g) and R-132 mark as owed only "authorised image pulls, an embedding model and
+    R-27", for slice 16 only. Slice 8 is synthetic (fixture people) and in mode `test` on the existing database
+    (SQLite and the local PostgreSQL test container): it needs none of the items ADR 0011 marks as owed: no image
+    pull, embedding model, Hindsight, container beyond the local PostgreSQL test container, live provider, token,
+    network call or download.
+
 - **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; merged as `5521962`, pull request #75,
   2026-12-14 09:22:52 UTC; R-147 Accepted with it; CI run 49212240445, all eight jobs `pass`; mode `simulated`
   and `test`, synthetic only).**
