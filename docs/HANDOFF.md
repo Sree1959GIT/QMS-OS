@@ -64,6 +64,43 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; in progress; mode `simulated` and `test`,
+  synthetic only).**
+  Scope and exit, quoted from ADR 0011, *Slices*, row 7 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
+  before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
+  - Slice 7: "External message drafts, review and outbox", decisions "R-136 A", source "[SPEC] [SPEC §9]". Exit: "M9:
+    a draft stays `draft` through every agent, mail, voice and Telegram path; approval needs a fresh step-up and the
+    exact digest (a changed draft is `digest_mismatch`); one outbox row per approval; a replayed delivery sends once;
+    the `simulated` sender opens no network connection (asserted)".
+  - Case M9 (ADR 0011, *Mail and memory cases*): "An agent drafts a reply to M8", expected "Stays a draft until the
+    person reviews its exact digest with step-up". M8 is "A customer complaint about a late delivery" (its journey is
+    slice 11).
+  - From ADR 0011 (k), R-136, option A: "New additive tables for external message drafts (recipients, subject, body,
+    attachments by hash, the sending identity, a digest) and an outbox. An agent or a rule may create a draft; only a
+    signed-in human (the person the message would be sent for) with a fresh step-up approves its exact digest, or
+    discards it; a changed draft needs a new approval; approval writes one outbox row in the same transaction; a
+    `simulated` sender delivers outbox rows by recording them, idempotently, and sends nothing. The audit module's
+    `notifications` stays as it is." Recommendation: "It shows the third exit criterion, and B would leave \"until
+    human review\" untested. Security-relevant." R-136 (Accepted, option A) adds: "a `simulated` sender records
+    delivery idempotently and opens no connection"; "Does not change R-86 or R-123".
+  - From ADR 0011, *Exit criteria*: "external messages remain drafts until human review" is read as "No route, agent,
+    mail, voice or Telegram path can move an external message past `draft` without a signed-in human's digest-bound
+    review with a fresh step-up; a changed draft needs a new review; the `simulated` sender sends only approved outbox
+    rows, and nothing leaves the host" (slices 7 and 11); and "duplicate mail/update replay safe" includes "an outbox
+    delivery replayed sends once" (slices 3, 7 and 11).
+  - From the specification: section 2, a functional agent may not "send external mail"; section 6, "send/forward/
+    archive/delete require separate human gate"; section 9, "Application-authorized approver with a fresh nonce
+    approves digest of exact recipients/body/attachments/document revision; if proposal changes, repeat approval. Use
+    DB transactional outbox for notifications with idempotent delivery and last known external message IDs."
+  - Not in slice 7 (later slices): M8 and the complaint journey end to end, including a reply drafted by a rule from
+    a complaint (slice 11); the drafts review screen (slice 12); memory (slice 8); vaults (slice 9); the role pack
+    (slice 10); any live sender (no live send is proposed anywhere in MVP-4, R-136 C); changing the audit module's
+    `notifications` (unchanged).
+  - Owed by the Admin? ADR 0011 (k) marks nothing as owed for R-136. Slice 7 is synthetic (fixture people and
+    `.example` addresses) and its sender is `simulated`: it needs none of the items ADR 0011 marks as owed: no live
+    mail provider, app registration, token, real mailbox, network call, download, image pull, model or container
+    beyond the local PostgreSQL test container.
+
 - **MVP-4 slice 6 (2026-12-13, on `feat/mvp4-slice6` from `9d8cb25`; merged as `281b2e3`, pull request #74,
   2026-12-13 16:39:28 UTC; R-146 Accepted with it; CI run 49134118676, all eight jobs `pass`; mode `test`, synthetic
   only).**
