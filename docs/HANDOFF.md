@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `281b2e3` (pull request #74 merged 2026-12-13 16:39:28 UTC, read with `gh pr
+- Baseline recorded here: `main` at `5521962` (pull request #75 merged 2026-12-14 09:22:52 UTC, read with `gh pr
+  view 75`: MVP-4 slice 7, external message drafts, review and outbox; **R-147 Accepted with it** (Admin,
+  2026-12-14); head `32e1aa1`, whose tree is the same as `5521962`'s; squash-merged; the pull request's CI run
+  49212240445, all eight jobs `pass` with `gh pr checks 75`; `main` run 49253539404 on `5521962` `success` with
+  `gh run view`), on top of `281b2e3` (pull request #74 merged 2026-12-13 16:39:28 UTC, read with `gh pr
   view 74`: MVP-4 slice 6, complaint and CAPA records and transitions; **R-146 Accepted with it** (Admin, 2026-12-13);
   head `e378eb1`, whose tree is the same as `281b2e3`'s; squash-merged; the pull request's CI run 49134118676, all
   eight jobs `pass` with `gh pr checks 74`; `main` run 49135434399 on `281b2e3` `success` with `gh run list`), on top
@@ -34,8 +38,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice7` from `281b2e3`: MVP-4 slice 7 (external message drafts, review and outbox,
-  R-136 A), built; pull request to `main` open, not merged; R-147 Proposed (see *Next tasks*).
+  progress: branch `docs/mvp4-slice7-accepted` from `5521962`: documentation only (R-147 Accepted, this
+  baseline); no slice in progress (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -56,7 +60,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 built on `feat/mvp4-slice7`, pull request open (R-147 Proposed).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -64,8 +68,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; built; pull request to `main` open, not
-  merged; R-147 Proposed; mode `simulated` and `test`, synthetic only).**
+- **MVP-4 slice 7 (2026-12-14, on `feat/mvp4-slice7` from `281b2e3`; merged as `5521962`, pull request #75,
+  2026-12-14 09:22:52 UTC; R-147 Accepted with it; CI run 49212240445, all eight jobs `pass`; mode `simulated`
+  and `test`, synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 7 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
   - Slice 7: "External message drafts, review and outbox", decisions "R-136 A", source "[SPEC] [SPEC §9]". Exit: "M9:
@@ -118,7 +123,7 @@ Each item says how it was verified.
     `message_draft_actions`, `outbox`, `simulated_deliveries` (migration `3a05654afd20`, additive, with checks: the
     decision by the sender, one action per version with `version = expected_version + 1`, an agent only creating or
     revising, a delivered row's `sender_mode = 'simulated'`). The audit module's `notifications` unchanged. Choices
-    ADR 0011 leaves open: **R-147 (Proposed)**. Tests: `apps/api/tests/test_drafts.py` (20 tests; 19 also on
+    ADR 0011 leaves open: **R-147 (Accepted with pull request #75)**. Tests: `apps/api/tests/test_drafts.py` (20 tests; 19 also on
     PostgreSQL from `test_postgres.py`, with a migration test from the parent revision there);
     `test_mail_proposals.py`'s tripwire list gains the six writers.
   - The exit, criterion by criterion: "M9: a draft stays `draft` through every agent, mail, voice and Telegram
@@ -1839,8 +1844,8 @@ Each item says how it was verified.
 - **R-146 (complaint and CAPA choices, MVP-4 slice 6):** Accepted (Admin, 2026-12-13, via pull request #74,
   merged as `281b2e3`). Before operational use the Admin still owes R-135's named owners and the
   closure authority (roles are candidates until R-4).
-- **R-147 (message draft, review and outbox choices, MVP-4 slice 7):** Proposed (Claude Code, 2026-12-14) with
-  the slice 7 pull request; the Admin decides (merging it accepts R-147). No live sender: R-136 C stays owed.
+- **R-147 (message draft, review and outbox choices, MVP-4 slice 7):** Accepted (Admin, 2026-12-14, via pull
+  request #75, merged as `5521962`). No live sender exists in MVP-4 (R-136 C).
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -1866,7 +1871,10 @@ Each item says how it was verified.
   `a8054dc` has the same tree as `9d8cb25`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-13,
   though the local remote-tracking ref has not been pruned). Also `feat/mvp4-slice6` (local; squash-merged as `281b2e3`,
   pull request #74; its tip `e378eb1` has the same tree as `281b2e3`; its upstream is no longer on GitHub with `git
-  ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned). The upstreams of `feat/mvp4-slice1` to
+  ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned). Also `feat/mvp4-slice7` (local;
+  squash-merged as `5521962`, pull request #75; its tip `32e1aa1` has the same tree as `5521962`; its upstream is no
+  longer on GitHub with `git ls-remote`, 2026-12-14, though the local remote-tracking ref has not been pruned).
+  The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
 - Engineering: R-4 unresolved (named owners for session and lockout candidate values, approver roles). Not decided:
@@ -1922,10 +1930,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 19. Done: pull request #73 merged (`9d8cb25`; MVP-4 slice 5, rules router after the policy gates; R-145 Accepted).
 20. Done: pull request #74 merged (`281b2e3`; MVP-4 slice 6, complaint and CAPA records and transitions; R-146
    Accepted).
-21. MVP-4 slice 7 (external message drafts, review and outbox, R-136 A): built on `feat/mvp4-slice7` from
-   `281b2e3` on the Admin's task of 2026-12-14; pull request to `main` open, waiting for the Admin's review and
-   decision on R-147 (Proposed). Next after it: MVP-4 slice 8 (memory banks, R-132 A),
-   which needs the image pulls and embedding model R-132 marks as owed by the Admin.
+21. Done: pull request #75 merged (`5521962`; MVP-4 slice 7, external message drafts, review and outbox; R-147
+   Accepted).
+22. Next, on the Admin's word: MVP-4 slice 8 (memory banks, R-132 A), a QMS-owned memory service with a
+   `reference` adapter on PostgreSQL in mode `test`, synthetic only. It needs nothing the Admin owes: R-132 and
+   ADR 0011 (g) owe image pulls, an embedding model and R-27 for slice 16 (the Hindsight evaluation) only.
+   (Corrected 2026-12-14: item 21's earlier text said slice 8 needed them.)
 
 ## Binding design decisions
 
