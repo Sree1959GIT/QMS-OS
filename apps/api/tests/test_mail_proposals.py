@@ -343,7 +343,9 @@ def _tripwires(monkeypatch) -> list[str]:
                                ("qms_os.drafts.outbox", ("deliver", "deliver_pending")),
                                # MVP-4 slice 8 (R-148): the memory writers and the shared bank's review
                                ("qms_os.memory.service", ("write", "correct", "expire", "restore", "propose_lesson",
-                                                          "approve_lesson", "reject_lesson"))):
+                                                          "approve_lesson", "reject_lesson")),
+                               # MVP-4 slice 9 (R-149): the vault export, its read-back and the review
+                               ("qms_os.vault.service", ("export", "read_back", "approve", "reject"))):
         mod = importlib.import_module(mod_name)
         for name in fn_names:
             wire(mod, name)
