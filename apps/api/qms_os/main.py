@@ -22,6 +22,7 @@ from .api import (
     mail_proposal_routes,
     mail_sync_routes,
     mailbox_routes,
+    memory_routes,
     org_routes,
     provider_routes,
     routes,
@@ -140,6 +141,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(mail_proposal_routes.router)          # MVP-4 slice 4 (R-129 A, R-144)
     app.include_router(complaint_routes.router)              # MVP-4 slice 6 (R-135 A, R-146)
     app.include_router(draft_routes.router)                  # MVP-4 slice 7 (R-136 A, R-147)
+    app.include_router(memory_routes.router)                 # MVP-4 slice 8 (R-132 A, R-148)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)

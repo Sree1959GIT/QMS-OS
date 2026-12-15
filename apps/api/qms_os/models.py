@@ -1915,3 +1915,116 @@ class SimulatedDelivery(Base):
     external_message_id: Mapped[str] = mapped_column(String(64))
     envelope_digest: Mapped[str] = mapped_column(String(64))
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# ---------- memory banks (MVP-4 slice 8; ADR 0011 (g); R-132 A, R-148) ----------
+# QMS-owned agent memory on the database (the ``reference`` store, mode ``test``; synthetic only). A bank is named by an
+# id the server derives (``memory/service.py``): one per person and role, and one shared bank of reviewed lessons. No
+# trigger (as R-143, R-144, R-146, R-147): an item changes only through the service and a version row is never updated,
+# rules of the application and its tests. Nothing is deleted (D-14).
+
+MEMORY_KINDS = ("preference", "lesson", "reference")
+MEMORY_SOURCE_KINDS = ("document_revision", "voice_transcript")
+_MEMORY_SOURCE_CHECK = ("(source_kind IS NULL AND source_ref IS NULL) OR (source_kind IN ('document_revision', "
+                        "'voice_transcript') AND source_ref IS NOT NULL)")
+
+
+class MemoryItem(Base):
+    """One memory item in one bank: its current version, status (``active`` is recalled, ``expired`` is not) and
+    content. A personal bank's item names its person (``owner_id``); a shared lesson names none. A source, if any, is a
+    document revision or a confirmed voice transcript; a mail original can never be one (CHECK)."""
+    __tablename__ = "memory_items"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'expired')", name="ck_memory_items_status"),
+        CheckConstraint("kind IN ('preference', 'lesson', 'reference')", name="ck_memory_items_kind"),
+        CheckConstraint("classification IN ('public', 'internal', 'confidential')",
+                        name="ck_memory_items_classification"),
+        CheckConstraint("version >= 1", name="ck_memory_items_version"),
+        CheckConstraint(_MEMORY_SOURCE_CHECK, name="ck_memory_items_source"),
+        Index("ix_memory_items_bank", "bank_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bank_id: Mapped[str] = mapped_column(String(120))
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(16))
+    classification: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    source_kind: Mapped[str | None] = mapped_column(String(32))
+    source_ref: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class MemoryItemVersion(Base):
+    """One version of a memory item, kept for ever: the action that made it (``write``, ``correct``, ``expire``,
+    ``restore``), who (the person, or their agent for ``write`` only: CHECK; for the shared bank, the reviewer who
+    approved the lesson proposal named), the expected and resulting version, the digest confirmed (none for
+    ``write``), and the item's canonical content and digest after the action."""
+    __tablename__ = "memory_item_versions"
+    __table_args__ = (
+        UniqueConstraint("item_id", "version", name="uq_memory_item_versions_version"),
+        CheckConstraint("action IN ('write', 'correct', 'expire', 'restore')", name="ck_memory_item_versions_action"),
+        CheckConstraint("version = expected_version + 1", name="ck_memory_item_versions_version"),
+        CheckConstraint("(expected_version = 0 AND action = 'write' AND confirmed_digest IS NULL) OR "
+                        "(expected_version >= 1 AND action <> 'write' AND confirmed_digest IS NOT NULL)",
+                        name="ck_memory_item_versions_start"),
+        CheckConstraint("(actor_kind = 'person' AND agent_id IS NULL) OR (actor_kind = 'agent' AND agent_id IS NOT "
+                        "NULL AND action = 'write' AND lesson_id IS NULL)", name="ck_memory_item_versions_actor"),
+        CheckConstraint("length(digest) = 64", name="ck_memory_item_versions_digest"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("memory_items.id"))
+    action: Mapped[str] = mapped_column(String(16))
+    expected_version: Mapped[int] = mapped_column(Integer)
+    version: Mapped[int] = mapped_column(Integer)
+    actor_kind: Mapped[str] = mapped_column(String(8))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_profiles.id"))
+    lesson_id: Mapped[int | None] = mapped_column(ForeignKey("memory_lesson_proposals.id"))
+    confirmed_digest: Mapped[str | None] = mapped_column(String(64))
+    content_json: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class MemoryLessonProposal(Base):
+    """A proposed change to the shared lessons bank: ``add`` a lesson, or ``correct``, ``expire`` or ``restore`` one
+    (the item and the digest it had when read). Proposed by a person or their agent; decided once, by a person other
+    than the proposer (CHECK); approval writes the shared bank in the same transaction."""
+    __tablename__ = "memory_lesson_proposals"
+    __table_args__ = (
+        CheckConstraint("action IN ('add', 'correct', 'expire', 'restore')", name="ck_memory_lessons_action"),
+        CheckConstraint("status IN ('proposed', 'approved', 'rejected')", name="ck_memory_lessons_status"),
+        CheckConstraint("classification IS NULL OR classification IN ('public', 'internal')",
+                        name="ck_memory_lessons_classification"),
+        CheckConstraint("(action = 'add' AND item_id IS NULL AND item_digest IS NULL AND text IS NOT NULL AND "
+                        "classification IS NOT NULL) OR (action = 'correct' AND item_id IS NOT NULL AND item_digest IS "
+                        "NOT NULL AND text IS NOT NULL AND classification IS NOT NULL) OR (action IN ('expire', "
+                        "'restore') AND item_id IS NOT NULL AND item_digest IS NOT NULL AND text IS NULL AND "
+                        "classification IS NULL AND source_kind IS NULL)", name="ck_memory_lessons_shape"),
+        CheckConstraint(_MEMORY_SOURCE_CHECK, name="ck_memory_lessons_source"),
+        CheckConstraint("(proposer_kind = 'person' AND agent_id IS NULL) OR (proposer_kind = 'agent' AND agent_id IS "
+                        "NOT NULL)", name="ck_memory_lessons_proposer"),
+        CheckConstraint("(status = 'proposed' AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+                        "(status <> 'proposed' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL AND "
+                        "decided_by_id <> proposed_by_id)", name="ck_memory_lessons_decision"),
+        CheckConstraint("length(digest) = 64", name="ck_memory_lessons_digest"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(16))
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("memory_items.id"))
+    item_digest: Mapped[str | None] = mapped_column(String(64))
+    text: Mapped[str | None] = mapped_column(Text)
+    classification: Mapped[str | None] = mapped_column(String(16))
+    source_kind: Mapped[str | None] = mapped_column(String(32))
+    source_ref: Mapped[str | None] = mapped_column(String(64))
+    proposer_kind: Mapped[str] = mapped_column(String(8))
+    proposed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    agent_id: Mapped[int | None] = mapped_column(ForeignKey("agent_profiles.id"))
+    digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
