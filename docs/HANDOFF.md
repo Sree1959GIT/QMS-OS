@@ -50,8 +50,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `608023c`; squash-merged; the pull request's CI run 48956730525, all eight jobs `pass` with `gh pr checks 69`;
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
-  and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice9` from `42dc4fd`: MVP-4 slice 9, vault export (R-133 A), on the Admin's word of
+  and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Built,
+  not merged: branch `feat/mvp4-slice9` from `42dc4fd`: MVP-4 slice 9, vault export (R-133 A), on the Admin's word of
   2026-12-15 (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
@@ -81,7 +81,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; in progress, not merged; mode `test`,
+- **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; built, not merged; mode `test`,
   synthetic only).**
   Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
   that comes before the slice's code):
@@ -102,6 +102,75 @@ Each item says how it was verified.
     (slice 11); screens (slice 12); an agent runtime; wiring a vault into retrieval, an answer or a channel.
   - Owed by the Admin? ADR 0011 marks nothing as owed for (h) or row 9, and *Carried prerequisites* names nothing for
     it on synthetic data.
+  - Built: `qms_os/vault/`, mode `test`, synthetic only. `notes.py`: the note's bytes
+    (`vault-note/1`: front matter with revision id, the original's SHA-256, classification, status, dates and
+    `label: derived`; no date of export) and what a hand edit changed; imports nothing from QMS OS. `folder.py`: the
+    vaults folder `QMS_VAULT_DIR` (outside every Git work tree, marker file, no operational mode, links not followed).
+    `service.py`: the vault id `v1.local.a{agent}.{role}` derived from the agent and its person's current role;
+    `export` (approved revisions the agent may read, a superseded or obsolete one only if this vault already held it,
+    then marked), `read_back` (a hand edit becomes a proposal or is refused), `approve` and `reject`, and `read_notes`
+    (the agent's only read, checked again each time). **Whether the agent may read a revision is asked of the existing
+    `can_read_revision` on `agent_access` alone.** Excluded classes are R-148's rules (`memory-rules/1`), applied to
+    the title, reference, label and text and to an edit's added lines. `__main__.py`: the operator's `init-vaults` and
+    `sync`. `api/vault_routes.py`: reading proposals on `current_user`, approve and reject on `step_up_user`; no route
+    exports or reads a vault. New tables `vault_notes`, `vault_note_proposals` (migration `a91c3e5d7b26`, additive, no
+    trigger, with checks). Not wired into any answer, retrieval, channel or memory path. Choices ADR 0011 leaves open:
+    **R-149 (Proposed)**. Tests: `apps/api/tests/test_vault.py` (32 test functions, 49 tests with the
+    parametrised ones; 27 functions also on PostgreSQL from `test_postgres.py`, with a migration test from the parent
+    revision there). Changed existing tests: `test_mail_proposals.py`'s tripwire list gains the four vault writers;
+    `test_memory.py`'s import test now allows `vault/service.py` to import `memory.rules.excluded_class`, and nothing
+    else of memory; `test_no_retention.py`'s D-14 guard now names the export's removal of a note's file.
+  - The exit, criterion by criterion: "An agent's vault holds notes only for revisions it may read":
+    `test_a_vault_holds_a_note_for_each_approved_revision_its_agent_may_read_and_no_other`,
+    `test_an_agent_gets_nothing_of_a_revision_only_another_role_may_read`,
+    `test_a_role_change_takes_the_past_roles_revisions_away_at_once_and_from_the_folder`,
+    `test_a_revoked_grant_an_inactive_person_or_a_revoked_agent_empties_the_vault`,
+    `test_an_unread_edit_never_keeps_a_note_the_agent_may_no_longer_have`,
+    `test_the_existing_read_check_is_the_only_one`. "each with revision id, SHA-256, classification and the derived
+    label": `test_each_note_carries_its_revision_id_sha256_classification_and_the_derived_label`,
+    `test_a_title_cannot_break_out_of_the_front_matter`. "rebuilding gives identical bytes":
+    `test_rebuilding_gives_identical_bytes`. "a hand-edited note comes back as a proposal only":
+    `test_a_hand_edited_note_comes_back_as_a_proposal_only`,
+    `test_an_edit_that_may_not_come_back_is_refused_and_its_text_kept_nowhere`,
+    `test_an_edit_in_a_past_roles_vault_never_comes_back`,
+    `test_a_proposal_is_decided_once_by_a_qualified_person_who_is_not_the_vaults_person`,
+    `test_an_approved_edit_is_shown_labelled_in_that_vault_only_and_changes_no_document`. "a superseded revision's note
+    is marked superseded": `test_a_superseded_revisions_note_is_marked_superseded_on_the_next_export`,
+    `test_a_successor_the_agent_may_not_read_is_not_named`, `test_an_obsolete_documents_note_is_marked_obsolete`. The
+    Admin's addition, excluded content (negative): `test_excluded_content_is_left_out_of_the_export`,
+    `test_an_excluded_title_is_left_out_and_a_note_that_becomes_excluded_is_removed`,
+    `test_an_original_that_cannot_be_shown_whole_is_left_out`.
+  - Not verified here: the symbolic link test is skipped on this workstation (its account may not create links);
+    left to CI on Linux. No agent runtime reads a vault.
+  - Hand mutations (35, each applied alone to `vault/service.py` or `api/vault_routes.py`, `tests/test_vault.py` run
+    on SQLite, the file restored and checked): the first pass ran 34 and caught **34 of 34**; the 35th (M29,
+    unreviewed or rejected edits shown in the note) had not matched the code, and once corrected it **survived**: no
+    test exported a vault again after its edit was rejected. That test now does, and M29 is caught, so each of the 35
+    has been caught; no full rerun after that fix. Among them: the read check not asked, the person's access in place
+    of the agent's, the role missing from the vault id, a past role's vault read, served or counted as held, excluded
+    content, titles or edits let through, a wrong SHA-256 or classification, an unreadable successor named, the
+    vault's person or a delegate deciding, a digest not checked, and approval without step-up. A 36th, the export also
+    deleting the `vault_notes` row, is caught by `test_no_retention.py` and the role change test. Not run on
+    PostgreSQL.
+  - Gates (2026-12-15, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`; each result read from its log file), on the code commit
+    `a545393`, then on the test fix `02536d7`:
+    - ruff clean; mypy 150 files clean; image digest check 3 scanned in 2 files, 0 problems.
+    - On `a545393`: SQLite `1 failed, 1617 passed, 39 skipped, 4 warnings in 722.69s`; PostgreSQL marker `775 passed,
+      1 skipped, 1653 deselected, 4 warnings in 1238.32s`; PostgreSQL full `1 failed, 2426 passed, 2 skipped, 7
+      warnings in 3035.49s`. The one failure, the same in both, was `test_no_retention.py`'s D-14 guard, which lists
+      every deletion call: the export removes the file of a note the agent may no longer have. No record is deleted.
+      The guard now names that one call, and the role change test asserts that every `vault_notes` row stays.
+    - On `02536d7` (tests only, no code change): SQLite `1618 passed, 39 skipped, 4 warnings in 1059.38s`;
+      `test_no_retention.py` and the vault tests on PostgreSQL `52 passed, 1 skipped, 2376 deselected, 1 warning in
+      79.07s`. The full PostgreSQL suite was not run again here; that is left to CI.
+    - gitleaks 8.30.1, one folder per run (`apps/api/qms_os`, `apps/api/qms_os/vault`, `apps/api/qms_os/api`,
+      `apps/api/migrations`, `apps/api/tests`, `docs`) and `git` on `42dc4fd..HEAD`: no leaks found. No address
+      outside `.example` in the changed files.
+    - Housekeeping: 0 findings, after the claims register refresh in the results commit.
+    - The PostgreSQL runs use `scripts\run-pg-tests.bat`, which reads the test database's URL from the git-ignored
+      `.private` folder itself; Claude Code did not read that file.
+    - Not run here: the admin web checks and browser tests (no admin web change; left to CI on the Admin's word);
+      Python 3.11 (CI's `test-py311` job); the slice's CI run; the hand mutations on PostgreSQL; any model.
 
 - **MVP-4 slice 8 (2026-12-14, on `feat/mvp4-slice8` from `e6d95fd`; merged as `351cff5`, pull request #77,
   2026-12-15 02:26:20 UTC; R-148 Accepted with it (Admin, 2026-12-15); CI run 49339504021, all eight jobs `pass`;
@@ -2016,6 +2085,10 @@ Each item says how it was verified.
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
   caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
   and `MA` as the interim reviewer of shared lessons.
+- **R-149 (vault export choices, MVP-4 slice 9):** **Proposed**; the Admin decides with the slice's pull request.
+  Limits to accept: a vault never receives a revision superseded before the vault held it, even one still in effect;
+  R-148's word and pattern exclusion rules; a file edit has no signed author; the vault folders are separate, but not
+  protected from each other by the operating system.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2115,8 +2188,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    only; results under *Verified state*. It needed nothing the Admin owes: R-132 and ADR 0011 (g) owe image pulls, an embedding
    model and R-27 for slice 16 (the Hindsight evaluation) only. (Corrected 2026-12-14: item 21's earlier text said
    slice 8 needed them.)
-24. In progress (2026-12-15, on the Admin's word): MVP-4 slice 9 (vault export, R-133 A); scope and exit under
-   *Verified state*.
+24. Built, not merged (2026-12-15, on the Admin's word): MVP-4 slice 9 (vault export, R-133 A) on
+   `feat/mvp4-slice9`; results under *Verified state*. The Admin reviews the pull request and decides R-149
+   (Proposed).
 
 ## Binding design decisions
 
