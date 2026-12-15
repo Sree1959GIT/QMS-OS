@@ -9,8 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `351cff5` (pull request #77 merged 2026-12-15 02:26:20 UTC, read with `gh pr
-  view 77`: MVP-4 slice 8, memory banks; **R-148 Accepted** (Admin, 2026-12-15, after the merge); head `14696f8`,
+- Baseline recorded here: `main` at `f6b01a1` (pull request #78 merged 2026-12-15 10:56:06 UTC, read with `gh pr
+  view 78`: documentation only, R-148 shown Accepted, baseline `351cff5`, slice 8 merged; head `b94e4e1`, whose tree
+  is the same as `f6b01a1`'s; squash-merged; the pull request's CI run 49516787619, all eight jobs `pass`; `main`
+  run 49523842885 in progress when read), on top of `351cff5` (pull request #77 merged 2026-12-15 02:26:20 UTC,
+  read with `gh pr view 77`: MVP-4 slice 8, memory banks; **R-148 Accepted with it** (Admin, 2026-12-15); head `14696f8`,
   whose tree is the same as `351cff5`'s; squash-merged; the pull request's CI run 49339504021, all eight jobs
   `pass`; `main` run 49446739538 on `351cff5` `success` with `gh run list`), on top of `e6d95fd` (pull request #76
   merged 2026-12-14 10:51:30 UTC, read with `gh pr view 76`: documentation only, R-147 shown Accepted, baseline `5521962`, slice 7 merged; head `5038fa6`;
@@ -45,8 +48,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice8-accepted` from `351cff5`: documentation only (R-148 Accepted, this
-  baseline); no slice in progress (see *Next tasks*).
+  progress: branch `docs/mvp4-r148-revisit-note` from `f6b01a1`: documentation only (what R-148 leaves to revisit
+  before real use, this baseline); no slice in progress (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -67,7 +70,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted after it, Admin, 2026-12-15).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -76,7 +79,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 Each item says how it was verified.
 
 - **MVP-4 slice 8 (2026-12-14, on `feat/mvp4-slice8` from `e6d95fd`; merged as `351cff5`, pull request #77,
-  2026-12-15 02:26:20 UTC; R-148 Accepted by the Admin on 2026-12-15; CI run 49339504021, all eight jobs `pass`;
+  2026-12-15 02:26:20 UTC; R-148 Accepted with it (Admin, 2026-12-15); CI run 49339504021, all eight jobs `pass`;
   mode `test`, synthetic only).**
   Scope and exit, quoted from ADR 0011, *Slices*, row 8 (and the same row in *MVP-4 plan* in `docs/ROADMAP.md`)
   before any slice code was written (this quote is in a documentation commit that comes before the slice's code):
@@ -1982,11 +1985,12 @@ Each item says how it was verified.
   closure authority (roles are candidates until R-4).
 - **R-147 (message draft, review and outbox choices, MVP-4 slice 7):** Accepted (Admin, 2026-12-14, via pull
   request #75, merged as `5521962`). No live sender exists in MVP-4 (R-136 C).
-- **R-148 (memory bank choices, MVP-4 slice 8):** Accepted as written (Admin, 2026-12-15, after pull request #77
+- **R-148 (memory bank choices, MVP-4 slice 8):** Accepted (Admin, 2026-12-15, via pull request #77,
   merged as `351cff5`). Limits accepted with it: the tenant fixed as `local`; a role change gives a new,
   empty bank (the old one kept, unread); `MA` as the candidate lesson reviewer until R-4; the excluded-class rules are
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
-  caught); no time-based expiry.
+  caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
+  and `MA` as the interim reviewer of shared lessons.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
