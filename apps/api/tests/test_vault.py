@@ -279,6 +279,7 @@ def test_a_role_change_takes_the_past_roles_revisions_away_at_once_and_from_the_
     assert sorted(new.removed) == sorted((old.vault_id, i) for i in old.written)
     assert set(vlt.files()) == {f"{new.vault_id}/revision-{vlt.rev['FXD-05 1']}.md"}
     assert not (vlt.folder.root / old.vault_id).exists()
+    assert vlt.count(VaultNote) == len(old.written) + len(new.written)   # only files go, no record (D-14)
     # a past role's superseded revision does not come along either: the new role's vault never held it
     vlt.set_role("ma", "AUDITOR")
     vlt.export(aid)
