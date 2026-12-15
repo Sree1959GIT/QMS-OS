@@ -9,10 +9,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `f6b01a1` (pull request #78 merged 2026-12-15 10:56:06 UTC, read with `gh pr
-  view 78`: documentation only, R-148 shown Accepted, baseline `351cff5`, slice 8 merged; head `b94e4e1`, whose tree
+- Baseline recorded here: `main` at `42dc4fd` (pull request #79 merged 2026-12-15 11:50:00 UTC, read with `gh pr
+  view 79`: documentation only, what R-148 leaves to revisit before real use; head `e85f278`, whose tree is the same
+  as `42dc4fd`'s; squash-merged; the pull request's CI run 49524592457, all eight jobs `pass`; `main` run
+  49533252628 on `42dc4fd` `success` with `gh run list`), on top of `f6b01a1` (pull request #78 merged 2026-12-15
+  10:56:06 UTC, read with `gh pr view 78`: documentation only, R-148 shown Accepted, baseline `351cff5`, slice 8 merged; head `b94e4e1`, whose tree
   is the same as `f6b01a1`'s; squash-merged; the pull request's CI run 49516787619, all eight jobs `pass`; `main`
-  run 49523842885 in progress when read), on top of `351cff5` (pull request #77 merged 2026-12-15 02:26:20 UTC,
+  run 49523842885 `success`), on top of `351cff5` (pull request #77 merged 2026-12-15 02:26:20 UTC,
   read with `gh pr view 77`: MVP-4 slice 8, memory banks; **R-148 Accepted with it** (Admin, 2026-12-15); head `14696f8`,
   whose tree is the same as `351cff5`'s; squash-merged; the pull request's CI run 49339504021, all eight jobs
   `pass`; `main` run 49446739538 on `351cff5` `success` with `gh run list`), on top of `e6d95fd` (pull request #76
@@ -48,8 +51,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-r148-revisit-note` from `f6b01a1`: documentation only (what R-148 leaves to revisit
-  before real use, this baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice9` from `42dc4fd`: MVP-4 slice 9, vault export (R-133 A), on the Admin's word of
+  2026-12-15 (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -77,6 +80,28 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; in progress, not merged; mode `test`,
+  synthetic only).**
+  Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
+  that comes before the slice's code):
+  - Slice 9 (*Slices*, row 9, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Vault export", decisions
+    "R-133 A", source "[SPEC] [SPEC §6]". Exit: "An agent's vault holds notes only for revisions it may read, each
+    with revision id, SHA-256, classification and the derived label; rebuilding gives identical bytes; a hand-edited
+    note comes back as a proposal only; a superseded revision's note is marked superseded".
+  - ADR 0011 (h), R-133, option A: "One-way, derived export: each agent's vault is a folder outside every Git work
+    tree (as `QMS_EVIDENCE_DIR`, R-50) holding Markdown notes for approved revisions the agent may read and for note
+    deltas a human has reviewed; each note carries the revision id, SHA-256, classification and a "derived" label; the
+    vault can be rebuilt from the database at any time; a human edit in a vault is read back only as a proposal; a
+    superseded revision's note is marked superseded on the next export." Recommendation: "with QMS's own simple
+    layout (no second-brain-os templates). Synthetic only."
+  - The Admin's task (2026-12-15) adds: reuse the existing read-permission checks, with no second one; leave out
+    excluded content and any revision the agent may not read; tests that an agent cannot get another role's or a past
+    role's revisions, and a negative test for excluded content.
+  - Not in slice 9 (later slices): WeKnora's derived wiki (slice 15, gated); the role pack (slice 10); the journey
+    (slice 11); screens (slice 12); an agent runtime; wiring a vault into retrieval, an answer or a channel.
+  - Owed by the Admin? ADR 0011 marks nothing as owed for (h) or row 9, and *Carried prerequisites* names nothing for
+    it on synthetic data.
 
 - **MVP-4 slice 8 (2026-12-14, on `feat/mvp4-slice8` from `e6d95fd`; merged as `351cff5`, pull request #77,
   2026-12-15 02:26:20 UTC; R-148 Accepted with it (Admin, 2026-12-15); CI run 49339504021, all eight jobs `pass`;
@@ -2023,7 +2048,9 @@ Each item says how it was verified.
   same tree as `e6d95fd`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-14). Also
   `feat/mvp4-slice8` (local; squash-merged as `351cff5`, pull request #77; its tip `14696f8` has the same tree as
   `351cff5`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-15, though the local remote-tracking
-  ref has not been pruned).
+  ref has not been pruned). Also `docs/mvp4-slice8-accepted` (local; squash-merged as `f6b01a1`, pull request #78; tip
+  `b94e4e1`, same tree) and `docs/mvp4-r148-revisit-note` (local; squash-merged as `42dc4fd`, pull request #79; tip
+  `e85f278`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-15.
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2088,8 +2115,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    only; results under *Verified state*. It needed nothing the Admin owes: R-132 and ADR 0011 (g) owe image pulls, an embedding
    model and R-27 for slice 16 (the Hindsight evaluation) only. (Corrected 2026-12-14: item 21's earlier text said
    slice 8 needed them.)
-24. Next, on the Admin's word: MVP-4 slice 9 (vault export, R-133 A), scope and exit in *MVP-4 plan* in
-   `docs/ROADMAP.md`. Not started.
+24. In progress (2026-12-15, on the Admin's word): MVP-4 slice 9 (vault export, R-133 A); scope and exit under
+   *Verified state*.
 
 ## Binding design decisions
 
