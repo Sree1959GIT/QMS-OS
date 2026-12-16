@@ -12,7 +12,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 - Baseline recorded here: `main` at `5cf3e5f` (pull request #81 merged 2026-12-16 10:38:27 UTC, read with `gh pr
   view 81`: documentation only, R-149 shown Accepted, baseline `39e9bc5`, slice 9 merged; head `744b078`, whose
   tree is the same as `5cf3e5f`'s; squash-merged; the pull request's CI run, all eight jobs `pass`; `main` run
-  49777060839 on `5cf3e5f` in progress when read), on top of `39e9bc5` (pull request #80 merged 2026-12-16 04:14:29 UTC, read with `gh pr
+  49777060839 on `5cf3e5f` `success` with `gh run view`), on top of `39e9bc5` (pull request #80 merged 2026-12-16 04:14:29 UTC, read with `gh pr
   view 80`: MVP-4 slice 9, vault export; **R-149 Accepted with it** (Admin, 2026-12-16); head `0bf4528`, whose tree
   is the same as `39e9bc5`'s; squash-merged; the pull request's CI run 49712640163, all eight jobs `pass` with `gh pr
   checks 80`; `main` run 49716612344 on `39e9bc5` `success` with `gh run view`), on top of
@@ -88,7 +88,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; in progress, not merged; synthetic only, no
+- **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; built, not merged; synthetic only, no
   agent runtime).**
   Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
   that comes before the slice's code):
@@ -109,6 +109,38 @@ Each item says how it was verified.
   - Not in slice 10: an agent runtime or a Hermes spike (option C); a pack for other functions (option B); the journey
     (slice 11); screens (slice 12); real procedures and named process owners (R-4, for a real pack only).
   - Owed by the Admin? Nothing for synthetic data: R-137 needs R-4 only for a real pack, which is not MVP-4.
+  - Built: `qms_os/skills/pack.py`, synthetic fixture data only: four procedures (FXD-11 to FXD-14, revision 1,
+    `internal`; FXD-11 owned by the Sales head, the others by the Quality head), twelve skills (six generic, three for
+    complaint intake, three for the quality appointee) and the two profiles, with the functions that turn them into
+    request bodies. It approves nothing: every governed step is the registry's own (`skills/service.py`, R-101,
+    unchanged but for the new name). New profile name `complaint_intake` (migration `b84d2f6a1c93`: one CHECK
+    constraint replaced by a superset, downgrade refused); the quality appointee is the existing `quality`.
+    `documents/fixtures.py`: the loader is split so that the pack's procedures use it too; FXD-01 to FXD-07 load as
+    before. The procedures are kept out of `load_documents`: with them in the same corpus, golden questions (G1 and
+    G16 among them) get a further citation, so MVP-2's golden set would no longer read as accepted. No start-up,
+    seed or command loads the pack, and no module imports it. No agent runtime. Choices ADR 0011 leaves open: **R-150
+    (Proposed)**. Tests: `apps/api/tests/test_role_pack.py` (16 test functions; 13 also on PostgreSQL from
+    `test_postgres.py`, with a migration test from the parent revision there). Changed existing tests:
+    `test_migrations_static.py` names the reviewed constraint change and gains a test that it adds one name only.
+  - The exit, criterion by criterion (`test_role_pack.py`): "proposed, reviewed and approved by fixture process
+    owners": `test_the_two_profiles_and_their_skill_versions_are_proposed_reviewed_and_approved`,
+    `test_only_its_process_owner_approves_a_pack_skill`, `test_only_ma_approves_a_pack_profile` (R-101 kept, R-150).
+    "(author refused)": `test_the_author_of_a_pack_skill_is_refused`, `test_the_author_of_a_pack_profile_is_refused`.
+    "each skill cites a synthetic procedure revision": `test_each_skill_cites_a_synthetic_procedure_revision`,
+    `test_each_skills_test_question_is_answered_from_its_procedure_through_the_simulated_channel`. "no access decision
+    reads the pack": `test_no_access_decision_reads_the_pack` (no SQL statement of any grant, ceiling, allowed-revision
+    or MVP-4 read names a registry table), `test_approving_and_attaching_the_pack_changes_no_access_decision`,
+    `test_the_guard_catches_a_decision_that_reads_the_pack` (three mutants),
+    `test_only_the_registry_itself_reads_its_tables_and_nothing_imports_the_pack` (a scan of every module).
+  - Hand mutations (27, each applied alone in a copy of `apps/api` on D:, with `test_role_pack.py` and
+    `test_migrations_static.py` run on SQLite): **27 of 27 caught**. Among them: anyone, `MA` or the author approving a
+    skill; an org admin or the author approving a profile; a further or missing profile name in the service, the model
+    or the migration; a ceiling, memory or vault read that uses the registry; a wrong section, procedure or owner;
+    approval without step-up. Not run on PostgreSQL.
+  - Gates: the local runs (lint, types, SQLite full, PostgreSQL full, gitleaks) are made on this branch's last commit,
+    after the final change, so their results are in the pull request's description and not in this file.
+    The local database container `qmsos-postgres` was found stopped and was started for them.
+  - Not run here: the admin web checks and browser tests and Python 3.11 (left to CI on the Admin's word); any model.
 
 - **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; merged as `39e9bc5`, pull request #80,
   2026-12-16 04:14:29 UTC; R-149 Accepted with it (Admin, 2026-12-16); CI run 49712640163, all eight jobs `pass`;
@@ -2115,6 +2147,10 @@ Each item says how it was verified.
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
   caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
   and `MA` as the interim reviewer of shared lessons.
+- **R-150 (role pack: approver rule and new profile name, MVP-4 slice 10):** **Proposed**; the Admin decides with the
+  slice's pull request. Limits to accept: the exit's "approved by fixture process owners" is met for the skills, while
+  the profiles are approved by `MA` (R-101 kept); one person may review and approve a version they did not write; an
+  approved profile enforces nothing.
 - **R-149 (vault export choices, MVP-4 slice 9):** Accepted (Admin, 2026-12-16, via pull request #80,
   merged as `39e9bc5`). Limits accepted with it: a vault never receives a revision superseded before the vault held
   it, even one still in effect; a vault is not read-only on disk (a file can be edited, which comes back only as a
@@ -2231,8 +2267,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    slice 8 needed them.)
 24. Done: pull request #80 merged (`39e9bc5`; MVP-4 slice 9, vault export, R-133 A; R-149 Accepted, Admin,
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
-25. In progress (2026-12-16, on the Admin's word): MVP-4 slice 10 (limited role pack, R-137 A); scope and exit under
-   *Verified state*.
+25. Built, not merged (2026-12-16, on the Admin's word): MVP-4 slice 10 (limited role pack, R-137 A) on
+   `feat/mvp4-slice10`; results under *Verified state*. The Admin reviews the pull request and decides R-150
+   (Proposed).
 
 ## Binding design decisions
 
