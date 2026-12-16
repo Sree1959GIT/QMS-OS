@@ -62,7 +62,7 @@ from .digest import manifest_text, profile_digest, skill_digest
 
 SKILL_NOT_FOUND = "skill version not found"
 PROFILE_NOT_FOUND = "role profile not found"
-PROFILE_KEYS = ("quality", "project")
+PROFILE_KEYS = ("quality", "project", "complaint_intake")           # complaint_intake: R-150
 LIST_LIMIT = 20
 ITEM_LIMIT = 200
 

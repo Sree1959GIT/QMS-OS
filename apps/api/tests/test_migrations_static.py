@@ -52,6 +52,11 @@ REVIEWED_CHANGES = {
         ("drop_constraint", "ck_evidence_objects_mime", "evidence_objects"),
         ("create_check_constraint", "ck_evidence_objects_mime", "evidence_objects"),
     },
+    # R-137 A, R-150 (the same review as R-94): the CHECK constraint is replaced by a superset adding complaint_intake
+    "b84d2f6a1c93_complaint_intake_profile_key.py": {
+        ("drop_constraint", "ck_agent_role_profiles_key", "agent_role_profiles"),
+        ("create_check_constraint", "ck_agent_role_profiles_key", "agent_role_profiles"),
+    },
 }
 DESTRUCTIVE_SQL = re.compile(r"\b(drop\s+table|drop\s+schema|delete\s+from|truncate)\b", re.I)
 
@@ -201,3 +206,24 @@ def test_the_reviewed_mime_change_only_adds_the_docx_type():
     mail = values(check_sql(trees["9c2e6b4d1a70_mail_originals.py"], "create_check_constraint"))
     assert mail - voice == {"message/rfc822"}                   # R-126 A, R-141: one mail type, nothing else
     assert voice <= mail
+
+
+def test_the_reviewed_profile_key_change_only_adds_complaint_intake():
+    """R-150: the replaced CHECK constraint allows both earlier profile names plus ``complaint_intake``, nothing
+    else, and equals the model's (which makes the SQLite test databases)."""
+    from qms_os.models import AgentRoleProfile
+
+    def values(sql: str) -> set[str]:
+        return set(re.findall(r"'([^']+)'", sql))
+    trees = dict(_migrations())
+    before = next(_literal_string(c.args[0])
+                  for c in ast.walk(trees["e5b19c3a7d42_skill_registry_and_role_profiles.py"])
+                  if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "CheckConstraint" and c.keywords
+                  and _literal_string(c.keywords[0].value) == "ck_agent_role_profiles_key")
+    after = next(_literal_string(c.args[2])
+                 for c in ast.walk(trees["b84d2f6a1c93_complaint_intake_profile_key.py"])
+                 if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "create_check_constraint")
+    assert values(after) - values(before) == {"complaint_intake"} and values(before) == {"quality", "project"}
+    model = next(str(c.sqltext) for c in AgentRoleProfile.__table__.constraints
+                 if c.name == "ck_agent_role_profiles_key")
+    assert model == after
