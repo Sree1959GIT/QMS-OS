@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `39e9bc5` (pull request #80 merged 2026-12-16 04:14:29 UTC, read with `gh pr
+- Baseline recorded here: `main` at `5cf3e5f` (pull request #81 merged 2026-12-16 10:38:27 UTC, read with `gh pr
+  view 81`: documentation only, R-149 shown Accepted, baseline `39e9bc5`, slice 9 merged; head `744b078`, whose
+  tree is the same as `5cf3e5f`'s; squash-merged; the pull request's CI run, all eight jobs `pass`; `main` run
+  49777060839 on `5cf3e5f` in progress when read), on top of `39e9bc5` (pull request #80 merged 2026-12-16 04:14:29 UTC, read with `gh pr
   view 80`: MVP-4 slice 9, vault export; **R-149 Accepted with it** (Admin, 2026-12-16); head `0bf4528`, whose tree
   is the same as `39e9bc5`'s; squash-merged; the pull request's CI run 49712640163, all eight jobs `pass` with `gh pr
   checks 80`; `main` run 49716612344 on `39e9bc5` `success` with `gh run view`), on top of
@@ -55,8 +58,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice9-accepted` from `39e9bc5`: documentation only (R-149 shown Accepted, slice 9
-  merged, this baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice10` from `5cf3e5f`: MVP-4 slice 10, limited role pack (R-137 A), on the Admin's
+  word of 2026-12-16 (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -84,6 +87,28 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; in progress, not merged; synthetic only, no
+  agent runtime).**
+  Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
+  that comes before the slice's code):
+  - Slice 10 (*Slices*, row 10, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Limited role pack",
+    decisions "R-137 A", source "[SPEC] [SPEC §5]". Exit: "The two profiles and their skill versions are proposed,
+    reviewed and approved by fixture process owners (author refused); each skill cites a synthetic procedure revision;
+    no access decision reads the pack (as R-101)".
+  - ADR 0011 (l), R-137, option A: "Two role profiles, complaint intake (sales and customer service) and the quality
+    appointee (complaints, CAPA, document control), each with a few skill versions drawn from section 5, plus the
+    generic skills needed by MVP-4 (identity and scope check, citation, commitment and owner extraction from mail,
+    exact draft for approval, prompt-injection defence, fallback to a human); sources are new synthetic procedure
+    fixtures; reviewed and approved by fixture process owners. No agent runtime: agents still answer through the QMS
+    `simulated` channel."
+  - The Admin's task (2026-12-16) adds: keep R-101 (process owners approve skills, only `MA` approves a profile, the
+    author is refused), although the exit's wording has fixture process owners approve the profiles too; add the
+    complaint-intake profile name with a minimal migration (the database allows `quality` and `project` only); one new
+    R-entry, Proposed, for the approver rule and the new name.
+  - Not in slice 10: an agent runtime or a Hermes spike (option C); a pack for other functions (option B); the journey
+    (slice 11); screens (slice 12); real procedures and named process owners (R-4, for a real pack only).
+  - Owed by the Admin? Nothing for synthetic data: R-137 needs R-4 only for a real pack, which is not MVP-4.
 
 - **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; merged as `39e9bc5`, pull request #80,
   2026-12-16 04:14:29 UTC; R-149 Accepted with it (Admin, 2026-12-16); CI run 49712640163, all eight jobs `pass`;
@@ -2136,7 +2161,8 @@ Each item says how it was verified.
   `351cff5`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-15, though the local remote-tracking
   ref has not been pruned). Also `docs/mvp4-slice8-accepted` (local; squash-merged as `f6b01a1`, pull request #78; tip
   `b94e4e1`, same tree) and `docs/mvp4-r148-revisit-note` (local; squash-merged as `42dc4fd`, pull request #79; tip
-  `e85f278`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-15. Also `feat/mvp4-slice9` (local;
+  `e85f278`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-15. Also `docs/mvp4-slice9-accepted`
+  (local; squash-merged as `5cf3e5f`, pull request #81; tip `744b078`, same tree). Also `feat/mvp4-slice9` (local;
   squash-merged as `39e9bc5`, pull request #80; its tip `0bf4528` has the same tree as `39e9bc5`; its upstream is no
   longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking ref has not been pruned).
   The upstreams of `feat/mvp4-slice1` to
@@ -2205,8 +2231,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    slice 8 needed them.)
 24. Done: pull request #80 merged (`39e9bc5`; MVP-4 slice 9, vault export, R-133 A; R-149 Accepted, Admin,
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
-25. Next, on the Admin's word: MVP-4 slice 10 (limited role pack, R-137 A), scope and exit in *MVP-4 plan* in
-   `docs/ROADMAP.md`. Not started.
+25. In progress (2026-12-16, on the Admin's word): MVP-4 slice 10 (limited role pack, R-137 A); scope and exit under
+   *Verified state*.
 
 ## Binding design decisions
 
