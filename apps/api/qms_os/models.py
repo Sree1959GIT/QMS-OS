@@ -2028,3 +2028,56 @@ class MemoryLessonProposal(Base):
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+# ---------- vault export (MVP-4 slice 9; ADR 0011 (h); R-133 A, R-149) ----------
+# Derived notes for one agent and the hand edits read back from them. Never QMS authority: nothing reads these to
+# answer, retrieve, approve or grant. Synthetic only.
+
+class VaultNote(Base):
+    """The last export of one revision's note to one vault: its bytes (``content``, the base of a later hand edit) and
+    their SHA-256, and the SHA-256 of the last edited file already read back. The row stays when the note is removed;
+    whether a note may be exported or read is always decided afresh."""
+    __tablename__ = "vault_notes"
+    __table_args__ = (
+        UniqueConstraint("vault_id", "revision_id", name="uq_vault_notes_revision"),
+        CheckConstraint("length(note_sha256) = 64", name="ck_vault_notes_sha256"),
+        Index("ix_vault_notes_agent", "agent_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vault_id: Mapped[str] = mapped_column(String(64))
+    agent_id: Mapped[int] = mapped_column(ForeignKey("agent_profiles.id"))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    note_sha256: Mapped[str] = mapped_column(String(64))
+    content: Mapped[str] = mapped_column(Text)
+    handled_sha256: Mapped[str | None] = mapped_column(String(64))
+    exported_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class VaultNoteProposal(Base):
+    """A hand edit of a vault note, read back: what changed (``delta``), never applied to a document. A file has no
+    signed author, so the row names the vault's person, not an editor. Decided once, by someone else (CHECK)."""
+    __tablename__ = "vault_note_proposals"
+    __table_args__ = (
+        CheckConstraint("status IN ('proposed', 'approved', 'rejected')", name="ck_vault_note_proposals_status"),
+        CheckConstraint("classification IN ('public', 'internal', 'confidential')",
+                        name="ck_vault_note_proposals_classification"),
+        CheckConstraint("(status = 'proposed' AND decided_by_id IS NULL AND decided_at IS NULL) OR "
+                        "(status <> 'proposed' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL AND "
+                        "decided_by_id <> person_id)", name="ck_vault_note_proposals_decision"),
+        CheckConstraint("length(digest) = 64", name="ck_vault_note_proposals_digest"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vault_id: Mapped[str] = mapped_column(String(64))
+    agent_id: Mapped[int] = mapped_column(ForeignKey("agent_profiles.id"))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("document_revisions.id"))
+    base_sha256: Mapped[str] = mapped_column(String(64))
+    edited_sha256: Mapped[str] = mapped_column(String(64))
+    delta: Mapped[str] = mapped_column(Text)
+    classification: Mapped[str] = mapped_column(String(16))
+    digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)

@@ -775,7 +775,11 @@ def test_no_answer_retrieval_channel_or_routing_module_imports_memory():
         if rel.parts[0] == "memory":
             continue
         package = ".".join(path.relative_to(API).with_suffix("").parts)
-        if any(n == "qms_os.memory" or n.startswith("qms_os.memory.") for n in _imports(path, package)):
+        names = {n for n in _imports(path, package) if n == "qms_os.memory" or n.startswith("qms_os.memory.")}
+        # the vault export reuses the excluded-class rules, a pure function that reads no bank (slice 9, R-149)
+        if rel.as_posix() == "vault/service.py":
+            assert names == {"qms_os.memory.rules", "qms_os.memory.rules.excluded_class"}
+        elif names:
             users.append(rel.as_posix())
     assert users == ["api/memory_routes.py"]
 

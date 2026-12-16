@@ -29,6 +29,7 @@ from .api import (
     simulator_routes,
     skill_routes,
     test_bootstrap_routes,
+    vault_routes,
     workflow_routes,
 )
 from .auth.keys import KEY_ENV, SecretBox, load_key_file
@@ -142,6 +143,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(complaint_routes.router)              # MVP-4 slice 6 (R-135 A, R-146)
     app.include_router(draft_routes.router)                  # MVP-4 slice 7 (R-136 A, R-147)
     app.include_router(memory_routes.router)                 # MVP-4 slice 8 (R-132 A, R-148)
+    app.include_router(vault_routes.router)                  # MVP-4 slice 9 (R-133 A, R-149)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)

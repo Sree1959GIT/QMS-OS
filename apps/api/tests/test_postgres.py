@@ -1464,6 +1464,72 @@ def test_memory_banks_migration_upgrades_from_its_parent_and_refuses_downgrade(p
     require_schema_at_head(pg)
 
 
+def test_vault_notes_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration a91c3e5d7b26 (R-133 A, R-149), up from f45d7584bc7b: an existing revision and memory item survive; one
+    note per (vault, revision) is kept; the status, classification, digest and decision of a proposal (never by the
+    vault's person) are checked by the database; the downgrade raises and changes nothing. The schema is rebuilt at
+    head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    note = text("insert into vault_notes (vault_id, agent_id, revision_id, note_sha256, content, exported_at) values "
+                "(:v, :a, :r, :h, 'x', now())")
+    prop = text("insert into vault_note_proposals (vault_id, agent_id, person_id, revision_id, base_sha256, "
+                "edited_sha256, delta, classification, digest, status, decided_by_id, decided_at, created_at) values "
+                "('v1.local.a1.ma', :a, :u, :r, :h, :h, '+x', :c, :h, :st, :d, :da, now())")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "f45d7584bc7b")
+            user, other = (conn.scalar(text(
+                "insert into users (name, email, role, trained_auditor) values (:n, :e, 'MA', false) returning id"),
+                {"n": f"Fixture {x}", "e": f"{x}@fixture-org.example"}) for x in "ab")
+            agent = conn.scalar(text("insert into agent_profiles (label, person_id, max_classification, "
+                                     "enrolled_at, enrolled_by_id) values ('Fixture agent', :u, 'internal', now(), "
+                                     ":u) returning id"), {"u": user})
+            dept = conn.scalar(text("insert into departments (code, name) values ('fx', 'Fixture') returning id"))
+            doc = conn.scalar(text("insert into documents (doc_ref, title, owning_department_id, classification, "
+                                   "status, created_by_id, created_at) values ('FXD-90', 'Synthetic (fixture)', :d, "
+                                   "'internal', 'active', :u, now()) returning id"), {"d": dept, "u": user})
+            conn.execute(text("insert into evidence_objects (sha256, size, mime, owner_id, classification, synthetic, "
+                              "stored_at) values (:h, 1, 'text/plain', :u, 'internal', true, now())"),
+                         {"h": "a" * 64, "u": user})
+            rev = conn.scalar(text("insert into document_revisions (document_id, revision_label, status, "
+                                   "effective_date, classification, evidence_sha256, mime_type, created_by_id, "
+                                   "created_at) values (:doc, 'A', 'approved', '2026-01-01', 'internal', :sha, "
+                                   "'text/plain', :u, now()) returning id"),
+                              {"doc": doc, "u": user, "sha": "a" * 64})
+            conn.execute(text("insert into memory_items (bank_id, owner_id, version, status, kind, classification, "
+                              "text, created_at, updated_at) values ('b1.local.p1.ma', :u, 1, 'active', 'preference', "
+                              "'internal', 'x', now(), now())"), {"u": user})
+        good = {"v": "v1.local.a1.ma", "a": agent, "r": rev, "h": "a" * 64}
+        ok = {"a": agent, "u": user, "r": rev, "h": "b" * 64, "c": "internal", "st": "proposed", "d": None, "da": None}
+        at = "2026-12-01T00:00:00Z"
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "a91c3e5d7b26")
+            conn.execute(note, good)
+            conn.execute(note, {**good, "v": "v1.local.a1.viewer"})                  # another vault: its own note
+            conn.execute(prop, ok)
+            conn.execute(prop, {**ok, "st": "approved", "d": other, "da": at})
+        for bad in (good, {**good, "v": "v1.local.a1.md", "h": "short"}, {**good, "v": "v1.local.a1.md", "r": 999}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(note, bad)
+        for bad in ({"st": "applied"}, {"c": "secret"}, {"h": "short"}, {"st": "approved"}, {"d": other, "da": at},
+                    {"st": "approved", "d": user, "da": at}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(prop, {**ok, **bad})
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "f45d7584bc7b")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "a91c3e5d7b26"
+            for table, n in (("document_revisions", 1), ("memory_items", 1), ("vault_notes", 2),
+                             ("vault_note_proposals", 2)):
+                assert conn.scalar(text(f"select count(*) from {table}")) == n
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # The request's transaction ends before its response is sent (R-120): the same tests on PostgreSQL.
 from test_commit_before_response import (  # noqa: E402,F401
     test_a_refusal_is_committed_and_an_error_rolled_back_before_the_response_starts,
@@ -1715,6 +1781,39 @@ from test_telegram_adapter import (  # noqa: E402,F401
     test_the_display_name_is_never_read,
     test_the_same_update_with_another_display_name_is_a_replay_not_a_new_message,
     tg,
+)
+
+# Vault export (MVP-4 slice 9; R-133 A, R-149): the DB-backed tests on PostgreSQL (what each vault holds, role
+# changes, excluded content, identical bytes, superseded marking, the read-back, the review and the checks).
+from test_vault import (  # noqa: E402,F401
+    test_a_delegation_a_tampered_proposal_or_a_revision_no_longer_approved_stops_the_approval,
+    test_a_hand_edited_note_comes_back_as_a_proposal_only,
+    test_a_linked_vault_or_note_is_not_followed,
+    test_a_proposal_is_decided_once_by_a_qualified_person_who_is_not_the_vaults_person,
+    test_a_proposal_is_read_by_the_vaults_person_and_the_documents_approvers_only,
+    test_a_revoked_grant_an_inactive_person_or_a_revoked_agent_empties_the_vault,
+    test_a_role_change_takes_the_past_roles_revisions_away_at_once_and_from_the_folder,
+    test_a_successor_the_agent_may_not_read_is_not_named,
+    test_a_superseded_revisions_note_is_marked_superseded_on_the_next_export,
+    test_a_title_cannot_break_out_of_the_front_matter,
+    test_a_vault_holds_a_note_for_each_approved_revision_its_agent_may_read_and_no_other,
+    test_an_agent_gets_nothing_of_a_revision_only_another_role_may_read,
+    test_an_approved_edit_is_shown_labelled_in_that_vault_only_and_changes_no_document,
+    test_an_edit_in_a_past_roles_vault_never_comes_back,
+    test_an_edit_that_may_not_come_back_is_refused_and_its_text_kept_nowhere,
+    test_an_edited_note_is_never_served_and_other_files_are_left_alone,
+    test_an_excluded_title_is_left_out_and_a_note_that_becomes_excluded_is_removed,
+    test_an_obsolete_documents_note_is_marked_obsolete,
+    test_an_original_that_cannot_be_shown_whole_is_left_out,
+    test_an_unknown_agent_is_not_found_and_the_fixture_stays_synthetic,
+    test_an_unread_edit_never_keeps_a_note_the_agent_may_no_longer_have,
+    test_each_note_carries_its_revision_id_sha256_classification_and_the_derived_label,
+    test_excluded_content_is_left_out_of_the_export,
+    test_line_endings_a_deleted_note_and_a_lost_export_are_not_edits,
+    test_rebuilding_gives_identical_bytes,
+    test_the_database_keeps_one_note_per_revision_and_the_checks_of_a_proposal,
+    test_the_existing_read_check_is_the_only_one,
+    vlt,
 )
 
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.

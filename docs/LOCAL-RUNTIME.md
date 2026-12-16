@@ -31,6 +31,10 @@ Interim evidence store (MVP-1 slice 5; R-34, R-50 to R-54; synthetic fixtures on
 - Read through the API (`GET /api/v1/evidence/{sha256}` and `/content`); reads follow the evidence grants. Check the store with the `knowledge-integrity` skill (`scripts\run-superadmin.bat knowledge-integrity`).
 - Never put real organisation evidence in this store: it cannot tell real content from synthetic (R-54).
 
+Agent vaults (MVP-4 slice 9; R-133 A, R-149 Proposed; synthetic fixtures only)
+- A vault is a folder of derived Markdown notes for one enrolled agent. Create the folder that holds them once with `python -m qms_os.vault init-vaults <absolute folder outside Git>` (from `apps\api`, with `QMS_MODE=demo` or `test`), then set `QMS_VAULT_DIR` to it. Operational mode refuses it.
+- Bring vaults up to date, with `QMS_MODE`, `QMS_DATABASE_URL`, `QMS_EVIDENCE_DIR` and `QMS_VAULT_DIR` set: `python -m qms_os.vault sync --agent <id>` or `--all`. Hand-edited notes are first read back as proposals, then the notes are written again. Run it after a role, grant or agent change: until then, notes the agent may no longer have stay on disk.
+
 Keeping files in the project folder
 - `scripts\env.bat` redirects TEMP, TMP, the pip cache and `__pycache__` into `.tmp\` and `.cache\` inside the repo.
   To keep them outside the repo instead, set `QMS_TEMP_ROOT` to an absolute folder on a drive other than C: (for

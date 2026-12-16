@@ -22,7 +22,9 @@ def test_policy_has_no_retention_parameter():
 
 
 def test_only_deletion_in_code_is_draft_programme_regeneration():
-    """Static check: the single ORM delete call replaces an unapproved DRAFT programme on regeneration."""
+    """Static check: the single ORM delete call replaces an unapproved DRAFT programme on regeneration. The vault's
+    ``remove`` takes away a derived note's file, never a record: its ``vault_notes`` row, the document and the audit
+    trail stay (R-149; asserted in test_vault.py's role change test)."""
     found = []
     for f in PKG.rglob("*.py"):
         tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -33,7 +35,8 @@ def test_only_deletion_in_code_is_draft_programme_regeneration():
                     found.append((f.relative_to(PKG).as_posix(), fn.name, name))
     # seed.py rebuilds the local demo database on explicit developer command only
     assert sorted(found) == [("seed.py", "main", "drop_all"), ("seed.py", "main", "drop_all"),
-                             ("services/program.py", "create_program", "delete")]
+                             ("services/program.py", "create_program", "delete"),
+                             ("vault/service.py", "export", "remove")]
     for f in PKG.rglob("*.py"):
         text = f.read_text(encoding="utf-8").lower()
         assert "retention_years" not in text and "purge" not in text, f
