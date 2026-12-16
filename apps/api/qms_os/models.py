@@ -1375,12 +1375,14 @@ class SkillReviewFlag(Base):
 
 
 class AgentRoleProfile(Base):
-    """A versioned Hermes role profile (``quality`` or ``project``): purpose, data-class ceiling and the approved
-    skill versions it may use (``agent_role_profile_skills``). ``digest`` covers all of them."""
+    """A versioned Hermes role profile (``quality``, ``project`` or, R-150, ``complaint_intake``): purpose,
+    data-class ceiling and the approved skill versions it may use (``agent_role_profile_skills``). ``digest`` covers
+    all of them."""
     __tablename__ = "agent_role_profiles"
     __table_args__ = (
         UniqueConstraint("profile_key", "version_no", name="uq_agent_role_profiles_version"),
-        CheckConstraint("profile_key IN ('quality', 'project')", name="ck_agent_role_profiles_key"),
+        CheckConstraint("profile_key IN ('quality', 'project', 'complaint_intake')",
+                        name="ck_agent_role_profiles_key"),
         CheckConstraint(GOVERNED_STATUS_CHECK, name="ck_agent_role_profiles_status"),
         CheckConstraint(f"max_classification IN {CLASS_CHECK_VALUES}",
                         name="ck_agent_role_profiles_max_classification"),

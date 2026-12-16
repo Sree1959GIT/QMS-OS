@@ -107,16 +107,22 @@ OBSOLETION_REASON = "Replaced by the calibration records in the asset register (
 def load_documents(s: Session, store: EvidenceStore | None = None) -> dict[str, Document]:
     """Load the document grants and FXD-01 to FXD-07 into a database that holds the base fixture
     (``qms_os.fixtures.load``)."""
-    from ..evidence.service import store_object
-
     for role, ceiling in GRANTS.items():
         s.add(DocumentGrant(role=role, max_classification=ceiling))
+    return load_corpus(s, store, CORPUS)
+
+
+def load_corpus(s: Session, store: EvidenceStore | None, corpus: tuple[Doc, ...]) -> dict[str, Document]:
+    """Load fixture documents, each written by the head of its department and approved by ``ma``."""
+    from ..evidence.service import store_object
+
     depts = {d.code: d for d in s.scalars(select(Department))}
     users = {u.email.split("@")[0]: u for u in s.scalars(select(User))}
     approver = users["ma"]
     out: dict[str, Document] = {}
-    for spec in CORPUS:
-        author = users["eng_head" if spec.dept == "eng" else "qa_head"]
+    for spec in corpus:
+        author = s.get(User, depts[spec.dept].head_user_id)
+        assert author is not None
         doc = Document(doc_ref=spec.ref, title=spec.title, owning_department_id=depts[spec.dept].id,
                        classification=spec.classification, status="active", created_by_id=author.id)
         s.add(doc)

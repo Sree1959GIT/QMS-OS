@@ -1728,6 +1728,25 @@ from test_record_lists import (  # noqa: E402,F401
     test_the_skill_version_list_leaves_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404,
 )
 
+# The limited role pack (MVP-4 slice 10; R-137 A, R-150): the same tests on PostgreSQL, with pg-fts behind the answers.
+from test_role_pack import (  # noqa: E402,F401
+    attached,
+    pk,
+    test_a_pack_profile_takes_only_approved_skill_versions,
+    test_approving_and_attaching_the_pack_changes_no_access_decision,
+    test_complaint_intake_is_the_only_new_profile_name,
+    test_each_skill_cites_a_synthetic_procedure_revision,
+    test_each_skills_test_question_is_answered_from_its_procedure_through_the_simulated_channel,
+    test_no_access_decision_reads_the_pack,
+    test_only_its_process_owner_approves_a_pack_skill,
+    test_only_ma_approves_a_pack_profile,
+    test_superseding_a_procedure_flags_the_packs_skills,
+    test_the_author_of_a_pack_profile_is_refused,
+    test_the_author_of_a_pack_skill_is_refused,
+    test_the_guard_catches_a_decision_that_reads_the_pack,
+    test_the_two_profiles_and_their_skill_versions_are_proposed_reviewed_and_approved,
+)
+
 # The rules router after the policy gates (MVP-4 slice 5; R-134 A, R-145): the gates read the principal on PostgreSQL,
 # a refused request never reaches the router, a route writes nothing but its audit event.
 from test_routing import (  # noqa: E402,F401
@@ -1815,6 +1834,51 @@ from test_vault import (  # noqa: E402,F401
     test_the_existing_read_check_is_the_only_one,
     vlt,
 )
+
+
+def test_complaint_intake_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration b84d2f6a1c93 (R-137 A, R-150), up from a91c3e5d7b26: ``complaint_intake`` is refused before it and
+    accepted after it, another name still is not; a ``quality`` and a ``project`` profile written before it survive
+    unchanged, and the table's triggers still refuse a change and a deletion; the downgrade raises and changes nothing.
+    The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import DBAPIError, IntegrityError
+
+    add = text("insert into agent_role_profiles (profile_key, version_no, status, purpose, max_classification, digest, "
+               "created_by_id, created_at) values (:k, 1, 'proposed', 'Fixture', 'internal', :h, :u, now())")
+    rows = text("select * from agent_role_profiles where profile_key in ('quality', 'project') order by id")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "a91c3e5d7b26")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            for key in ("quality", "project"):
+                conn.execute(add, {"k": key, "h": "a" * 64, "u": user})
+            before = conn.execute(rows).all()
+        new = {"k": "complaint_intake", "h": "b" * 64, "u": user}
+        with pytest.raises(IntegrityError), pg.begin() as conn:
+            conn.execute(add, new)
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "b84d2f6a1c93")
+            conn.execute(add, new)
+            assert conn.execute(rows).all() == before and len(before) == 2
+        for key in ("sales", "complaint-intake"):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(add, {**new, "k": key})
+        for sql in ("update agent_role_profiles set profile_key = 'quality' where profile_key = 'complaint_intake'",
+                    "delete from agent_role_profiles where profile_key = 'complaint_intake'"):
+            with pytest.raises(DBAPIError), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "a91c3e5d7b26")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "b84d2f6a1c93"
+            assert conn.scalar(text("select count(*) from agent_role_profiles")) == 3
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
 
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.
 from test_voice import (  # noqa: E402,F401
