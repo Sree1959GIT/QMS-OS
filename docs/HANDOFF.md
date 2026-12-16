@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `5cf3e5f` (pull request #81 merged 2026-12-16 10:38:27 UTC, read with `gh pr
+- Baseline recorded here: `main` at `357fc70` (pull request #82 merged 2026-12-16 13:08:34 UTC, read with `gh pr
+  view 82`: MVP-4 slice 10, limited role pack; **R-150 Accepted with it** (Admin, 2026-12-16); head `94374e7`, whose
+  tree is the same as `357fc70`'s; squash-merged; the pull request's CI run 49796446931, all eight jobs `pass` with
+  `gh pr checks 82`; `main` run 49804048324 on `357fc70` `success` with `gh run view`), on top of
+  `5cf3e5f` (pull request #81 merged 2026-12-16 10:38:27 UTC, read with `gh pr
   view 81`: documentation only, R-149 shown Accepted, baseline `39e9bc5`, slice 9 merged; head `744b078`, whose
   tree is the same as `5cf3e5f`'s; squash-merged; the pull request's CI run, all eight jobs `pass`; `main` run
   49777060839 on `5cf3e5f` `success` with `gh run view`), on top of `39e9bc5` (pull request #80 merged 2026-12-16 04:14:29 UTC, read with `gh pr
@@ -58,8 +62,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice10` from `5cf3e5f`: MVP-4 slice 10, limited role pack (R-137 A), on the Admin's
-  word of 2026-12-16 (see *Next tasks*).
+  progress: branch `docs/mvp4-slice10-accepted` from `357fc70`: documentation only (R-150 shown Accepted, slice 10
+  merged, this baseline); no slice in progress (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -80,7 +84,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -88,8 +92,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; built, not merged; synthetic only, no
-  agent runtime).**
+- **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; merged as `357fc70`, pull request #82,
+  2026-12-16 13:08:34 UTC; R-150 Accepted with it (Admin, 2026-12-16); CI run 49796446931, all eight jobs `pass`;
+  synthetic only, no agent runtime).**
   Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
   that comes before the slice's code):
   - Slice 10 (*Slices*, row 10, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Limited role pack",
@@ -119,9 +124,12 @@ Each item says how it was verified.
     before. The procedures are kept out of `load_documents`: with them in the same corpus, golden questions (G1 and
     G16 among them) get a further citation, so MVP-2's golden set would no longer read as accepted. No start-up,
     seed or command loads the pack, and no module imports it. No agent runtime. Choices ADR 0011 leaves open: **R-150
-    (Proposed)**. Tests: `apps/api/tests/test_role_pack.py` (16 test functions; 13 also on PostgreSQL from
+    (Accepted)**. Tests: `apps/api/tests/test_role_pack.py` (16 test functions; 13 also on PostgreSQL from
     `test_postgres.py`, with a migration test from the parent revision there). Changed existing tests:
     `test_migrations_static.py` names the reviewed constraint change and gains a test that it adds one name only.
+  - **The first exit criterion is met as amended by R-150**, not word for word: fixture process owners approve the
+    skill versions and `MA` approves the two profiles (R-101 kept), where ADR 0011 has the process owners approve
+    both.
   - The exit, criterion by criterion (`test_role_pack.py`): "proposed, reviewed and approved by fixture process
     owners": `test_the_two_profiles_and_their_skill_versions_are_proposed_reviewed_and_approved`,
     `test_only_its_process_owner_approves_a_pack_skill`, `test_only_ma_approves_a_pack_profile` (R-101 kept, R-150).
@@ -137,9 +145,13 @@ Each item says how it was verified.
     skill; an org admin or the author approving a profile; a further or missing profile name in the service, the model
     or the migration; a ceiling, memory or vault read that uses the registry; a wrong section, procedure or owner;
     approval without step-up. Not run on PostgreSQL.
-  - Gates: the local runs (lint, types, SQLite full, PostgreSQL full, gitleaks) are made on this branch's last commit,
-    after the final change, so their results are in the pull request's description and not in this file.
-    The local database container `qmsos-postgres` was found stopped and was started for them.
+  - Gates (2026-12-16, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`), run on the branch's last commit `94374e7`, after the final
+    change; copied here from the description of pull request #82:
+    - ruff clean; mypy clean on 151 files; image digest check 0 problems.
+    - SQLite, full suite: `1637 passed, 39 skipped, 4 warnings in 1343.19s (0:22:23)`.
+    - PostgreSQL, full suite: `2462 passed, 2 skipped, 7 warnings in 4017.63s (1:06:57)`.
+    - gitleaks: no leaks in the four changed folders or in the branch's commits. Housekeeping: 0 findings.
+    - The local database container `qmsos-postgres` was found stopped and was started for them.
   - Not run here: the admin web checks and browser tests and Python 3.11 (left to CI on the Admin's word); any model.
 
 - **MVP-4 slice 9 (2026-12-15, on `feat/mvp4-slice9` from `42dc4fd`; merged as `39e9bc5`, pull request #80,
@@ -2147,10 +2159,11 @@ Each item says how it was verified.
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
   caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
   and `MA` as the interim reviewer of shared lessons.
-- **R-150 (role pack: approver rule and new profile name, MVP-4 slice 10):** **Proposed**; the Admin decides with the
-  slice's pull request. Limits to accept: the exit's "approved by fixture process owners" is met for the skills, while
+- **R-150 (role pack: approver rule and new profile name, MVP-4 slice 10):** Accepted (Admin, 2026-12-16, via pull
+  request #82, merged as `357fc70`). Limits accepted with it: the exit's "approved by fixture process owners" is met for the skills, while
   the profiles are approved by `MA` (R-101 kept); one person may review and approve a version they did not write; an
-  approved profile enforces nothing.
+  approved profile enforces nothing; approval by fixture people does not show the skills are fit for use. A real pack
+  needs real procedures and named process owners (R-4).
 - **R-149 (vault export choices, MVP-4 slice 9):** Accepted (Admin, 2026-12-16, via pull request #80,
   merged as `39e9bc5`). Limits accepted with it: a vault never receives a revision superseded before the vault held
   it, even one still in effect; a vault is not read-only on disk (a file can be edited, which comes back only as a
@@ -2200,7 +2213,10 @@ Each item says how it was verified.
   `e85f278`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-15. Also `docs/mvp4-slice9-accepted`
   (local; squash-merged as `5cf3e5f`, pull request #81; tip `744b078`, same tree). Also `feat/mvp4-slice9` (local;
   squash-merged as `39e9bc5`, pull request #80; its tip `0bf4528` has the same tree as `39e9bc5`; its upstream is no
-  longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking ref has not been pruned).
+  longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking ref has not been pruned). Also
+  `feat/mvp4-slice10` (local; squash-merged as `357fc70`, pull request #82; its tip `94374e7` has the same tree as
+  `357fc70`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking
+  ref has not been pruned).
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2267,9 +2283,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    slice 8 needed them.)
 24. Done: pull request #80 merged (`39e9bc5`; MVP-4 slice 9, vault export, R-133 A; R-149 Accepted, Admin,
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
-25. Built, not merged (2026-12-16, on the Admin's word): MVP-4 slice 10 (limited role pack, R-137 A) on
-   `feat/mvp4-slice10`; results under *Verified state*. The Admin reviews the pull request and decides R-150
-   (Proposed).
+25. Done: pull request #82 merged (`357fc70`; MVP-4 slice 10, limited role pack, R-137 A; R-150 Accepted, Admin,
+   2026-12-16), synthetic only, no agent runtime; results under *Verified state*.
+26. Next, on the Admin's word: MVP-4 slice 11 (complaint and CAPA journey end to end, R-135 A, R-136 A, R-128 A),
+   scope and exit in *MVP-4 plan* in `docs/ROADMAP.md`. Not started.
 
 ## Binding design decisions
 
