@@ -469,7 +469,11 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
         ("GET", "/api/v1/mail-sync/status"),
         # MVP-4 slice 4 (R-129 A, R-144): the proposals of one scope's messages and the owner's decision on one
         ("GET", f"{MINE}/{{scope_id}}/proposals"), ("POST", f"{MINE}/{{scope_id}}/proposals/{{proposal_id}}/accept"),
-        ("POST", f"{MINE}/{{scope_id}}/proposals/{{proposal_id}}/discard")}
+        ("POST", f"{MINE}/{{scope_id}}/proposals/{{proposal_id}}/discard"),
+        # MVP-4 slice 11 (R-151): the owner accepts one proposal of one scope into a complaint; both named in the body
+        ("POST", "/api/v1/complaints/from-mail-proposal")}
+    accept = mail_routes["POST", "/api/v1/complaints/from-mail-proposal"].body_field.field_info.annotation.model_fields
+    assert accept["scope_id"].is_required() and accept["proposal_id"].is_required()
     for (_, path), r in mail_routes.items():
         assert r.dependant.query_params == [], path
         if "messages" in path or "proposals" in path:

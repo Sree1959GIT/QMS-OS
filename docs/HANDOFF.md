@@ -140,7 +140,9 @@ Each item says how it was verified.
     `tests/test_voice_restart_pg.py` are not edited and pass.
   - Changed existing tests, each to name the new module and nothing looser: who may import the complaint and draft
     services, the count of complaint write routes (26 to 28, all still refused to agents and stale sessions), the
-    models each service imports, and the list of writers that mail must never reach (`_tripwires`).
+    models each service imports, the list of writers that mail must never reach (`_tripwires`), and the reviewed list
+    of mail routes (`test_mailbox_scopes.py`; the new route must name one scope and one proposal). The last was missed
+    at first: the first full runs, on SQLite and PostgreSQL, failed on that one test and were repeated after the fix.
   - Hand mutations (32, each applied alone in a copy of `apps/api` on D:, with `test_complaint_journey.py` run on
     SQLite): **32 of 32 caught**.
   - Gates: the local runs (lint, types, SQLite full, PostgreSQL full, gitleaks) are made on this branch's last commit,
