@@ -517,7 +517,7 @@ def test_nothing_but_the_complaint_routes_imports_the_complaint_service():
         package = ".".join(path.relative_to(API).with_suffix("").parts)
         if any(n == "qms_os.complaints" or n.startswith("qms_os.complaints.") for n in _imports(path, package)):
             users.append(rel.as_posix())
-    assert users == ["api/complaint_routes.py", "api/journey_routes.py"]
+    assert sorted(users) == ["api/complaint_routes.py", "api/journey_routes.py"]   # rglob has no fixed order
 
 
 # ---------- R-146: states, authority, rework, block ----------

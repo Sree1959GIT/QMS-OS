@@ -370,8 +370,8 @@ def test_nothing_but_the_draft_routes_imports_the_draft_package():
         package = ".".join(path.relative_to(API).with_suffix("").parts)
         if any(n == "qms_os.drafts" or n.startswith("qms_os.drafts.") for n in _imports(path, package)):
             users.append(rel.as_posix())
-    assert users == ["api/draft_routes.py", "api/journey_routes.py", "complaints/journey.py"]
-    for name in users[1:]:
+    assert sorted(users) == ["api/draft_routes.py", "api/journey_routes.py", "complaints/journey.py"]   # any order
+    for name in ("api/journey_routes.py", "complaints/journey.py"):
         text = (API / "qms_os" / name).read_text(encoding="utf-8")
         used = {n.attr for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Attribute)
                 and isinstance(n.value, ast.Name) and n.value.id == "DS"}
