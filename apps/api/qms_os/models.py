@@ -1769,6 +1769,21 @@ class ComplaintEvidence(Base):
     sha256: Mapped[str] = mapped_column(String(64))
 
 
+class ComplaintMailSource(Base):
+    """The mail proposal a person accepted into this complaint (MVP-4 slice 11; R-151): one per complaint, and one
+    complaint per proposal (unique). Written only by ``complaints.service.register`` in the registration's
+    transaction; never updated or deleted."""
+    __tablename__ = "complaint_mail_sources"
+    __table_args__ = (
+        UniqueConstraint("complaint_id", name="uq_complaint_mail_sources_complaint"),
+        UniqueConstraint("proposal_id", name="uq_complaint_mail_sources_proposal"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"))
+    proposal_id: Mapped[int] = mapped_column(ForeignKey("mail_proposals.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
 class WorkItemTransition(Base):
     """One human transition of a complaint or a CAPA (section 9): the actor, the authority they acted on, the time,
     the expected version and the resulting one, the digest of the record they confirmed, the exact payload (canonical
@@ -1872,6 +1887,20 @@ class MessageDraftAction(Base):
     content_json: Mapped[str] = mapped_column(Text)
     digest: Mapped[str] = mapped_column(String(64))
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class ComplaintReply(Base):
+    """The complaint a reply draft answers (MVP-4 slice 11; R-151): one complaint per draft (unique). Written only by
+    ``complaints/journey.py`` in the transaction that creates the draft; never updated or deleted. The link grants
+    nothing: the draft is still read and decided only by its person (R-147), and the message holds no trace of it."""
+    __tablename__ = "complaint_replies"
+    __table_args__ = (
+        UniqueConstraint("draft_id", name="uq_complaint_replies_draft"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"))
+    draft_id: Mapped[int] = mapped_column(ForeignKey("message_drafts.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class OutboxMessage(Base):

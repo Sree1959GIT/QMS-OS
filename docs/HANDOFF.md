@@ -95,7 +95,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; in progress, not merged; mode `test`, synthetic
+- **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; built, not merged; mode `test`, synthetic
   data and fixture mail only).**
   Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
   that comes before the slice's code):
@@ -117,6 +117,34 @@ Each item says how it was verified.
     (slice 14, R-136 C); screens (slice 12).
   - Owed by the Admin? Nothing for synthetic data: named owners and the closure authority (R-4) are needed before
     operational use only.
+  - Built: `qms_os/complaints/journey.py`, which joins the existing services and has no permission check of its own:
+    `accept_into_complaint` (the proposal's decision of slice 4 and the complaint's registration of slice 6, in one
+    transaction) and `draft_reply` (a draft of slice 7, linked to its complaint). Routes (`api/journey_routes.py`, both
+    with a fresh step-up): `POST /api/v1/complaints/from-mail-proposal` and
+    `POST /api/v1/complaints/{id}/reply-drafts`. Migration `c3f8a1d75e20`, additive: `complaint_mail_sources` and
+    `complaint_replies`. Small changes to existing code: `complaints/service.py` records the source proposal of a
+    complaint that has one (records without one keep their digests); `drafts/service.py` shows a draft's complaint to
+    its person and keeps the original a linked reply answers. The transitions, the approval, the outbox, the sync and
+    the rules are unchanged. Choices ADR 0011 leaves open: **R-151 (Proposed)**.
+  - The exit, part by part (`apps/api/tests/test_complaint_journey.py`, 13 test functions; 12 also on PostgreSQL from
+    `test_postgres.py`, with a migration test from the parent revision there): M8 and "every step traced":
+    `test_m8_a_complaint_by_mail_goes_from_proposal_to_closure_with_every_step_traced` (each transition confirms the
+    digest the one before it left; each record names the one it came from; the audit trail in order, without the text).
+    "independently verified": `test_the_verifier_is_neither_the_executor_nor_the_approver` (the executor is a trained
+    auditor, refused as `self`). M9, "held as a draft until approved":
+    `test_m9_the_agents_reply_stays_a_draft_until_its_exact_digest_is_approved_with_step_up`. "the same mail delivered
+    again changes nothing": `test_the_same_mail_delivered_again_changes_nothing` (replayed, listed again after an
+    expired cursor, and synced again, at four stages of the journey, every table compared except the sync's own batch,
+    cursor and audit rows; then the same bytes as a new revision, which adds only the sync's own records). "the
+    MVP-3 Telegram update replay tests pass unchanged": `tests/test_telegram_adapter.py`, `tests/test_voice.py` and
+    `tests/test_voice_restart_pg.py` are not edited and pass.
+  - Changed existing tests, each to name the new module and nothing looser: who may import the complaint and draft
+    services, the count of complaint write routes (26 to 28, all still refused to agents and stale sessions), the
+    models each service imports, and the list of writers that mail must never reach (`_tripwires`).
+  - Hand mutations (32, each applied alone in a copy of `apps/api` on D:, with `test_complaint_journey.py` run on
+    SQLite): **32 of 32 caught**.
+  - Gates: the local runs (lint, types, SQLite full, PostgreSQL full, gitleaks) are made on this branch's last commit,
+    after the final change, so their results are in the pull request's description and not in this file.
 
 - **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; merged as `357fc70`, pull request #82,
   2026-12-16 13:08:34 UTC; R-150 Accepted with it (Admin, 2026-12-16); CI run 49796446931, all eight jobs `pass`;
@@ -2185,6 +2213,10 @@ Each item says how it was verified.
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
   caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
   and `MA` as the interim reviewer of shared lessons.
+- **R-151 (complaint journey choices, MVP-4 slice 11):** **Proposed**; the Admin decides with the slice's pull
+  request. Limits to accept: a proposal already decided on the plain route cannot become a complaint with its source
+  recorded; closing a complaint does not wait for its reply, and the complaint does not show that a reply exists;
+  only a complaint that rests on mail has a linked reply.
 - **R-150 (role pack: approver rule and new profile name, MVP-4 slice 10):** Accepted (Admin, 2026-12-16, via pull
   request #82, merged as `357fc70`). Limits accepted with it: the exit's "approved by fixture process owners" is met for the skills, while
   the profiles are approved by `MA` (R-101 kept); one person may review and approve a version they did not write; an
@@ -2312,8 +2344,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
 25. Done: pull request #82 merged (`357fc70`; MVP-4 slice 10, limited role pack, R-137 A; R-150 Accepted, Admin,
    2026-12-16), synthetic only, no agent runtime; results under *Verified state*.
-26. In progress (2026-12-16, on the Admin's word): MVP-4 slice 11 (complaint and CAPA journey end to end, R-135 A,
-   R-136 A, R-128 A); scope and exit under *Verified state*.
+26. Built, not merged (2026-12-16, on the Admin's word): MVP-4 slice 11 (complaint and CAPA journey end to end,
+   R-135 A, R-136 A, R-128 A) on `feat/mvp4-slice11`; results under *Verified state*. The Admin reviews the pull
+   request and decides R-151 (Proposed).
 
 ## Binding design decisions
 

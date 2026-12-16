@@ -27,6 +27,10 @@ approved, its digest and an idempotency key derived from them (``outbox.py`` del
 **Reads** (R-44): a draft is read by the person it is for (and their active agent, through this service); everyone else,
 ``MA`` included, gets the 404 of a missing draft, and lists leave it out with no count. The audit trail never holds the
 recipients, subject, body or attachments' content: digests, versions and counts only.
+
+**A reply to a complaint (MVP-4 slice 11; R-151).** A draft written through ``complaints/journey.py`` is linked to the
+complaint it answers. Its person sees the complaint's id with the draft; the id is not in the message, its digest or
+the envelope, and a revision keeps the mail original it answers. Everything else is as for any draft.
 """
 from __future__ import annotations
 
@@ -40,7 +44,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..evidence.contract import MAIL
-from ..models import AgentProfile, AuditEvent, EvidenceObject, MessageDraft, MessageDraftAction, OutboxMessage, User
+from ..models import (
+    AgentProfile,
+    AuditEvent,
+    ComplaintReply,
+    EvidenceObject,
+    MessageDraft,
+    MessageDraftAction,
+    OutboxMessage,
+    User,
+)
 from ..services import access as ACC
 from ..services import mailbox as MB
 from ..services.common import AuditedRefusal, Forbidden, NotFound, RuleViolation, log
@@ -56,6 +69,7 @@ ADDRESS_LIMIT, SUBJECT_LIMIT, BODY_LIMIT = 200, 300, 20000
 NOT_FOUND = "draft not found"
 ATTACHMENT_REFUSED = "each attachment must be the SHA-256 of evidence you can read"
 REPLY_REFUSED = "in_reply_to must be the SHA-256 of a mail original you can read"
+REPLY_KEPT = "a reply to a complaint keeps the mail original it answers"
 # one plain address under a reserved .example domain (synthetic only, as R-142): no display name, no list, no comment
 ADDRESS_RE = re.compile(r"[a-z0-9._%+-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+example")
 HASH_RE = re.compile(r"[0-9a-f]{64}")
@@ -159,12 +173,17 @@ def outbox_of(s: Session, d: MessageDraft) -> OutboxMessage | None:
     return s.scalar(select(OutboxMessage).where(OutboxMessage.draft_id == d.id))
 
 
+def complaint_of(s: Session, d: MessageDraft) -> int | None:
+    """The complaint this draft is the reply to, if any."""
+    return s.scalar(select(ComplaintReply.complaint_id).where(ComplaintReply.draft_id == d.id))
+
+
 def row(s: Session, d: MessageDraft) -> dict:
     ob = outbox_of(s, d)
     return {**{k: v for k, v in content(d).items() if k not in ("schema", "draft_id")},
             "id": d.id, "status": d.status, "sender_id": d.sender_id, "digest": digest(d),
             "decided_by_id": d.decided_by_id, "decided_at": d.decided_at, "created_at": d.created_at,
-            "updated_at": d.updated_at, "integration_mode": "simulated",
+            "updated_at": d.updated_at, "integration_mode": "simulated", "complaint_id": complaint_of(s, d),
             "outbox": None if ob is None else {
                 "id": ob.id, "status": ob.status, "draft_version": ob.draft_version, "digest": ob.digest,
                 "sender_mode": ob.sender_mode, "external_message_id": ob.external_message_id,
@@ -344,6 +363,8 @@ def revise(s: Session, author, draft_id, *, expected_version, digest, recipients
     d, confirmed = _locked(s, a, draft_id, "revise", expected_version, digest)
     fields = _fields(s, a, recipients=recipients, subject=subject, body=body, attachments=attachments,
                      in_reply_to=in_reply_to)
+    if fields["in_reply_to"] != d.in_reply_to and complaint_of(s, d) is not None:
+        raise RuleViolation(REPLY_KEPT)
     for name, value in fields.items():
         setattr(d, name, value)
     d.version += 1

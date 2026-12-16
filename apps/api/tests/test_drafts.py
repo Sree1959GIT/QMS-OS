@@ -360,7 +360,8 @@ def test_the_service_lets_only_the_signed_in_person_approve_or_discard(mdx):
 
 
 def test_nothing_but_the_draft_routes_imports_the_draft_package():
-    """No agent, channel, mail, router, voice, complaint or other module reaches the drafts or their delivery."""
+    """No agent, channel, mail, router, voice or other module reaches the drafts or their delivery. The complaint
+    journey (slice 11, R-151) writes a reply as a draft and nothing more: it never names an approval or a delivery."""
     users = []
     for path in (API / "qms_os").rglob("*.py"):
         rel = path.relative_to(API / "qms_os")
@@ -369,7 +370,14 @@ def test_nothing_but_the_draft_routes_imports_the_draft_package():
         package = ".".join(path.relative_to(API).with_suffix("").parts)
         if any(n == "qms_os.drafts" or n.startswith("qms_os.drafts.") for n in _imports(path, package)):
             users.append(rel.as_posix())
-    assert users == ["api/draft_routes.py"]
+    assert users == ["api/draft_routes.py", "api/journey_routes.py", "complaints/journey.py"]
+    for name in users[1:]:
+        text = (API / "qms_os" / name).read_text(encoding="utf-8")
+        used = {n.attr for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name) and n.value.id == "DS"}
+        assert not used & {"approve", "discard", "revise"}, (name, used)
+        assert "outbox" not in {i.rsplit(".", 1)[-1] for i in _imports(API / "qms_os" / name, "qms_os." + name[:-3]
+                                                                        .replace("/", "."))}, name
     routes = _imports(API / "qms_os" / "api" / "draft_routes.py", "qms_os.api.draft_routes")
     assert not [n for n in routes if "outbox" in n]                 # no route delivers
 
@@ -754,8 +762,8 @@ def test_the_draft_modules_import_exactly_what_they_need():
     # sends, routes, answers or remembers
     assert ours == {
         "qms_os.evidence.contract", "qms_os.evidence.contract.MAIL", "qms_os.models",
-        *(f"qms_os.models.{m}" for m in ("AgentProfile", "AuditEvent", "EvidenceObject", "MessageDraft",
-                                         "MessageDraftAction", "OutboxMessage", "User")),
+        *(f"qms_os.models.{m}" for m in ("AgentProfile", "AuditEvent", "ComplaintReply", "EvidenceObject",
+                                         "MessageDraft", "MessageDraftAction", "OutboxMessage", "User")),
         "qms_os.services", "qms_os.services.access", "qms_os.services.mailbox", "qms_os.services.common",
         *(f"qms_os.services.common.{n}" for n in ("AuditedRefusal", "Forbidden", "NotFound", "RuleViolation", "log")),
         "qms_os.timeutil", "qms_os.timeutil.utcnow", "qms_os.workflow.digest", "qms_os.workflow.digest._normalise",

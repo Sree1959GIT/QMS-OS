@@ -18,6 +18,7 @@ from .api import (
     document_routes,
     draft_routes,
     evidence_routes,
+    journey_routes,
     knowledge_routes,
     mail_proposal_routes,
     mail_sync_routes,
@@ -142,6 +143,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(mail_proposal_routes.router)          # MVP-4 slice 4 (R-129 A, R-144)
     app.include_router(complaint_routes.router)              # MVP-4 slice 6 (R-135 A, R-146)
     app.include_router(draft_routes.router)                  # MVP-4 slice 7 (R-136 A, R-147)
+    app.include_router(journey_routes.router)                # MVP-4 slice 11 (R-135 A, R-136 A, R-151)
     app.include_router(memory_routes.router)                 # MVP-4 slice 8 (R-132 A, R-148)
     app.include_router(vault_routes.router)                  # MVP-4 slice 9 (R-133 A, R-149)
     app.include_router(workflow_routes.router)
