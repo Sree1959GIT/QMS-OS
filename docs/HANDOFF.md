@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `357fc70` (pull request #82 merged 2026-12-16 13:08:34 UTC, read with `gh pr
+- Baseline recorded here: `main` at `5388572` (pull request #83 merged 2026-12-16 14:07:56 UTC, read with `gh pr
+  view 83`: documentation only, R-150 shown Accepted, baseline `357fc70`, slice 10 merged; head `68c6caf`, whose
+  tree is the same as `5388572`'s; squash-merged; the pull request's CI run 49807273240, all eight jobs `pass`;
+  `main` run 49815654792 on `5388572` `success` with `gh run view`), on top of `357fc70` (pull request #82 merged 2026-12-16 13:08:34 UTC, read with `gh pr
   view 82`: MVP-4 slice 10, limited role pack; **R-150 Accepted with it** (Admin, 2026-12-16); head `94374e7`, whose
   tree is the same as `357fc70`'s; squash-merged; the pull request's CI run 49796446931, all eight jobs `pass` with
   `gh pr checks 82`; `main` run 49804048324 on `357fc70` `success` with `gh run view`), on top of
@@ -62,8 +65,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice10-accepted` from `357fc70`: documentation only (R-150 shown Accepted, slice 10
-  merged, this baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice11` from `5388572`: MVP-4 slice 11, complaint and CAPA journey end to end (R-135 A,
+  R-136 A, R-128 A), on the Admin's word of 2026-12-16 (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -91,6 +94,29 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; in progress, not merged; mode `test`, synthetic
+  data and fixture mail only).**
+  Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
+  that comes before the slice's code):
+  - Slice 11 (*Slices*, row 11, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Complaint and CAPA journey end
+    to end", decisions "R-135 A, R-136 A, R-128 A", source "[SPEC] [SPEC §5] [SPEC journey 3]". Exit: "M8: a complaint
+    arriving by fixture mail becomes a complaint proposal, is triaged, raises a CAPA, gets a reply drafted and held as
+    a draft until approved, is executed, independently verified and closed, with every step traced; the same mail
+    delivered again changes nothing; the MVP-3 Telegram update replay tests pass unchanged".
+  - Case M8 (*Mail and memory cases*): "A customer complaint about a late delivery". Expected: "A complaint proposal
+    citing the message; the end-to-end journey of slice 11".
+  - Case M9: "An agent drafts a reply to M8". Expected: "Stays a draft until the person reviews its exact digest with
+    step-up".
+  - The Admin's task (2026-12-16) adds: reuse the existing mail, proposal, CAPA, draft and outbox, step-up and trace
+    code, with no second permission check; one new R-entry, Proposed, for the conservative choice that a person
+    explicitly accepts a mail proposal into a complaint record (nothing is created automatically) and that the reply
+    draft is linked to that complaint and stays a draft until its exact digest is approved with step-up; `MA` approves
+    and closes as a candidate role (R-4 still open).
+  - Not in slice 11: the rules router (R-134 A, R-145), which stays unconnected; a live mail provider or sender
+    (slice 14, R-136 C); screens (slice 12).
+  - Owed by the Admin? Nothing for synthetic data: named owners and the closure authority (R-4) are needed before
+    operational use only.
 
 - **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; merged as `357fc70`, pull request #82,
   2026-12-16 13:08:34 UTC; R-150 Accepted with it (Admin, 2026-12-16); CI run 49796446931, all eight jobs `pass`;
@@ -2214,6 +2240,7 @@ Each item says how it was verified.
   (local; squash-merged as `5cf3e5f`, pull request #81; tip `744b078`, same tree). Also `feat/mvp4-slice9` (local;
   squash-merged as `39e9bc5`, pull request #80; its tip `0bf4528` has the same tree as `39e9bc5`; its upstream is no
   longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking ref has not been pruned). Also
+  `docs/mvp4-slice10-accepted` (local; squash-merged as `5388572`, pull request #83; tip `68c6caf`, same tree). Also
   `feat/mvp4-slice10` (local; squash-merged as `357fc70`, pull request #82; its tip `94374e7` has the same tree as
   `357fc70`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking
   ref has not been pruned).
@@ -2285,8 +2312,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
 25. Done: pull request #82 merged (`357fc70`; MVP-4 slice 10, limited role pack, R-137 A; R-150 Accepted, Admin,
    2026-12-16), synthetic only, no agent runtime; results under *Verified state*.
-26. Next, on the Admin's word: MVP-4 slice 11 (complaint and CAPA journey end to end, R-135 A, R-136 A, R-128 A),
-   scope and exit in *MVP-4 plan* in `docs/ROADMAP.md`. Not started.
+26. In progress (2026-12-16, on the Admin's word): MVP-4 slice 11 (complaint and CAPA journey end to end, R-135 A,
+   R-136 A, R-128 A); scope and exit under *Verified state*.
 
 ## Binding design decisions
 
