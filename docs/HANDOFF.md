@@ -65,8 +65,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice11` from `5388572`: MVP-4 slice 11, complaint and CAPA journey end to end (R-135 A,
-  R-136 A, R-128 A), on the Admin's word of 2026-12-16 (see *Next tasks*).
+  progress: branch `docs/mvp4-slice11-accepted` from `8cf1318`: documentation only (R-151 shown Accepted, slice 11
+  merged); no slice in progress (see *Next tasks*).
+  **`main` is ahead of this baseline, at `8cf1318`** (pull request #84 merged 2026-12-17 02:45:09 UTC, read with `gh pr
+  view 84`: MVP-4 slice 11, complaint and CAPA journey; **R-151 Accepted with it** (Admin, 2026-12-17); head `1a5bd4d`,
+  whose tree is the same as `8cf1318`'s; squash-merged; the pull request's CI run 49851614964, all eight jobs `pass`).
+  It is not recorded as the baseline because its `main` run 49961897764 did not pass: the `frontend` job failed at the
+  dependency audit on a Vite advisory published after the pull request's run (see *Next tasks*, item 27).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -87,7 +92,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it); slice 11 merged (pull request #84, `8cf1318`; R-151 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -95,8 +100,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; built, not merged; mode `test`, synthetic
-  data and fixture mail only).**
+- **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; merged as `8cf1318`, pull request #84,
+  2026-12-17 02:45:09 UTC; R-151 Accepted with it (Admin, 2026-12-17); CI run 49851614964, all eight jobs `pass`;
+  mode `test`, synthetic data and fixture mail only).**
   Scope and exit, quoted from ADR 0011 before any slice code was written (this quote is in a documentation commit
   that comes before the slice's code):
   - Slice 11 (*Slices*, row 11, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Complaint and CAPA journey end
@@ -125,7 +131,7 @@ Each item says how it was verified.
     `complaint_replies`. Small changes to existing code: `complaints/service.py` records the source proposal of a
     complaint that has one (records without one keep their digests); `drafts/service.py` shows a draft's complaint to
     its person and keeps the original a linked reply answers. The transitions, the approval, the outbox, the sync and
-    the rules are unchanged. Choices ADR 0011 leaves open: **R-151 (Proposed)**.
+    the rules are unchanged. Choices ADR 0011 leaves open: **R-151 (Accepted)**.
   - The exit, part by part (`apps/api/tests/test_complaint_journey.py`, 13 test functions; 12 also on PostgreSQL from
     `test_postgres.py`, with a migration test from the parent revision there): M8 and "every step traced":
     `test_m8_a_complaint_by_mail_goes_from_proposal_to_closure_with_every_step_traced` (each transition confirms the
@@ -138,15 +144,33 @@ Each item says how it was verified.
     cursor and audit rows; then the same bytes as a new revision, which adds only the sync's own records). "the
     MVP-3 Telegram update replay tests pass unchanged": `tests/test_telegram_adapter.py`, `tests/test_voice.py` and
     `tests/test_voice_restart_pg.py` are not edited and pass.
+  - The exit criteria and their tests, copied from the description of pull request #84 (tests are in
+    `apps/api/tests/test_complaint_journey.py` unless named otherwise):
+
+    | Criterion | Test |
+    |---|---|
+    | M8, from mail to closure, every step traced | `test_m8_a_complaint_by_mail_goes_from_proposal_to_closure_with_every_step_traced` |
+    | Independently verified | `test_the_verifier_is_neither_the_executor_nor_the_approver` |
+    | M9, held as a draft until its exact digest is approved with step-up | `test_m9_the_agents_reply_stays_a_draft_until_its_exact_digest_is_approved_with_step_up` |
+    | The same mail delivered again changes nothing | `test_the_same_mail_delivered_again_changes_nothing` |
+    | MVP-3 Telegram replay tests pass unchanged | `test_telegram_adapter.py`, `test_voice.py`, `test_voice_restart_pg.py` (no edits) |
+
   - Changed existing tests, each to name the new module and nothing looser: who may import the complaint and draft
     services, the count of complaint write routes (26 to 28, all still refused to agents and stale sessions), the
     models each service imports, the list of writers that mail must never reach (`_tripwires`), and the reviewed list
     of mail routes (`test_mailbox_scopes.py`; the new route must name one scope and one proposal). The last was missed
     at first: the first full runs, on SQLite and PostgreSQL, failed on that one test and were repeated after the fix.
+    CI then failed on `92d51aa` (`test` and `test-py311`): two import guards compared a list of files in the order the
+    file system returns them, which differs on Linux; `1a5bd4d` sorts the lists, and the allowed modules are unchanged.
   - Hand mutations (32, each applied alone in a copy of `apps/api` on D:, with `test_complaint_journey.py` run on
-    SQLite): **32 of 32 caught**.
-  - Gates: the local runs (lint, types, SQLite full, PostgreSQL full, gitleaks) are made on this branch's last commit,
-    after the final change, so their results are in the pull request's description and not in this file.
+    SQLite): **32 of 32 caught**, before the last two commits, which change existing tests and documents only.
+  - Gates (2026-12-16, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`), run on the branch's last commit `1a5bd4d`, after the final
+    change; copied here from the description of pull request #84:
+    - ruff clean; mypy clean on 153 files; image digest check 0 problems; housekeeping 0 findings.
+    - SQLite, full suite: `1650 passed, 39 skipped, 4 warnings in 1351.74s (0:22:31)`.
+    - PostgreSQL, full suite: `2488 passed, 2 skipped, 7 warnings in 3794.54s (1:03:14)`.
+    - gitleaks: no leaks in the four changed folders or in the branch's commits.
+    - Not run locally: the frontend checks and Python 3.11 (CI only).
 
 - **MVP-4 slice 10 (2026-12-16, on `feat/mvp4-slice10` from `5cf3e5f`; merged as `357fc70`, pull request #82,
   2026-12-16 13:08:34 UTC; R-150 Accepted with it (Admin, 2026-12-16); CI run 49796446931, all eight jobs `pass`;
@@ -2215,10 +2239,12 @@ Each item says how it was verified.
   word and pattern rules (a mail body pasted without headers or quotes, or a credential in other words, is not
   caught); no time-based expiry. **To revisit before real use (owner: R-4):** the word and pattern exclusion rules,
   and `MA` as the interim reviewer of shared lessons.
-- **R-151 (complaint journey choices, MVP-4 slice 11):** **Proposed**; the Admin decides with the slice's pull
-  request. Limits to accept: a proposal already decided on the plain route cannot become a complaint with its source
-  recorded; closing a complaint does not wait for its reply, and the complaint does not show that a reply exists;
-  only a complaint that rests on mail has a linked reply.
+- **R-151 (complaint journey choices, MVP-4 slice 11):** Accepted (Admin, 2026-12-17, via pull request #84,
+  merged as `8cf1318`). Limits accepted with it: **`MA` can close a complaint while its reply is still an unapproved
+  draft**, and nothing on the complaint shows that, because a draft is private to its person (R-147); a proposal
+  already decided on the plain route cannot become a complaint with its source recorded; only a complaint that rests
+  on mail has a linked reply; `MA` approves and closes as a candidate role until R-4, which is needed before
+  operational use.
 - **R-150 (role pack: approver rule and new profile name, MVP-4 slice 10):** Accepted (Admin, 2026-12-16, via pull
   request #82, merged as `357fc70`). Limits accepted with it: the exit's "approved by fixture process owners" is met for the skills, while
   the profiles are approved by `MA` (R-101 kept); one person may review and approve a version they did not write; an
@@ -2277,7 +2303,9 @@ Each item says how it was verified.
   `docs/mvp4-slice10-accepted` (local; squash-merged as `5388572`, pull request #83; tip `68c6caf`, same tree). Also
   `feat/mvp4-slice10` (local; squash-merged as `357fc70`, pull request #82; its tip `94374e7` has the same tree as
   `357fc70`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking
-  ref has not been pruned).
+  ref has not been pruned). Also `feat/mvp4-slice11` (local; squash-merged as `8cf1318`, pull request #84; its tip
+  `1a5bd4d` has the same tree as `8cf1318`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-17,
+  though the local remote-tracking ref has not been pruned).
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2346,9 +2374,16 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-16), mode `test`, synthetic only; results under *Verified state*.
 25. Done: pull request #82 merged (`357fc70`; MVP-4 slice 10, limited role pack, R-137 A; R-150 Accepted, Admin,
    2026-12-16), synthetic only, no agent runtime; results under *Verified state*.
-26. Built, not merged (2026-12-16, on the Admin's word): MVP-4 slice 11 (complaint and CAPA journey end to end,
-   R-135 A, R-136 A, R-128 A) on `feat/mvp4-slice11`; results under *Verified state*. The Admin reviews the pull
-   request and decides R-151 (Proposed).
+26. Done: pull request #84 merged (`8cf1318`; MVP-4 slice 11, complaint and CAPA journey end to end, R-135 A, R-136 A,
+   R-128 A; R-151 Accepted, Admin, 2026-12-17), mode `test`, synthetic data and fixture mail only; results under
+   *Verified state*.
+27. Open, on the Admin's word: raise `vite` in `apps/admin-web` from 8.3.3 to 8.3.7 or later. `pnpm audit --audit-level
+   high` fails the `frontend` job on every branch since GHSA-p4f5-76q4-ffq7 (critical, published 2026-12-16 17:26:37
+   UTC). The advisory affects only a development server exposed to the network; `vite.config.ts` binds it to
+   `127.0.0.1`, and the production build is served by the API. After a `main` run passes, record the new baseline here
+   and in `docs/ROADMAP.md`.
+28. Next, on the Admin's word: MVP-4 slice 12 (admin web screens, R-138 A; not an exit item), scope and exit in *MVP-4
+   plan* in `docs/ROADMAP.md`. Not started.
 
 ## Binding design decisions
 
