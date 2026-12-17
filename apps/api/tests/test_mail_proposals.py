@@ -338,6 +338,8 @@ def _tripwires(monkeypatch) -> list[str]:
                                ("qms_os.auth.permissions", ("grant_org_admin", "revoke_org_admin")),
                                # MVP-4 slice 6 (R-146): the complaint and CAPA writers
                                ("qms_os.complaints.service", ("register", "transition")),
+                               # MVP-4 slice 11 (R-151): a proposal accepted into a complaint, and its reply draft
+                               ("qms_os.complaints.journey", ("accept_into_complaint", "draft_reply")),
                                # MVP-4 slice 7 (R-147): the draft writers and the outbox's delivery
                                ("qms_os.drafts.service", ("create", "revise", "approve", "discard")),
                                ("qms_os.drafts.outbox", ("deliver", "deliver_pending")),

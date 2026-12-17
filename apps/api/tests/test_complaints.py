@@ -464,7 +464,8 @@ def test_no_agent_or_channel_principal_changes_state_on_any_route(cx):
     c = cx.register()
     capa_id = _capa(cx, c["id"])
     routes = _write_routes(cx)
-    assert len(routes) == 1 + len(ST.COMPLAINT_ACTIONS) + len(ST.CAPA_ACTIONS) == 26
+    # 26 of slice 6, and slice 11's two (from a mail proposal; a reply draft), refused the same way
+    assert len(routes) == 1 + len(ST.COMPLAINT_ACTIONS) + len(ST.CAPA_ACTIONS) + 2 == 28
     before, mark = cx.snapshot(), cx.last_event_id()
     for route in routes:
         url = route.path.replace("{item_id}", str(capa_id if route.path.startswith("/api/v1/capas") else c["id"]))
@@ -506,7 +507,8 @@ def test_the_service_refuses_anyone_but_a_signed_in_person(cx):
 
 
 def test_nothing_but_the_complaint_routes_imports_the_complaint_service():
-    """No agent, channel, mail, router, voice or other module reaches the writers; the routes are the one door."""
+    """No agent, channel, mail, router, voice or other module reaches the writers; the routes are the one door
+    (slice 6's, and slice 11's for the journey)."""
     users = []
     for path in (API / "qms_os").rglob("*.py"):
         rel = path.relative_to(API / "qms_os")
@@ -515,7 +517,7 @@ def test_nothing_but_the_complaint_routes_imports_the_complaint_service():
         package = ".".join(path.relative_to(API).with_suffix("").parts)
         if any(n == "qms_os.complaints" or n.startswith("qms_os.complaints.") for n in _imports(path, package)):
             users.append(rel.as_posix())
-    assert users == ["api/complaint_routes.py"]
+    assert sorted(users) == ["api/complaint_routes.py", "api/journey_routes.py"]   # rglob has no fixed order
 
 
 # ---------- R-146: states, authority, rework, block ----------
@@ -795,7 +797,8 @@ def test_payload_fields_are_checked_per_action(cx):
 
 def test_the_complaint_modules_import_exactly_what_they_need():
     pkg = API / "qms_os" / "complaints"
-    assert sorted(p.name for p in pkg.glob("*.py")) == ["__init__.py", "service.py", "states.py"]
+    assert sorted(p.name for p in pkg.glob("*.py")) == ["__init__.py", "journey.py", "service.py", "states.py"]
+    # journey.py (slice 11): tests/test_complaint_journey.py
     assert _imports(pkg / "states.py", "qms_os.complaints.states") == {"__future__", "__future__.annotations"}
     ours = {n for n in _imports(pkg / "service.py", "qms_os.complaints.service") if n.startswith("qms_os")}
     # exactly these: the state machine, the models, the read checks of the four evidence sources (documents, access,
@@ -804,9 +807,9 @@ def test_the_complaint_modules_import_exactly_what_they_need():
     assert ours == {
         "qms_os.complaints", "qms_os.complaints.states", "qms_os.documents", "qms_os.documents.service",
         "qms_os.models", *(f"qms_os.models.{m}" for m in ("AgentChannelEvent", "Capa", "Complaint",
-                                                           "ComplaintEvidence", "Document", "DocumentRevision",
-                                                           "MailboxMessage", "User", "VoiceEvent",
-                                                           "WorkItemTransition")),
+                                                           "ComplaintEvidence", "ComplaintMailSource", "Document",
+                                                           "DocumentRevision", "MailboxMessage", "User",
+                                                           "VoiceEvent", "WorkItemTransition")),
         "qms_os.rules.findings", "qms_os.rules.findings.Role", "qms_os.services", "qms_os.services.access",
         "qms_os.services.mailbox", "qms_os.services.common",
         *(f"qms_os.services.common.{n}" for n in ("AuditedRefusal", "Forbidden", "NotFound", "RuleViolation", "log")),

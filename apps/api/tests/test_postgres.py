@@ -1538,6 +1538,24 @@ from test_commit_before_response import (  # noqa: E402,F401
     test_the_ordering_check_tells_the_two_scopes_apart,
 )
 
+# The complaint and CAPA journey end to end (MVP-4 slice 11; cases M8 and M9; R-135 A, R-136 A, R-128 A, R-151): the
+# DB-backed tests on PostgreSQL.
+from test_complaint_journey import (  # noqa: E402,F401
+    jx,
+    test_a_complaint_without_a_mail_proposal_keeps_its_record,
+    test_a_proposal_becomes_at_most_one_complaint_and_a_refusal_changes_nothing,
+    test_a_reply_answers_the_mail_of_a_complaint_its_person_can_read,
+    test_an_agent_drafts_a_reply_only_for_its_person,
+    test_m8_a_complaint_by_mail_goes_from_proposal_to_closure_with_every_step_traced,
+    test_m9_the_agents_reply_stays_a_draft_until_its_exact_digest_is_approved_with_step_up,
+    test_no_complaint_exists_until_a_person_accepts_a_proposal_into_one,
+    test_only_the_mailbox_owner_signed_in_with_a_fresh_step_up_accepts_into_a_complaint,
+    test_the_database_keeps_the_links_unique,
+    test_the_link_shows_a_draft_to_nobody_and_never_leaves,
+    test_the_same_mail_delivered_again_changes_nothing,
+    test_the_verifier_is_neither_the_executor_nor_the_approver,
+)
+
 # Complaint and CAPA records and transitions (MVP-4 slice 6; R-135 A, R-146): the DB-backed tests on PostgreSQL (every
 # transition's record, the stale version and the unique version per item, three different people, closure only after
 # independent verification, no agent route, the reads, the evidence links, the CHECK constraints).
@@ -1875,6 +1893,48 @@ def test_complaint_intake_migration_upgrades_from_its_parent_and_refuses_downgra
         with pg.connect() as conn:
             assert conn.scalar(text("select version_num from alembic_version")) == "b84d2f6a1c93"
             assert conn.scalar(text("select count(*) from agent_role_profiles")) == 3
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+def test_complaint_journey_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration c3f8a1d75e20 (R-135 A, R-136 A, R-151), up from b84d2f6a1c93: a complaint and a draft written before
+    it survive unchanged; a link to a missing proposal, complaint or draft is refused, and so is a second complaint for
+    one draft; the downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    source = text("insert into complaint_mail_sources (complaint_id, proposal_id, created_at) values (:c, :p, now())")
+    reply = text("insert into complaint_replies (complaint_id, draft_id, created_at) values (:c, :d, now())")
+    old = (text("select * from complaints order by id"), text("select * from message_drafts order by id"))
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "b84d2f6a1c93")
+            user = conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture A', "
+                                    "'a@fixture-org.example', 'MA', false) returning id"))
+            c = conn.scalar(text("insert into complaints (version, status, summary, detail, created_by_id, created_at, "
+                                 "updated_at) values (1, 'detected', 's', 'd', :u, now(), now()) returning id"),
+                            {"u": user})
+            d = conn.scalar(text("insert into message_drafts (version, status, sender_id, from_address, recipients, "
+                                 "subject, body, attachments, created_at, updated_at) values (1, 'draft', :u, "
+                                 "'a@fixture-org.example', '[]', 's', 'b', '[]', now(), now()) returning id"),
+                            {"u": user})
+            before = [conn.execute(q).all() for q in old]
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "c3f8a1d75e20")
+            conn.execute(reply, {"c": c, "d": d})
+            assert [conn.execute(q).all() for q in old] == before
+        for sql, values in ((source, {"c": c, "p": 999}), (reply, {"c": 999, "d": d}), (reply, {"c": c, "d": 999}),
+                            (reply, {"c": c, "d": d})):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(sql, values)
+        with pytest.raises(NotImplementedError), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "b84d2f6a1c93")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "c3f8a1d75e20"
+            assert conn.scalar(text("select count(*) from complaint_replies")) == 1
     finally:
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)

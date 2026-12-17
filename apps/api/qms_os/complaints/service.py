@@ -32,6 +32,10 @@ the payload's text.
 its transitions; and, while it is ``executed``, any qualified verifier (so that one can be found). Anyone else gets
 the 404 of a missing record. Evidence links show kind, id and SHA-256 only: reading the evidence still goes through its
 own rule.
+
+**From mail (MVP-4 slice 11; R-151).** ``register`` also takes the mail proposal a person accepted into the complaint
+(``journey.py`` only; no route passes it): it is kept as the complaint's source and is part of the registration's
+payload and of the record's digest. A complaint without one has the record it had before.
 """
 from __future__ import annotations
 
@@ -49,6 +53,7 @@ from ..models import (
     Capa,
     Complaint,
     ComplaintEvidence,
+    ComplaintMailSource,
     Document,
     DocumentRevision,
     MailboxMessage,
@@ -159,6 +164,11 @@ def evidence_links(s: Session, c: Complaint) -> list[dict]:
                   key=lambda e: (e["kind"], e["ref_id"]))
 
 
+def mail_source(s: Session, c: Complaint) -> int | None:
+    """The mail proposal this complaint was accepted from, if any."""
+    return s.scalar(select(ComplaintMailSource.proposal_id).where(ComplaintMailSource.complaint_id == c.id))
+
+
 def capas_of(s: Session, c: Complaint) -> list[Capa]:
     return list(s.scalars(select(Capa).where(Capa.complaint_id == c.id).order_by(Capa.id)))
 
@@ -173,6 +183,9 @@ def _content(s: Session, kind: str, item) -> dict:
     if kind == COMPLAINT.name:
         content["evidence"] = evidence_links(s, item)
         content["capa_ids"] = [c.id for c in capas_of(s, item)]
+        source = mail_source(s, item)
+        if source is not None:                           # absent otherwise: the other records keep their digests
+            content["mail_proposal_id"] = source
     else:
         content["complaint_id"] = item.complaint_id
     return content
@@ -192,6 +205,8 @@ def row(s: Session, kind: str, item, today: date) -> dict:
            "due_date": item.due_date, "digest": record_digest(s, kind, item),
            "overdue": ST.is_overdue(item.status, item.due_date, today),
            "created_at": item.created_at, "updated_at": item.updated_at}
+    if kind == COMPLAINT.name:
+        out.setdefault("mail_proposal_id", None)
     return out
 
 
@@ -290,7 +305,7 @@ def _record(s: Session, actor: User, kind: str, item, *, action: str, from_statu
     return t
 
 
-def register(s: Session, actor: User, *, summary, detail, evidence) -> Complaint:
+def register(s: Session, actor: User, *, summary, detail, evidence, mail_proposal_id: int | None = None) -> Complaint:
     """A signed-in person registers a complaint with 1 to 10 links to evidence they can read; it starts ``detected``
     at version 1."""
     actor = _human(s, actor)
@@ -305,11 +320,14 @@ def register(s: Session, actor: User, *, summary, detail, evidence) -> Complaint
     s.flush()
     for kind, ref, sha in links:
         s.add(ComplaintEvidence(complaint_id=c.id, kind=kind, ref_id=ref, sha256=sha))
+    if mail_proposal_id is not None:
+        s.add(ComplaintMailSource(complaint_id=c.id, proposal_id=mail_proposal_id))
     s.flush()
     _record(s, actor, COMPLAINT.name, c, action="register", from_status=None, expected_version=0,
             authority="registrant", confirmed=None,
             fields={"summary": text_summary, "detail": text_detail,
-                    "evidence": [{"kind": k, "ref_id": r} for k, r, _ in links]})
+                    "evidence": [{"kind": k, "ref_id": r} for k, r, _ in links],
+                    **({} if mail_proposal_id is None else {"mail_proposal_id": mail_proposal_id})})
     return c
 
 
