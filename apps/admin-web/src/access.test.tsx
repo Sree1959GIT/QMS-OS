@@ -265,12 +265,12 @@ describe("the 10d screens in the shell", () => {
     expect(f.count("POST", "/api/v1/auth/step-up")).toBe(1);
   });
 
-  it("offer all seven org screens in the menu", async () => {
+  it("offer all eight org screens in the menu", async () => {
     route({ "GET /api/v1/auth/session": ok(SESSION) });
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Organisation" });
     expect(within(nav).getAllByRole("button").map((b) => b.textContent))
       .toEqual(["Departments", "People", "Role grants", "Workflow grants", "Projects", "Access preview",
-        "Agents"]);
+        "Agents", "Mailbox scopes"]);
   });
 });

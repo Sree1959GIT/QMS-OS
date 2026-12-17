@@ -6,7 +6,8 @@
 // request once; a second refusal is returned as an error. Nothing about the code is kept here.
 // Refusals (MVP-3 slice 8, R-123): a 403 is generic ("Not available.", R-72) unless the server names one of the review
 // and approval refusals in REFUSALS; those routes read the record first, so the code reveals nothing the person could
-// not read. A 404 is always generic.
+// not read. A 404 is always generic. The complaint, CAPA and message draft routes (MVP-4; R-146, R-147) name their
+// refusals the same way, so their codes are listed too (slice 12, R-152).
 
 export type Hints = { org_admin: boolean; account_admin: boolean; workflow_author: boolean };
 
@@ -19,9 +20,9 @@ export type SessionInfo = {
 
 export type ApiError = { status: number; detail: string; reason?: string };
 
-/** The review and approval refusals the server decides and names (R-86, R-101, R-123). */
+/** The refusals the server decides and names (R-86, R-101, R-123; complaints, CAPAs and drafts: R-146, R-147). */
 export const REFUSALS = ["self", "not_qualified", "delegation", "digest_mismatch", "source_not_approved",
-  "skill_not_approved"];
+  "skill_not_approved", "stale_version", "wrong_state", "not_verified", "capa_open"];
 
 export function isRefusal(error: ApiError | null): boolean {
   return Boolean(error?.reason && REFUSALS.includes(error.reason));

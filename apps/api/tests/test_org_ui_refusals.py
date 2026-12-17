@@ -310,6 +310,72 @@ def test_workflow_grants_change_what_people_read_and_are_audited(api, engine):
     assert events[1].detail == {"role": "AUDITEE", "max_classification": "public"}
 
 
+# ---------- the mailbox scopes screen (MVP-4 slice 12; R-138, R-142) ----------
+
+UI_ACTIONS_MAILBOX_SCOPES = [
+    ("GET", "/mailbox-scopes", None),
+    ("POST", "/mailbox-scopes", {"owner_id": 0, "mailbox_ref": "eng_pm@fixture-org.example", "folders": ["Inbox"]}),
+    ("POST", "/mailbox-scopes/{scope}/revoke", {}),
+]
+
+
+def _mailbox_scope(engine, users) -> int:
+    """A scope over another person's mailbox that waits for its owner, granted by someone else."""
+    from qms_os.models import MailboxScope
+    with make_sessionmaker(engine)() as s:
+        scope = MailboxScope(user_id=users["qa_head"], mailbox_ref="qa_head@fixture-org.example",
+                             granted_by_id=users["ma"])
+        s.add(scope)
+        s.commit()
+        return scope.id
+
+
+def _scopes(engine) -> list[tuple[str, bool]]:
+    """Every scope with whether it has been revoked."""
+    from qms_os.models import MailboxScope
+    with make_sessionmaker(engine)() as s:
+        return [(x.mailbox_ref, x.revoked_at is not None)
+                for x in s.scalars(select(MailboxScope).order_by(MailboxScope.id))]
+
+
+@pytest.mark.parametrize(("method", "path", "body"), UI_ACTIONS_MAILBOX_SCOPES,
+                         ids=[f"{m} {p}" for m, p, _ in UI_ACTIONS_MAILBOX_SCOPES])
+def test_mailbox_scope_actions_refused_without_the_permission_and_without_step_up(api, engine, method, path, body):
+    url = path.format(scope=_mailbox_scope(engine, api.users))
+    body = _body(body, {"person": api.users["eng_pm"]})
+    before = _audit_count(engine)
+    who = api.as_("eng_auditor")
+    assert _send(who.c, who.h, method, url, body).status_code == 403
+    _make_org_admin(engine, api.users["viewer"])
+    oa = api.as_("viewer")
+    r = _send(oa.c, oa.h | {"X-Test-Step-Up": "stale"}, method, url, body)
+    assert r.status_code == 401 and r.json()["reason"] == "step_up_required"
+    r = _send(oa.c, {}, method, url, body)
+    assert r.status_code == 401 and r.json()["reason"] != "step_up_required"
+    for kind in ("agent", "telegram"):
+        assert _send(oa.c, oa.h | {"X-Test-Principal-Kind": kind}, method, url, body).status_code == 403
+    assert _audit_count(engine) == before and _scopes(engine) == [("qa_head@fixture-org.example", False)]
+    assert _send(oa.c, oa.h, method, url, body).status_code == 200      # the same request, by who may send it
+
+
+@pytest.mark.parametrize(("method", "path", "body"), [a for a in UI_ACTIONS_MAILBOX_SCOPES if a[0] != "GET"],
+                         ids=[f"{m} {p}" for m, p, _ in UI_ACTIONS_MAILBOX_SCOPES if m != "GET"])
+def test_mailbox_scope_unsafe_actions_refused_without_or_with_a_wrong_csrf_token(engine, method, path, body):
+    h = TA.Harness(engine)
+    admin = h.bootstrap()
+    viewer = h.onboard(admin, "viewer")
+    _make_org_admin(engine, h.uid("viewer"))
+    viewer.login()
+    users = {name: h.uid(name) for name in ("qa_head", "ma", "eng_pm")}
+    url = f"{ORG}{path.format(scope=_mailbox_scope(engine, users))}"
+    body = _body(body, {"person": users["eng_pm"]})
+    before = _audit_count(engine)
+    for headers in ({}, {"X-QMS-CSRF": "not-the-session-token"}):
+        assert viewer.c.request(method, url, json=body, headers=headers).status_code == 403
+    assert _audit_count(engine) == before and _scopes(engine) == [("qa_head@fixture-org.example", False)]
+    assert viewer.get(f"{ORG}/mailbox-scopes").status_code == 200
+
+
 # ---------- guideline classification (R-80) ----------
 
 UI_ACTIONS_CLASSIFICATION = [

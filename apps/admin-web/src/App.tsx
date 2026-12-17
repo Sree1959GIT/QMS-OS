@@ -3,7 +3,8 @@
 // The hints from the session only hide the org screens' menu and the authors' workflow buttons; the server decides
 // every request (R-68). Each screen loads its data when it opens and keeps nothing after it closes (docs/ROADMAP.md,
 // Slice 10 steps). The record screens (MVP-3 slices 7 and 8; R-112, R-122, R-123) are offered to every signed-in
-// person: the server decides which rows each person sees and every review or approval.
+// person: the server decides which rows each person sees and every review or approval. So are the screens for
+// complaints, CAPAs, message drafts and a person's own mailbox scopes (MVP-4 slice 12; R-138, R-152).
 import { useCallback, useEffect, useState } from "react";
 
 import { type ApiError, loadSession, type SessionInfo, setStepUpHandler, signOut } from "./api";
@@ -11,8 +12,10 @@ import { Access } from "./Access";
 import { Agents } from "./Agents";
 import { Approvals } from "./Approvals";
 import { Departments } from "./Departments";
+import { Drafts } from "./Drafts";
 import { Grants } from "./Grants";
 import { Guidelines } from "./Guidelines";
+import { MailboxScopes, MyMailboxScopes } from "./MailboxScopes";
 import { People } from "./People";
 import { Projects } from "./Projects";
 import { Proposals } from "./Proposals";
@@ -21,6 +24,7 @@ import { SignIn } from "./SignIn";
 import { StepUpDialog } from "./StepUpDialog";
 import { ErrorMessage } from "./ui";
 import { WorkflowGrants } from "./WorkflowGrants";
+import { Capas, Complaints } from "./WorkItems";
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "signed-in"; session: SessionInfo }
   | { kind: "error"; error: ApiError };
@@ -33,6 +37,7 @@ const SCREENS = {
   projects: { title: "Projects", view: Projects },
   access: { title: "Access preview", view: Access },
   agents: { title: "Agents", view: Agents },
+  mailboxScopes: { title: "Mailbox scopes", view: MailboxScopes },
 };
 // the workflow screens (slice steps 10e and 10f, guidelines in commit F); `author` hides the button from people who
 // are not authors (a hint)
@@ -47,8 +52,17 @@ const RECORD_SCREENS = {
   skillVersions: { title: "Skill versions", view: SkillVersions },
   roleProfiles: { title: "Role profiles", view: RoleProfiles },
 };
-type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS | keyof typeof RECORD_SCREENS;
-const ALL_SCREENS = { ...SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS };
+// the MVP-4 screens (slice 12): complaints and CAPAs with their actions, the person's own message drafts to review, and
+// the scopes of the person's own mailbox
+const MESSAGE_SCREENS = {
+  complaints: { title: "Complaints", view: Complaints },
+  capas: { title: "CAPAs", view: Capas },
+  drafts: { title: "Message drafts", view: Drafts },
+  myMailboxScopes: { title: "My mailbox scopes", view: MyMailboxScopes },
+};
+type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS | keyof typeof RECORD_SCREENS
+  | keyof typeof MESSAGE_SCREENS;
+const ALL_SCREENS = { ...SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS, ...MESSAGE_SCREENS };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -120,6 +134,13 @@ export function App() {
             {(Object.keys(RECORD_SCREENS) as (keyof typeof RECORD_SCREENS)[]).map((key) => (
               <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
                 {RECORD_SCREENS[key].title}
+              </button>
+            ))}
+          </nav>
+          <nav aria-label="Complaints and messages">
+            {(Object.keys(MESSAGE_SCREENS) as (keyof typeof MESSAGE_SCREENS)[]).map((key) => (
+              <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
+                {MESSAGE_SCREENS[key].title}
               </button>
             ))}
           </nav>
