@@ -9,7 +9,15 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `5388572` (pull request #83 merged 2026-12-16 14:07:56 UTC, read with `gh pr
+- Baseline recorded here: `main` at `71f5b11` (pull request #86 merged 2026-12-17 04:50:39 UTC, read with `gh pr
+  view 86`: `vite` raised from 8.3.3 to 8.3.7 for GHSA-p4f5-76q4-ffq7, no application code changed; head `ba18bda`,
+  whose tree is the same as `71f5b11`'s; squash-merged; the pull request's CI run 49973543810, all eight jobs `pass`;
+  `main` run 49978865613 on `71f5b11` `success` with `gh run view`), on top of `8cf1318` (pull request #84 merged
+  2026-12-17 02:45:09 UTC, read with `gh pr view 84`: MVP-4 slice 11, complaint and CAPA journey; **R-151 Accepted
+  with it** (Admin, 2026-12-17); head `1a5bd4d`, whose tree is the same as `8cf1318`'s; squash-merged; the pull
+  request's CI run 49851614964, all eight jobs `pass`; its `main` run 49961897764 **failed** in the `frontend` job only,
+  at the dependency audit, on that Vite advisory, published after the pull request's run; fixed by pull request #86),
+  on top of `5388572` (pull request #83 merged 2026-12-16 14:07:56 UTC, read with `gh pr
   view 83`: documentation only, R-150 shown Accepted, baseline `357fc70`, slice 10 merged; head `68c6caf`, whose
   tree is the same as `5388572`'s; squash-merged; the pull request's CI run 49807273240, all eight jobs `pass`;
   `main` run 49815654792 on `5388572` `success` with `gh run view`), on top of `357fc70` (pull request #82 merged 2026-12-16 13:08:34 UTC, read with `gh pr
@@ -65,13 +73,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice11-accepted` from `8cf1318`: documentation only (R-151 shown Accepted, slice 11
-  merged); no slice in progress (see *Next tasks*).
-  **`main` is ahead of this baseline, at `8cf1318`** (pull request #84 merged 2026-12-17 02:45:09 UTC, read with `gh pr
-  view 84`: MVP-4 slice 11, complaint and CAPA journey; **R-151 Accepted with it** (Admin, 2026-12-17); head `1a5bd4d`,
-  whose tree is the same as `8cf1318`'s; squash-merged; the pull request's CI run 49851614964, all eight jobs `pass`).
-  It is not recorded as the baseline because its `main` run 49961897764 did not pass: the `frontend` job failed at the
-  dependency audit on a Vite advisory published after the pull request's run (see *Next tasks*, item 27).
+  progress: branch `docs/mvp4-slice11-accepted` (pull request #85) with `main` at `71f5b11` merged into it:
+  documentation only (R-151 shown Accepted, slice 11 merged, this baseline); no slice in progress (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -2305,7 +2308,9 @@ Each item says how it was verified.
   `357fc70`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-16, though the local remote-tracking
   ref has not been pruned). Also `feat/mvp4-slice11` (local; squash-merged as `8cf1318`, pull request #84; its tip
   `1a5bd4d` has the same tree as `8cf1318`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-17,
-  though the local remote-tracking ref has not been pruned).
+  though the local remote-tracking ref has not been pruned). Also `fix/vite-8.3.7` (local; squash-merged as `71f5b11`,
+  pull request #86; its tip `ba18bda` has the same tree as `71f5b11`; its upstream is no longer on GitHub with `git
+  ls-remote`, 2026-12-17).
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2377,13 +2382,14 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 26. Done: pull request #84 merged (`8cf1318`; MVP-4 slice 11, complaint and CAPA journey end to end, R-135 A, R-136 A,
    R-128 A; R-151 Accepted, Admin, 2026-12-17), mode `test`, synthetic data and fixture mail only; results under
    *Verified state*.
-27. Open, on the Admin's word: raise `vite` in `apps/admin-web` from 8.3.3 to 8.3.7 or later. `pnpm audit --audit-level
-   high` fails the `frontend` job on every branch since GHSA-p4f5-76q4-ffq7 (critical, published 2026-12-16 17:26:37
-   UTC). The advisory affects only a development server exposed to the network; `vite.config.ts` binds it to
-   `127.0.0.1`, and the production build is served by the API. After a `main` run passes, record the new baseline here
-   and in `docs/ROADMAP.md`.
+27. Done: pull request #86 merged (`71f5b11`; `vite` 8.3.3 to 8.3.7). `pnpm audit --audit-level high` had failed the
+   `frontend` job on every branch since GHSA-p4f5-76q4-ffq7 (critical, published 2026-12-16 17:26:37 UTC), which affects
+   only a development server exposed to the network; `vite.config.ts` binds it to `127.0.0.1`. Two moderate `semver`
+   advisories remain (lint tools only, below the CI threshold; *Admin web UI* in `docs/UPSTREAMS.md`).
 28. Next, on the Admin's word: MVP-4 slice 12 (admin web screens, R-138 A; not an exit item), scope and exit in *MVP-4
-   plan* in `docs/ROADMAP.md`. Not started.
+   plan* in `docs/ROADMAP.md`. Not started. **Scope settled by the Admin (2026-12-17):** slice 11's two new actions
+   (accepting a mail proposal into a complaint, drafting a complaint's reply) are left out of slice 12; they can be a
+   small slice of their own later.
 
 ## Binding design decisions
 
