@@ -343,7 +343,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         pkg, ver, lic = c[0], c[1], c[2]
         if pkg == "@playwright/test":                 # added in slice 10b; its claim is appended below
             continue
-        read = {("vite", "8.3.3"): "2026-10-21", ("eslint", "10.15.0"): "2026-12-07",
+        read = {("vite", "8.3.7"): "2026-12-17", ("eslint", "10.15.0"): "2026-12-07",
                 ("typescript-eslint", "8.73.0"): "2026-12-07"}.get((pkg, ver), "2026-10-15")
         add(at("U", f"| {pkg} | {ver} |"), f"{pkg} {ver} is licensed {lic}", N,
             f"package metadata only (secondary), read {read}; primary source not read",
@@ -355,10 +355,12 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "not a legal opinion; Admin: kept as labelled, build-only exception (R-73), widened to the platform-build "
         "pattern at the installed version on 2026-10-21; platform builds not installed on a host are not checked "
         "there", "MVP-1 (admin web UI, slice 10)")
-    add(refs(("U", "- `pnpm audit` reported no known vulnerabilities on 2026-12-07"),
+    add(refs(("U", "- `pnpm audit --audit-level high` passed on 2026-12-17"),
+             ("U", "- `pnpm audit` reported no known vulnerabilities on 2026-12-07"),
              ("U", "- `pnpm audit --audit-level high` reported no known vulnerabilities")),
-        "pnpm audit reported no known vulnerabilities in the admin web UI packages", N,
-        "registry advisory data, 2026-12-07 (after eslint 10.15.0 and typescript-eslint 8.73.0; before them one "
+        "pnpm audit reported no known high or critical vulnerabilities in the admin web UI packages", N,
+        "registry advisory data, 2026-12-17 (after vite 8.3.7; 8.3.3 had one critical advisory, development server "
+        "only; two moderate semver advisories remain, lint tools only), 2026-12-07 (after eslint 10.15.0 and typescript-eslint 8.73.0; before them one "
         "critical and two high cross-spawn and two moderate minimatch advisories, lint tools only) and 2026-10-21 "
         "(after vite 8.3.3; 8.3.2 had one high and two moderate advisories, development server only); advisories "
         "change over time", "MVP-1 (admin web UI, slice 10)")
