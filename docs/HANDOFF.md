@@ -9,8 +9,16 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `71f5b11` (pull request #86 merged 2026-12-17 04:50:39 UTC, read with `gh pr
-  view 86`: `vite` raised from 8.3.3 to 8.3.7 for GHSA-p4f5-76q4-ffq7, no application code changed; head `ba18bda`,
+- Baseline recorded here: `main` at `42db830` (pull request #87 merged 2026-12-17 10:10:31 UTC, read with `gh pr
+  view 87`: the CI job `postgres` gets 30 minutes instead of 20, one line in `.github/workflows/ci.yml`; head
+  `921e089`, whose tree is the same as `42db830`'s; squash-merged; the pull request's CI run 50016571179, all eight
+  jobs `pass`, `postgres` in 22 min 1 s; `main` run 50028431644 on `42db830` `success` with `gh run view`), on top of
+  `9e0427f` (pull request #85 merged 2026-12-17 09:03:37 UTC, read with `gh pr view 85`: documentation only, R-151
+  shown Accepted, baseline `71f5b11`, slice 11 merged; head `482c421`, whose tree is the same as `9e0427f`'s;
+  squash-merged; the pull request's CI run 49981893349, all eight jobs `pass`, `postgres` on attempt 2: attempt 1 was
+  cancelled at the job's 20-minute limit, 92% through the suite with no failing test; `main` run 50016380505 on
+  `9e0427f` `success` with `gh run view`), on top of `71f5b11` (pull request #86 merged 2026-12-17 04:50:39 UTC, read
+  with `gh pr view 86`: `vite` raised from 8.3.3 to 8.3.7 for GHSA-p4f5-76q4-ffq7, no application code changed; head `ba18bda`,
   whose tree is the same as `71f5b11`'s; squash-merged; the pull request's CI run 49973543810, all eight jobs `pass`;
   `main` run 49978865613 on `71f5b11` `success` with `gh run view`), on top of `8cf1318` (pull request #84 merged
   2026-12-17 02:45:09 UTC, read with `gh pr view 84`: MVP-4 slice 11, complaint and CAPA journey; **R-151 Accepted
@@ -73,8 +81,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice11-accepted` (pull request #85) with `main` at `71f5b11` merged into it:
-  documentation only (R-151 shown Accepted, slice 11 merged, this baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice12` from `42db830`: MVP-4 slice 12, admin web screens (see *Verified state*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -102,6 +109,44 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; built, not merged; mode `test`,
+  synthetic data only; not an MVP-4 exit item).**
+  Scope and exit, quoted from ADR 0011 before any slice code was committed (this quote is in a documentation commit
+  that comes before the slice's code):
+  - Slice 12 (*Slices*, row 12, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Admin web screens", decisions
+    "R-138 A", source "[NEW]". Exit: "Component and browser tests: drafts review shows and sends the full digest;
+    refusals come from the server; mailbox scope screens; complaint and CAPA screens. Not an exit item".
+  - ADR 0011 (m), R-138, option A: "Screens for reviewing external message drafts (the full digest shown and
+    confirmed, as R-123), complaint and CAPA lists, details and actions, and mailbox scope grants and opt-ins; every
+    rule stays in the API; not exit items."
+  - The Admin's task (2026-12-17) adds: the screens call existing routes only, with no new API route or permission
+    check, and show server refusals as returned; synthetic fixtures only; a test that every screen action maps to an
+    existing API route; a choice ADR 0011 does not settle is one new R-entry, Proposed.
+  - Not in slice 12: the chat simulator screen and the generic proposal forms (option C); slice 11's two actions,
+    accepting a mail proposal into a complaint and drafting a complaint's reply (the Admin, 2026-12-17).
+  - Owed by the Admin? Nothing for synthetic data: named owners and the closure authority (R-4) are needed before
+    operational use only.
+  - Built, in `apps/admin-web/src` only (no API file outside `tests/` changes): `Drafts.tsx`, `WorkItems.tsx`
+    (complaints and CAPAs), `MailboxScopes.tsx` (the org admin's and the owner's screens), `digestForm.tsx` (the one
+    form that shows a full digest and sends it) and `mvp4Screens.json` (the 43 requests the screens may make, and the
+    statuses and fields of each complaint and CAPA action). `App.tsx` gets the menu entries, `api.ts` four refusal
+    codes. Choices ADR 0011 leaves open: **R-152 (Proposed)**.
+  - The exit, part by part:
+
+    | Exit criterion | Tests |
+    |---|---|
+    | Drafts review shows and sends the full digest | `src/drafts.test.tsx`; `e2e/drafts.spec.ts` (a draft changed after it was shown is refused as `digest_mismatch`; one step-up dialog, the same request sent once more) |
+    | Refusals come from the server | each component test file; `e2e/complaints.spec.ts` (`not_qualified`, `stale_version`, `self`, `capa_open`); `e2e/mailboxScopes.spec.ts` (422 and 403); `test_org_ui_refusals.py` (the three org routes called directly: no permission, stale step-up, agent, Telegram, CSRF) |
+    | Mailbox scope screens | `src/mailboxScopes.test.tsx`; `e2e/mailboxScopes.spec.ts` (grant, opt in, withdraw, revoke) |
+    | Complaint and CAPA screens | `src/workItems.test.tsx` (every action of both kinds: its route, digest, version and fields); `e2e/complaints.spec.ts` (a complaint and its CAPA from detected to closed, by three people) |
+    | Every screen action maps to an existing route | `apps/api/tests/test_mvp4_screens.py` (the list against the API's routes, state table, field table and public refusal codes); every new component and browser test also fails on a request that is not on the list |
+
+  - Changed existing tests: `access.test.tsx` (the Organisation menu has eight screens, not seven).
+  - Hand mutations (49, each applied alone in a copy of `apps` on D:, with the three component test files and
+    `test_mvp4_screens.py` run; the browser tests were not part of this): **49 of 49 caught**, two of them only after
+    their tests were corrected ("Read again" that reads nothing; a cleared note sent as an empty one).
+  - New: component tests 74, browser tests 3, API tests 10 (5 in `test_mvp4_screens.py`). The full local results are in the pull request's description.
 
 - **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; merged as `8cf1318`, pull request #84,
   2026-12-17 02:45:09 UTC; R-151 Accepted with it (Admin, 2026-12-17); CI run 49851614964, all eight jobs `pass`;
@@ -2310,7 +2355,9 @@ Each item says how it was verified.
   `1a5bd4d` has the same tree as `8cf1318`; its upstream is no longer on GitHub with `git ls-remote`, 2026-12-17,
   though the local remote-tracking ref has not been pruned). Also `fix/vite-8.3.7` (local; squash-merged as `71f5b11`,
   pull request #86; its tip `ba18bda` has the same tree as `71f5b11`; its upstream is no longer on GitHub with `git
-  ls-remote`, 2026-12-17).
+  ls-remote`, 2026-12-17). Also `docs/mvp4-slice11-accepted` (local; squash-merged as `9e0427f`, pull request #85; tip
+  `482c421`, same tree) and `ci/postgres-timeout-30` (local; squash-merged as `42db830`, pull request #87; tip
+  `921e089`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-17.
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2386,8 +2433,13 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    `frontend` job on every branch since GHSA-p4f5-76q4-ffq7 (critical, published 2026-12-16 17:26:37 UTC), which affects
    only a development server exposed to the network; `vite.config.ts` binds it to `127.0.0.1`. Two moderate `semver`
    advisories remain (lint tools only, below the CI threshold; *Admin web UI* in `docs/UPSTREAMS.md`).
-28. Next, on the Admin's word: MVP-4 slice 12 (admin web screens, R-138 A; not an exit item), scope and exit in *MVP-4
-   plan* in `docs/ROADMAP.md`. Not started. **Scope settled by the Admin (2026-12-17):** slice 11's two new actions
+28. Done: pull request #85 merged (`9e0427f`; documentation only: R-151 shown Accepted, baseline `71f5b11`).
+29. Done: pull request #87 merged (`42db830`): the CI job `postgres` may run 30 minutes (20 before). It had been
+   cancelled at 20 minutes on pull request #85 with no failing test, and took 22 minutes on pull request #87 (16 min
+   47 s on `main` after it); the other recent successful runs took about 14 to 19 minutes. If the times keep climbing, the next step is to split the suite into parallel
+   jobs, not to raise the limit again.
+30. In progress: MVP-4 slice 12 (admin web screens, R-138 A; not an exit item) on `feat/mvp4-slice12`, scope and exit
+   under *Verified state*. **Scope settled by the Admin (2026-12-17):** slice 11's two new actions
    (accepting a mail proposal into a complaint, drafting a complaint's reply) are left out of slice 12; they can be a
    small slice of their own later.
 

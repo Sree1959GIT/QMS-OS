@@ -57,8 +57,8 @@ export type RoleProfile = { id: Id; profile_key: string; version_no: number; sta
   superseded_by_profile_id: Id | null };
 
 /** A value as the server sent it; a missing one as a dash. */
-const show = (v: string | number | null | undefined): string => (v === null || v === undefined ? "—" : String(v));
-const listOf = (items: (string | number)[]) => (items.length === 0 ? "none" : items.join("; "));
+export const show = (v: string | number | null | undefined): string => (v === null || v === undefined ? "—" : String(v));
+export const listOf = (items: (string | number)[]) => (items.length === 0 ? "none" : items.join("; "));
 
 /** The full digest (64 hexadecimal characters), or that there is none yet (a draft revision not submitted). */
 function Digest({ value, label }: { value: string | null; label: string }) {
@@ -92,7 +92,7 @@ function Confirm({ name, verb, digest, path, busy, act, onDone }: { name: string
   );
 }
 
-function Done({ message }: { message: string | null }) {
+export function Done({ message }: { message: string | null }) {
   return message ? <p role="status">{message}</p> : null;
 }
 
