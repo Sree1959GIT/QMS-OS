@@ -127,12 +127,14 @@ describe("actions", () => {
     });
   }
 
-  it("leaves out an optional note that is empty and marks the required fields", async () => {
+  it("leaves out an optional note that was typed and cleared, and marks the required fields", async () => {
     stub("complaint", complaint({ status: "detected" }), { "POST /api/v1/complaints/7/triage": ok(complaint()) });
     const form = within(await open("complaint")).getByRole("form", { name: "Triage complaint 7" });
     const owner = within(form).getByLabelText<HTMLInputElement>("Owner (person id)");
-    expect([owner.required, within(form).getByLabelText<HTMLInputElement>("Note (optional)").required])
-      .toEqual([true, false]);
+    const note = within(form).getByLabelText<HTMLInputElement>("Note (optional)");
+    expect([owner.required, note.required]).toEqual([true, false]);
+    fireEvent.change(note, { target: { value: "typed" } });
+    fireEvent.change(note, { target: { value: "" } });
     fireEvent.change(owner, { target: { value: "5" } });
     confirm(form);
     await waitFor(() => expect(posts(calls).map((c) => c.body)).toEqual([{ owner_id: 5, expected_version: 3,

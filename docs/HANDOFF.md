@@ -110,7 +110,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; in progress, not merged; mode `test`,
+- **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; built, not merged; mode `test`,
   synthetic data only; not an MVP-4 exit item).**
   Scope and exit, quoted from ADR 0011 before any slice code was committed (this quote is in a documentation commit
   that comes before the slice's code):
@@ -127,6 +127,26 @@ Each item says how it was verified.
     accepting a mail proposal into a complaint and drafting a complaint's reply (the Admin, 2026-12-17).
   - Owed by the Admin? Nothing for synthetic data: named owners and the closure authority (R-4) are needed before
     operational use only.
+  - Built, in `apps/admin-web/src` only (no API file outside `tests/` changes): `Drafts.tsx`, `WorkItems.tsx`
+    (complaints and CAPAs), `MailboxScopes.tsx` (the org admin's and the owner's screens), `digestForm.tsx` (the one
+    form that shows a full digest and sends it) and `mvp4Screens.json` (the 43 requests the screens may make, and the
+    statuses and fields of each complaint and CAPA action). `App.tsx` gets the menu entries, `api.ts` four refusal
+    codes. Choices ADR 0011 leaves open: **R-152 (Proposed)**.
+  - The exit, part by part:
+
+    | Exit criterion | Tests |
+    |---|---|
+    | Drafts review shows and sends the full digest | `src/drafts.test.tsx`; `e2e/drafts.spec.ts` (a draft changed after it was shown is refused as `digest_mismatch`; one step-up dialog, the same request sent once more) |
+    | Refusals come from the server | each component test file; `e2e/complaints.spec.ts` (`not_qualified`, `stale_version`, `self`, `capa_open`); `e2e/mailboxScopes.spec.ts` (422 and 403); `test_org_ui_refusals.py` (the three org routes called directly: no permission, stale step-up, agent, Telegram, CSRF) |
+    | Mailbox scope screens | `src/mailboxScopes.test.tsx`; `e2e/mailboxScopes.spec.ts` (grant, opt in, withdraw, revoke) |
+    | Complaint and CAPA screens | `src/workItems.test.tsx` (every action of both kinds: its route, digest, version and fields); `e2e/complaints.spec.ts` (a complaint and its CAPA from detected to closed, by three people) |
+    | Every screen action maps to an existing route | `apps/api/tests/test_mvp4_screens.py` (the list against the API's routes, state table, field table and public refusal codes); every new component and browser test also fails on a request that is not on the list |
+
+  - Changed existing tests: `access.test.tsx` (the Organisation menu has eight screens, not seven).
+  - Hand mutations (49, each applied alone in a copy of `apps` on D:, with the three component test files and
+    `test_mvp4_screens.py` run; the browser tests were not part of this): **49 of 49 caught**, two of them only after
+    their tests were corrected ("Read again" that reads nothing; a cleared note sent as an empty one).
+  - New: component tests 74, browser tests 3, API tests 10 (5 in `test_mvp4_screens.py`). The full local results are in the pull request's description.
 
 - **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; merged as `8cf1318`, pull request #84,
   2026-12-17 02:45:09 UTC; R-151 Accepted with it (Admin, 2026-12-17); CI run 49851614964, all eight jobs `pass`;

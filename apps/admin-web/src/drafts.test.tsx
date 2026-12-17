@@ -127,13 +127,16 @@ describe("refusals of the server", () => {
     const changed = draft({ version: 3, digest: D3, recipients: ["other@customer.example"] });
     stub({ [`GET ${PATH}/4`]: [{ status: 200, body: draft() }, { status: 200, body: changed }],
       [`POST ${PATH}/4/approve`]: [...refusal(409, "the draft has changed since it was read", "digest_mismatch"),
+        ...refusal(409, "the draft has changed since it was read", "digest_mismatch"),
         { status: 200, body: APPROVED }] });
     const article = await openDraft();
     press(article, "Approve");
     await within(article).findByRole("alert");
     press(article, "Approve");                                            // not read again: the same digest is sent
     await waitFor(() => expect(posts(calls)).toHaveLength(2));
-    fireEvent.click(await within(article).findByRole("button", { name: "Read again" }));
+    await within(article).findByRole("alert");
+    expect(calls.filter((c) => c.path === `${PATH}/4`)).toHaveLength(1);
+    fireEvent.click(within(article).getByRole("button", { name: "Read again" }));
     await waitFor(() => expect(within(article).getByLabelText("Digest").textContent).toBe(D3));
     expect(within(article).getByText("other@customer.example").tagName).toBe("DD");
     press(article, "Approve");

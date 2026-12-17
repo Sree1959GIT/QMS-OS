@@ -61,7 +61,7 @@ function DraftView({ id, onChanged }: { id: number; onChanged: () => void }) {
             <dt>Digest</dt><dd><code aria-label="Digest">{d.digest}</code></dd>
             <dt>Complaint</dt><dd>{show(d.complaint_id)}</dd>
             <dt>Written</dt><dd>{d.created_at}, last changed {d.updated_at}</dd>
-            <dt>Decided</dt><dd>{show(d.decided_at)} by person {show(d.decided_by_id)}</dd>
+            <dt>Decided</dt><dd>{d.decided_at === null ? "no" : `${d.decided_at} by person ${show(d.decided_by_id)}`}</dd>
             <dt>Delivery mode</dt><dd>{d.integration_mode}</dd>
             <dt>Outbox</dt>
             <dd>{d.outbox === null ? "not queued" : <>{d.outbox.status}, version {d.outbox.draft_version}, digest
