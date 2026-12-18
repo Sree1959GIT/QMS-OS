@@ -9,8 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `42db830` (pull request #87 merged 2026-12-17 10:10:31 UTC, read with `gh pr
-  view 87`: the CI job `postgres` gets 30 minutes instead of 20, one line in `.github/workflows/ci.yml`; head
+- Baseline recorded here: `main` at `e0baacf` (pull request #88 merged 2026-12-17 13:52:17 UTC, read with `gh pr
+  view 88`: MVP-4 slice 12, admin web screens; **R-152 Accepted with it** (Admin, 2026-12-17); head `5b34406`,
+  whose tree is the same as `e0baacf`'s; squash-merged; the pull request's CI run 50048146510, all eight jobs
+  `pass`; `main` run 50068614618 on `e0baacf` `success` with `gh run view`, `postgres` in 15 min 51 s), on top of
+  `42db830` (pull request #87 merged 2026-12-17 10:10:31 UTC, read with `gh pr view 87`: the CI job `postgres` gets 30 minutes instead of 20, one line in `.github/workflows/ci.yml`; head
   `921e089`, whose tree is the same as `42db830`'s; squash-merged; the pull request's CI run 50016571179, all eight
   jobs `pass`, `postgres` in 22 min 1 s; `main` run 50028431644 on `42db830` `success` with `gh run view`), on top of
   `9e0427f` (pull request #85 merged 2026-12-17 09:03:37 UTC, read with `gh pr view 85`: documentation only, R-151
@@ -81,7 +84,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice12` from `42db830`: MVP-4 slice 12, admin web screens (see *Verified state*).
+  progress: branch `docs/mvp4-slice12-accepted` from `e0baacf`: documentation only (R-152 shown Accepted, slice 12
+  merged, this baseline); no slice in progress (see *Next tasks*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -102,7 +106,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it); slice 11 merged (pull request #84, `8cf1318`; R-151 Accepted with it).
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it); slice 11 merged (pull request #84, `8cf1318`; R-151 Accepted with it); slice 12 merged (pull request #88, `e0baacf`; R-152 Accepted with it).
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -110,8 +114,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; built, not merged; mode `test`,
-  synthetic data only; not an MVP-4 exit item).**
+- **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
+  2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
+  mode `test`, synthetic data only; not an MVP-4 exit item).**
   Scope and exit, quoted from ADR 0011 before any slice code was committed (this quote is in a documentation commit
   that comes before the slice's code):
   - Slice 12 (*Slices*, row 12, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Admin web screens", decisions
@@ -131,7 +136,7 @@ Each item says how it was verified.
     (complaints and CAPAs), `MailboxScopes.tsx` (the org admin's and the owner's screens), `digestForm.tsx` (the one
     form that shows a full digest and sends it) and `mvp4Screens.json` (the 43 requests the screens may make, and the
     statuses and fields of each complaint and CAPA action). `App.tsx` gets the menu entries, `api.ts` four refusal
-    codes. Choices ADR 0011 leaves open: **R-152 (Proposed)**.
+    codes. Choices ADR 0011 leaves open: **R-152 (Accepted)**.
   - The exit, part by part:
 
     | Exit criterion | Tests |
@@ -146,7 +151,30 @@ Each item says how it was verified.
   - Hand mutations (49, each applied alone in a copy of `apps` on D:, with the three component test files and
     `test_mvp4_screens.py` run; the browser tests were not part of this): **49 of 49 caught**, two of them only after
     their tests were corrected ("Read again" that reads nothing; a cleared note sent as an empty one).
-  - New: component tests 74, browser tests 3, API tests 10 (5 in `test_mvp4_screens.py`). The full local results are in the pull request's description.
+  - New: component tests 74, browser tests 3, API tests 10 (5 in `test_mvp4_screens.py`).
+  - Checks of pull request #88 on `5b34406` (CI run 50048146510, read with `gh pr checks 88`):
+
+    | Check | Result | Time |
+    |---|---|---|
+    | e2e | pass | 4m28s |
+    | frontend | pass | 35s |
+    | lint | pass | 17s |
+    | postgres | pass | 21m22s |
+    | secret-scan | pass | 7s |
+    | test | pass | 9m30s |
+    | test-py311 | pass | 8m6s |
+    | types | pass | 32s |
+
+  - Gates (2026-12-17, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`), run on the branch's last commit `5b34406`; copied here from the
+    description of pull request #88:
+    - ruff clean on `apps/api` (as CI runs it); mypy clean on 153 files; housekeeping 0 findings.
+    - Frontend: lint, types, build, bundle check and licence check pass; 196 component tests pass (14 files).
+    - Browser tests: 18 passed (5.9 min), 3 of them new.
+    - SQLite, full suite: `1660 passed, 39 skipped, 4 warnings in 1368.73s (0:22:48)`.
+    - PostgreSQL, full suite: `2498 passed, 2 skipped, 7 warnings in 3959.29s (1:05:59)`.
+    - gitleaks: no leaks in the four changed folders or in the branch's commits.
+    - Not run locally: Python 3.11 (CI only).
+  - Open follow-ups: item 31 of *Next tasks*.
 
 - **MVP-4 slice 11 (2026-12-16, on `feat/mvp4-slice11` from `5388572`; merged as `8cf1318`, pull request #84,
   2026-12-17 02:45:09 UTC; R-151 Accepted with it (Admin, 2026-12-17); CI run 49851614964, all eight jobs `pass`;
@@ -2357,7 +2385,8 @@ Each item says how it was verified.
   pull request #86; its tip `ba18bda` has the same tree as `71f5b11`; its upstream is no longer on GitHub with `git
   ls-remote`, 2026-12-17). Also `docs/mvp4-slice11-accepted` (local; squash-merged as `9e0427f`, pull request #85; tip
   `482c421`, same tree) and `ci/postgres-timeout-30` (local; squash-merged as `42db830`, pull request #87; tip
-  `921e089`, same tree); neither is on GitHub with `git ls-remote`, 2026-12-17.
+  `921e089`, same tree) and `feat/mvp4-slice12` (local; squash-merged as `e0baacf`, pull request #88; tip `5b34406`,
+  same tree); none of the three is on GitHub with `git ls-remote`, 2026-12-17.
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2438,10 +2467,18 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    cancelled at 20 minutes on pull request #85 with no failing test, and took 22 minutes on pull request #87 (16 min
    47 s on `main` after it); the other recent successful runs took about 14 to 19 minutes. If the times keep climbing, the next step is to split the suite into parallel
    jobs, not to raise the limit again.
-30. In progress: MVP-4 slice 12 (admin web screens, R-138 A; not an exit item) on `feat/mvp4-slice12`, scope and exit
-   under *Verified state*. **Scope settled by the Admin (2026-12-17):** slice 11's two new actions
-   (accepting a mail proposal into a complaint, drafting a complaint's reply) are left out of slice 12; they can be a
-   small slice of their own later.
+30. Done: pull request #88 merged (`e0baacf`; MVP-4 slice 12, admin web screens, R-138 A; R-152 Accepted, Admin,
+   2026-12-17), mode `test`, synthetic data only, not an exit item; results under *Verified state*.
+31. Open follow-ups from slice 12; none is started, and each waits for the Admin's word:
+   - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
+     R-entry of their own.
+   - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
+     left out of slice 12 by the Admin (2026-12-17); they can be a small slice of their own.
+   - The new lists have no paging and no search.
+   - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
+   - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
+   - The CI job `postgres` took 21 min 22 s of its 30 minutes on pull request #88 (15 min 51 s on `main` after it). If
+     it climbs, split the suite next; do not raise the limit again.
 
 ## Binding design decisions
 
