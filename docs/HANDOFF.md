@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `e0baacf` (pull request #88 merged 2026-12-17 13:52:17 UTC, read with `gh pr
+- Baseline recorded here: `main` at `6c6ebec` (pull request #89 merged 2026-12-18 03:05:30 UTC, read with `gh pr
+  view 89`: documentation only, R-152 shown Accepted, baseline `e0baacf`, slice 12 merged; head `0ec3b94`, whose tree
+  is the same as `6c6ebec`'s; squash-merged; the pull request's CI run 50112203096, all eight jobs `pass`; `main` run
+  50214444893 on `6c6ebec` `success` with `gh run view`, all eight jobs, `postgres` in 15 min 48 s), on top of
+  `e0baacf` (pull request #88 merged 2026-12-17 13:52:17 UTC, read with `gh pr
   view 88`: MVP-4 slice 12, admin web screens; **R-152 Accepted with it** (Admin, 2026-12-17); head `5b34406`,
   whose tree is the same as `e0baacf`'s; squash-merged; the pull request's CI run 50048146510, all eight jobs
   `pass`; `main` run 50068614618 on `e0baacf` `success` with `gh run view`, `postgres` in 15 min 51 s), on top of
@@ -84,8 +88,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-slice12-accepted` from `e0baacf`: documentation only (R-152 shown Accepted, slice 12
-  merged, this baseline); no slice in progress (see *Next tasks*).
+  progress: branch `feat/mvp4-slice13` from `6c6ebec`: documentation only so far (this baseline and slice 13's quote);
+  slice 13 has no code and waits for the Admin's word on six open choices (see *Open decisions*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -113,6 +117,26 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 ## Verified state
 
 Each item says how it was verified.
+
+- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): not started; stopped before any code, as the
+  Admin's task asks, because ADR 0011 leaves design choices open that no Accepted R-entry settles.**
+  Scope and exit, quoted from ADR 0011:
+  - Slice 13 (*Slices*, row 13, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Dual control for live
+    connectors", decisions "R-130 A", source "[SPEC §3]". Exit: "A connector activation proposed by one account admin is
+    refused for the same admin (`self`), approved by another with a fresh step-up against the exact digest; a changed
+    configuration needs a new approval; the provider registry still refuses `live` model adapters. Mode `test`. Not an
+    exit item".
+  - ADR 0011 (e), R-130, option A: "Activating a live connector (a mail provider first) is a proposal by one account
+    admin and an approval by a different account admin, each with a fresh step-up, bound to the digest of the exact
+    configuration (provider, mailbox, scopes, egress entry, the secret's reference, never its value); any change needs a
+    new approval; tested on synthetic accounts in mode `test`. It activates nothing by itself, and enabling a live model
+    provider stays a separate decision."
+  - ADR 0011 (e), *Recommendation*: "It is the precondition for slice 14 and does not need any real account to build.
+    Using it for real needs two real account admins (ADR 0003). Security-relevant."
+  - Owed by the Admin? Nothing to build it on synthetic accounts: no image pull, model, AGPL-3.0 decision or live mail
+    access. Two real account admins are needed for real use only.
+  - Depends on slice 15 or 16? No. Slice 14 depends on this one.
+  - Open choices: six, under *Open decisions*.
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2338,6 +2362,20 @@ Each item says how it was verified.
   export that writes or confirms the note overwrites the row, so earlier versions are not kept), and it stays after the
   agent may no longer read the revision or its content becomes excluded; no route returns it and nothing is deleted
   (D-14).
+- **MVP-4 slice 13 (R-130 A), six choices ADR 0011 (e) leaves open; none is decided, and no slice code is written
+  before the Admin's word.** The first option of each is Claude Code's recommendation:
+  1. The "egress entry": (A) exact host names inside the configuration and its digest, with nothing connecting to them;
+     (B) a separate allow-list of connector hosts, itself under dual control. The existing allow-list is for models
+     only.
+  2. The secret's reference: (A) a short name in one fixed form, anything else refused, never looked up; (B) free text;
+     (C) a name checked against a secret store (where the token is kept is still owed, R-131).
+  3. What may be named before the mail backend is known (R-131): (A) one synthetic mail connector, a `.example` mailbox
+     and the read-only scope; (B) also the Graph, Gmail and IMAP names and their scopes.
+  4. How an approval ends: (A) any one account admin with step-up revokes it, final, and it has no time limit until
+     slice 14 sets one; (B) revoking also needs two admins; (C) it expires after a fixed time.
+  5. A changed configuration: (A) a new version, never an edit; the earlier approval holds for its own digest until the
+     new version is approved or it is revoked; (B) proposing a change ends the earlier approval at once.
+  6. Where it is used from: (A) API routes only; (B) API routes and an admin web screen. ADR 0011 (e) names no screen.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2479,6 +2517,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
    - The CI job `postgres` took 21 min 22 s of its 30 minutes on pull request #88 (15 min 51 s on `main` after it). If
      it climbs, split the suite next; do not raise the limit again.
+32. Done: pull request #89 merged (`6c6ebec`; documentation only: R-152 shown Accepted, baseline `e0baacf`).
+33. Slice 13 (dual control for live connectors, R-130 A): the Admin answers the six open choices under *Open
+   decisions*; then the code, with the answers recorded in R-153. Slice 14 is not started.
 
 ## Binding design decisions
 
