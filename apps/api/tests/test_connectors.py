@@ -471,7 +471,7 @@ SECRET_LIKE = {
 @pytest.mark.parametrize("name", SECRET_LIKE)
 def test_a_secret_like_reference_is_refused_and_never_echoed(dcx, engine, caplog, name):
     value = SECRET_LIKE[name]
-    # the message itself ends in "-secret", so these three are looked for by the part before it ("secret" alone cannot be)
+    # the message itself ends in "-secret": these are looked for by the part before it ("secret" alone cannot be)
     part = {"newline": "test-mail", "leading-space": "test-mail", "ending-only": "secret_ref_value"}.get(name, value)
     needles = {part, json.dumps(part)[1:-1], part.upper()}
     detail = _refusal_of(dcx, engine, caplog, config(secret_ref=value), needles)
