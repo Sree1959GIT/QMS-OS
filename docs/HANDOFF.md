@@ -88,8 +88,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13` from `6c6ebec`: documentation only so far (this baseline and slice 13's quote);
-  slice 13 has no code and waits for the Admin's word on six open choices (see *Open decisions*).
+  progress: branch `feat/mvp4-slice13` from `6c6ebec`: MVP-4 slice 13, dual control for live
+  connectors, built and not merged (R-153 Proposed).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -118,8 +118,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): not started; stopped before any code, as the
-  Admin's task asks, because ADR 0011 leaves design choices open that no Accepted R-entry settles.**
+- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): built, not merged; R-153 Proposed; mode `test`,
+  synthetic data only; not an exit item.**
   Scope and exit, quoted from ADR 0011:
   - Slice 13 (*Slices*, row 13, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Dual control for live
     connectors", decisions "R-130 A", source "[SPEC §3]". Exit: "A connector activation proposed by one account admin is
@@ -136,7 +136,32 @@ Each item says how it was verified.
   - Owed by the Admin? Nothing to build it on synthetic accounts: no image pull, model, AGPL-3.0 decision or live mail
     access. Two real account admins are needed for real use only.
   - Depends on slice 15 or 16? No. Slice 14 depends on this one.
-  - Open choices: six, under *Open decisions*.
+  - The Admin's six choices (2026-12-22, option A of each) and the details: R-153 (Proposed).
+  - Built: `qms_os/connectors/service.py` (the rules), `qms_os/api/connector_routes.py` (four routes, each on
+    `account_admin`: a read, propose, approve, revoke), the table `connector_versions` (migration `e27b9c04f6a8`,
+    additive, no trigger). No screen. No module reads an approval, so it activates nothing.
+  - The exit, part by part, with the Admin's further conditions (`tests/test_connectors.py`; the concurrent cases in
+    `tests/test_postgres.py`):
+
+    | Criterion | Tests |
+    |---|---|
+    | Refused for the same admin (`self`) | `test_the_admin_who_proposed_it_may_not_approve_it` |
+    | Approved by another, fresh step-up, exact digest | `test_another_account_admin_approves_the_exact_digest`; `test_every_action_needs_a_fresh_step_up`; `test_a_missing_or_old_step_up_is_refused_with_a_real_sign_in`; `test_a_wrong_digest_is_refused`; `test_the_digest_covers_every_field_the_version_and_the_connector` |
+    | A changed configuration needs a new approval | `test_a_changed_configuration_needs_a_new_approval`; `test_a_refused_approval_leaves_the_earlier_one_in_force`; `test_only_the_latest_version_may_be_approved` |
+    | The provider registry still refuses `live` | `test_an_approval_does_not_open_the_provider_registry_to_live_adapters` |
+    | Others than account admins refused | `test_only_account_admins_may_use_the_connector_routes`; `test_the_service_refuses_anyone_but_a_signed_in_account_admin` |
+    | Concurrent approvals leave one active (PostgreSQL) | `test_two_concurrent_approvals_of_one_connector_version_leave_exactly_one_active`; `test_an_approval_waiting_for_a_new_proposal_is_refused_as_stale`; `test_a_concurrent_approval_and_revocation_leave_only_the_new_approval_active`; `test_concurrent_first_proposals_give_one_version_one` |
+    | Revoked is final | `test_a_revoked_approval_is_final` |
+    | A secret-like reference refused, not echoed | `test_a_secret_like_reference_is_refused_and_never_echoed` (24 values; response, log and audit) |
+    | No network call | `test_nothing_opens_a_network_connection`; `test_the_module_imports_nothing_that_connects_and_only_its_routes_import_it` |
+
+  - Hand mutations (65, each applied alone in a copy of `apps/api` on D:; 61 on SQLite, 4 on PostgreSQL): **65 of 65
+    caught**, one of them only after its test was strengthened (the locked rows not read afresh).
+  - The checks of single fields run on SQLite only in CI's `postgres` job, which is near its limit (item 31); a full
+    local run on PostgreSQL includes them.
+  - Gates on the final commit: in the pull request's description.
+  - **Slice 14 must decide, before any live use (R-153):** a time limit for an approval; what happens to an approval
+    when the admin who approved it loses the role, and to a proposal when its proposer does.
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2362,20 +2387,9 @@ Each item says how it was verified.
   export that writes or confirms the note overwrites the row, so earlier versions are not kept), and it stays after the
   agent may no longer read the revision or its content becomes excluded; no route returns it and nothing is deleted
   (D-14).
-- **MVP-4 slice 13 (R-130 A), six choices ADR 0011 (e) leaves open; none is decided, and no slice code is written
-  before the Admin's word.** The first option of each is Claude Code's recommendation:
-  1. The "egress entry": (A) exact host names inside the configuration and its digest, with nothing connecting to them;
-     (B) a separate allow-list of connector hosts, itself under dual control. The existing allow-list is for models
-     only.
-  2. The secret's reference: (A) a short name in one fixed form, anything else refused, never looked up; (B) free text;
-     (C) a name checked against a secret store (where the token is kept is still owed, R-131).
-  3. What may be named before the mail backend is known (R-131): (A) one synthetic mail connector, a `.example` mailbox
-     and the read-only scope; (B) also the Graph, Gmail and IMAP names and their scopes.
-  4. How an approval ends: (A) any one account admin with step-up revokes it, final, and it has no time limit until
-     slice 14 sets one; (B) revoking also needs two admins; (C) it expires after a fixed time.
-  5. A changed configuration: (A) a new version, never an edit; the earlier approval holds for its own digest until the
-     new version is approved or it is revoked; (B) proposing a change ends the earlier approval at once.
-  6. Where it is used from: (A) API routes only; (B) API routes and an admin web screen. ADR 0011 (e) names no screen.
+- **MVP-4 slice 13 (R-130 A):** the six choices ADR 0011 (e) leaves open are answered (Admin, 2026-12-22: option A of
+  each) and recorded, with the details, in **R-153 (Proposed)**, which waits for the Admin's acceptance. Left to slice
+  14, before any live use: a time limit for an approval, and what happens when an approving admin loses the role.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2518,8 +2532,9 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - The CI job `postgres` took 21 min 22 s of its 30 minutes on pull request #88 (15 min 51 s on `main` after it). If
      it climbs, split the suite next; do not raise the limit again.
 32. Done: pull request #89 merged (`6c6ebec`; documentation only: R-152 shown Accepted, baseline `e0baacf`).
-33. Slice 13 (dual control for live connectors, R-130 A): the Admin answers the six open choices under *Open
-   decisions*; then the code, with the answers recorded in R-153. Slice 14 is not started.
+33. Slice 13 (dual control for live connectors, R-130 A): built on `feat/mvp4-slice13`; the Admin reviews its pull
+   request and R-153. Slice 14 is not started; before any live use it must decide a time limit for a connector
+   approval and what happens when an approving admin loses the role (R-153).
 
 ## Binding design decisions
 
