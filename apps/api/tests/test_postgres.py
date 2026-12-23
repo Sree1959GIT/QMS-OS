@@ -22,7 +22,7 @@ from alembic.autogenerate import compare_metadata  # noqa: E402
 from alembic.runtime.migration import MigrationContext  # noqa: E402
 from argon2 import PasswordHasher  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, select, text  # noqa: E402
+from sqlalchemy import create_engine, delete, select, text  # noqa: E402
 from sqlalchemy.exc import StatementError  # noqa: E402
 
 # Representative existing flows, collected again here so they run on PostgreSQL through the `engine` fixture below.
@@ -526,6 +526,138 @@ def test_concurrent_approvals_of_one_workflow_version_baseline_it_exactly_once(e
     with maker() as s:
         assert s.get(WorkflowTemplateVersion, vid).status == "baselined"
         assert [a.decided_by_id for a in s.scalars(select(WorkflowApproval))] == [ids["ma"]]
+
+
+# ---------- connector approvals (MVP-4 slice 13; R-130 A, R-153): its versions are locked in order ----------
+
+def _connector_admins(engine):
+    """Three synthetic account admins and version 1 of the mail connector, approved, then version 2 proposed by the
+    first of them: ``(sessionmaker, ids, digest of version 2)``."""
+    import test_connectors as TC
+
+    from qms_os.auth import service as AS
+    from qms_os.connectors import service as CS
+
+    maker = make_sessionmaker(engine)
+    with maker() as s:
+        s.info["actor_kind"] = "human"
+        ids = [s.scalar(select(User.id).where(User.email.startswith(f"{a}@"))) for a in TC.ADMINS]
+        for uid in ids:
+            s.add(UserCredential(user_id=uid, status="active", totp_enrolled_at=datetime.now(UTC)))
+            s.flush()
+            AS.grant_account_admin(s, s.get(User, uid).email)
+        a, b = s.get(User, ids[0]), s.get(User, ids[1])
+        one = CS.propose(s, a, "mail", expected_version=0, configuration=TC.CONFIG)
+        CS.approve(s, b, "mail", 1, digest=one.digest)
+        two = CS.propose(s, a, "mail", expected_version=1, configuration=TC.CONFIG)
+        s.commit()
+        return maker, ids, two.digest
+
+
+def _connector_race(engine, maker, first, second) -> str:
+    """``first`` acts and holds its locks (uncommitted) while ``second``, in another session, is shown to be waiting
+    for them; then the first commits. Returns what became of the second: ``done`` or its refusal's reason."""
+    import queue
+
+    from qms_os.services.common import AuditedRefusal
+
+    pids: queue.Queue[int] = queue.Queue()
+    outcome: dict[str, str] = {}
+
+    def other() -> None:
+        with maker() as s2:
+            s2.info["actor_kind"] = "human"
+            pids.put(s2.execute(text("SELECT pg_backend_pid()")).scalar())
+            try:
+                second(s2)
+                s2.commit()
+                outcome["second"] = "done"
+            except AuditedRefusal as e:
+                s2.rollback()
+                outcome["second"] = e.reason
+
+    s1 = maker()
+    s1.info["actor_kind"] = "human"
+    try:
+        first(s1)
+        s1.flush()
+        t2 = threading.Thread(target=other)
+        t2.start()
+        pid = pids.get(timeout=10)
+        assert _wait_until_waiting_on_a_lock(engine, pid), "the second action did not wait for the connector's lock"
+        s1.commit()
+    finally:
+        s1.close()
+    t2.join(timeout=30)
+    assert not t2.is_alive()
+    return outcome["second"]
+
+
+def _connector_statuses(maker) -> list[tuple]:
+    from qms_os.models import ConnectorVersion
+
+    with maker() as s:
+        return [(v.version, v.status, v.approved_by_id) for v in s.scalars(select(ConnectorVersion)
+                                                                           .order_by(ConnectorVersion.version))]
+
+
+def test_two_concurrent_approvals_of_one_connector_version_leave_exactly_one_active(engine):
+    """The second approver's session has already read version 2 as ``proposed``; it must see it afresh once unlocked."""
+    from qms_os.connectors import service as CS
+
+    maker, (_, b, c), digest = _connector_admins(engine)
+
+    def after_reading(s):
+        seen = CS.versions(s, "mail")
+        assert [v.status for v in seen] == ["approved", "proposed"]
+        CS.approve(s, s.get(User, b), "mail", 2, digest=digest)
+
+    second = _connector_race(engine, maker, lambda s: CS.approve(s, s.get(User, c), "mail", 2, digest=digest),
+                             after_reading)
+    assert second == "wrong_state"
+    assert _connector_statuses(maker) == [(1, "superseded", b), (2, "approved", c)]
+
+
+def test_an_approval_waiting_for_a_new_proposal_is_refused_as_stale(engine):
+    """The version added while the approval waited is seen: the older one is no longer approved."""
+    import test_connectors as TC
+
+    from qms_os.connectors import service as CS
+
+    maker, (a, b, _), digest = _connector_admins(engine)
+    second = _connector_race(
+        engine, maker, lambda s: CS.propose(s, s.get(User, a), "mail", expected_version=2, configuration=TC.CONFIG),
+        lambda s: CS.approve(s, s.get(User, b), "mail", 2, digest=digest))
+    assert second == "stale_version"
+    assert _connector_statuses(maker) == [(1, "approved", b), (2, "proposed", None), (3, "proposed", None)]
+
+
+def test_a_concurrent_approval_and_revocation_leave_only_the_new_approval_active(engine):
+    from qms_os.connectors import service as CS
+
+    maker, (a, b, c), digest = _connector_admins(engine)
+    second = _connector_race(engine, maker, lambda s: CS.approve(s, s.get(User, b), "mail", 2, digest=digest),
+                             lambda s: CS.revoke(s, s.get(User, a), "mail", 1))
+    assert second == "wrong_state"                      # version 1 was superseded while the revocation waited
+    assert _connector_statuses(maker) == [(1, "superseded", b), (2, "approved", b)]
+
+
+def test_concurrent_first_proposals_give_one_version_one(engine):
+    """There is no version to lock yet: the unique key decides, and the loser is refused as stale, not as an error."""
+    import test_connectors as TC
+
+    from qms_os.connectors import service as CS
+    from qms_os.models import ConnectorVersion
+
+    maker, (a, b, _), _ = _connector_admins(engine)
+    with maker() as s:
+        s.execute(delete(ConnectorVersion))
+        s.commit()
+    second = _connector_race(
+        engine, maker, lambda s: CS.propose(s, s.get(User, a), "mail", expected_version=0, configuration=TC.CONFIG),
+        lambda s: CS.propose(s, s.get(User, b), "mail", expected_version=0, configuration=TC.CONFIG))
+    assert second == "stale_version"
+    assert _connector_statuses(maker) == [(1, "proposed", None)]
 
 
 # ---------- two decisions on one case migration never both apply (R-61) ----------
@@ -1581,6 +1713,38 @@ from test_complaints import (  # noqa: E402,F401
     test_the_states_are_section_9s_and_overdue_is_read_not_stored,
 )
 
+# Dual control for live connectors (MVP-4 slice 13; R-130 A, R-153): the DB-backed tests on PostgreSQL (two people,
+# the step-up, the exact digest, supersession and revocation, no network, the constraints). The checks of single
+# fields reach no database, so CI runs them on SQLite only.
+from test_connectors import (  # noqa: E402,F401
+    dcx,
+    test_a_changed_configuration_needs_a_new_approval,
+    test_a_digest_that_is_missing_too_long_or_not_text_is_refused,
+    test_a_missing_or_old_step_up_is_refused_with_a_real_sign_in,
+    test_a_proposal_names_the_version_it_follows,
+    test_a_refused_approval_leaves_the_earlier_one_in_force,
+    test_a_revoked_approval_is_final,
+    test_a_stored_configuration_that_no_longer_matches_its_digest_is_never_approved,
+    test_a_wrong_digest_is_refused,
+    test_an_admin_who_lost_the_role_can_do_nothing_more,
+    test_an_approval_does_not_open_the_provider_registry_to_live_adapters,
+    test_an_unknown_connector_or_version_is_not_found,
+    test_another_account_admin_approves_the_exact_digest,
+    test_any_one_account_admin_revokes_the_proposer_and_the_approver_included,
+    test_every_action_needs_a_fresh_step_up,
+    test_nothing_opens_a_network_connection,
+    test_only_account_admins_may_use_the_connector_routes,
+    test_only_an_approved_version_is_revoked,
+    test_only_the_latest_version_may_be_approved,
+    test_the_admin_who_proposed_it_may_not_approve_it,
+    test_the_configuration_has_exactly_its_fields_and_an_unknown_one_is_not_echoed,
+    test_the_database_keeps_two_people_one_approved_version_and_one_row_per_version,
+    test_the_digest_covers_every_field_the_version_and_the_connector,
+    test_the_egress_hosts_are_one_to_five_distinct_names_and_their_order_does_not_matter,
+    test_the_same_configuration_proposed_again_is_a_new_version_with_its_own_digest,
+    test_the_service_refuses_anyone_but_a_signed_in_account_admin,
+)
+
 # External message drafts, review and the outbox (MVP-4 slice 7; R-136 A, R-147): the DB-backed tests on PostgreSQL (M9
 # through mail and the channels, the digest and the step-up, one outbox row per approval, a replayed delivery sending
 # once, no network, the reads, the record, the CHECK and unique constraints).
@@ -1935,6 +2099,41 @@ def test_complaint_journey_migration_upgrades_from_its_parent_and_refuses_downgr
         with pg.connect() as conn:
             assert conn.scalar(text("select version_num from alembic_version")) == "c3f8a1d75e20"
             assert conn.scalar(text("select count(*) from complaint_replies")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+def test_connector_versions_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration e27b9c04f6a8 (R-130 A, R-153), up from c3f8a1d75e20: an existing person survives unchanged; a second
+    approved version of a connector, a version approved by its proposer and a second row for one version are refused;
+    the downgrade raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    row = text("insert into connector_versions (connector, version, config_json, digest, status, proposed_by_id, "
+               "proposed_at, approved_by_id, approved_at) values ('mail', :v, '{}', repeat('0', 64), 'approved', :p, "
+               "now(), :a, now())")
+    people = text("select * from users order by id")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "c3f8a1d75e20")
+            a, b = (conn.scalar(text("insert into users (name, email, role, trained_auditor) values ('Fixture', :e, "
+                                     "'MA', false) returning id"), {"e": f"{x}@fixture-org.example"}) for x in "ab")
+            before = conn.execute(people).all()
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "e27b9c04f6a8")
+            conn.execute(row, {"v": 1, "p": a, "a": b})
+            assert conn.execute(people).all() == before
+        for values in ({"v": 2, "p": a, "a": b}, {"v": 2, "p": a, "a": a}, {"v": 1, "p": b, "a": a}):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(row, values)
+        with pytest.raises(NotImplementedError), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "c3f8a1d75e20")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "e27b9c04f6a8"
+            assert conn.scalar(text("select count(*) from connector_versions")) == 1
     finally:
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)

@@ -2112,3 +2112,41 @@ class VaultNoteProposal(Base):
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class ConnectorVersion(Base):
+    """One version of a connector's exact configuration and its two-person approval (MVP-4 slice 13; ADR 0011 (e);
+    R-130 A, R-153). ``config_json`` is the canonical configuration, holding the secret's name and never its value;
+    nothing writes to it after the proposal (a change is a new version). Approved by someone other than the proposer
+    (CHECK); at most one approved version per connector (partial unique index); ``superseded`` and ``revoked`` are
+    final. No module acts on an approval."""
+    __tablename__ = "connector_versions"
+    __table_args__ = (
+        UniqueConstraint("connector", "version", name="uq_connector_versions_version"),
+        CheckConstraint("status IN ('proposed', 'approved', 'superseded', 'revoked')",
+                        name="ck_connector_versions_status"),
+        CheckConstraint("version >= 1", name="ck_connector_versions_version"),
+        CheckConstraint("length(digest) = 64", name="ck_connector_versions_digest"),
+        CheckConstraint("approved_by_id <> proposed_by_id", name="ck_connector_versions_two_people"),
+        CheckConstraint("(status = 'proposed' AND approved_by_id IS NULL AND approved_at IS NULL AND "
+                        "ended_by_id IS NULL AND ended_at IS NULL) OR "
+                        "(status = 'approved' AND approved_by_id IS NOT NULL AND approved_at IS NOT NULL AND "
+                        "ended_by_id IS NULL AND ended_at IS NULL) OR "
+                        "(status IN ('superseded', 'revoked') AND approved_by_id IS NOT NULL AND "
+                        "approved_at IS NOT NULL AND ended_by_id IS NOT NULL AND ended_at IS NOT NULL)",
+                        name="ck_connector_versions_decision"),
+        Index("uq_connector_versions_approved", "connector", unique=True,
+              postgresql_where=text("status = 'approved'"), sqlite_where=text("status = 'approved'")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    connector: Mapped[str] = mapped_column(String(32))
+    version: Mapped[int]
+    config_json: Mapped[str] = mapped_column(Text)
+    digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    proposed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    proposed_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
