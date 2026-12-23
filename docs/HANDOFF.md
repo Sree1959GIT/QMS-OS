@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `04398a3` (pull request #91 merged 2026-12-23 08:53:36 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `17713ee` (pull request #90 merged 2026-12-23 11:40:55 UTC, read with `gh pr view
+  90`: MVP-4 slice 13, dual control for live connectors; **R-153 Accepted with it** (Admin, 2026-12-23); head
+  `71b97df`, whose tree is the same as `17713ee`'s; squash-merged; the pull request's CI run 51296084132, all eight
+  jobs `pass`; `main` run 51323336370 on `17713ee` `success` with `gh run view`, all eight jobs, `postgres` in 15 min
+  58 s), on top of `04398a3` (pull request #91 merged 2026-12-23 08:53:36 UTC, read with `gh pr view
   91`: `parse5` raised from 8.0.1 to 8.1.1 in the lockfile, with its dependency `entities` 8.1.0 to 9.0.0, for
   GHSA-wp8c-jm64-5g84, no application code changed; head `ff84167`, whose tree is the same as `04398a3`'s;
   squash-merged; the pull request's CI run 51116111749, all eight jobs `pass`; `main` run 51291423491 on `04398a3`
@@ -92,8 +96,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13` from `6c6ebec`, with `main` at `04398a3` merged in: MVP-4
-  slice 13, dual control for live connectors, pull request #90, not merged (R-153 Accepted).
+  progress: branch `ci/split-postgres` from `17713ee`: the CI job `postgres` split in two (*Next tasks*, item 31), not
+  merged. No slice is in progress.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -122,8 +126,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): built, pull request #90, not merged; R-153
-  Accepted (Admin, 2026-12-23); mode `test`, synthetic data only; not an exit item.**
+- **MVP-4 slice 13 (2026-12-22): merged as `17713ee` (pull request #90, 2026-12-23); R-153 Accepted (Admin,
+  2026-12-23); mode `test`, synthetic data only; not an exit item.**
   Scope and exit, quoted from ADR 0011:
   - Slice 13 (*Slices*, row 13, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Dual control for live
     connectors", decisions "R-130 A", source "[SPEC §3]". Exit: "A connector activation proposed by one account admin is
@@ -161,7 +165,7 @@ Each item says how it was verified.
 
   - Hand mutations (65, each applied alone in a copy of `apps/api` on D:; 61 on SQLite, 4 on PostgreSQL): **65 of 65
     caught**, one of them only after its test was strengthened (the locked rows not read afresh).
-  - The checks of single fields run on SQLite only in CI's `postgres` job, which is near its limit (item 31); a full
+  - The checks of single fields run on SQLite only in CI's `postgres` job, which was near its limit before the split (item 31); a full
     local run on PostgreSQL includes them.
   - Gates (2026-12-22, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`), run on the slice's last code commit `0be01f5`; copied here from
     the description of pull request #90. After it come only the merge of `main` (`04398a3`: the lockfile, the audit
@@ -2223,14 +2227,18 @@ Each item says how it was verified.
   tree of `bfd5c24`): all eight succeeded. `main` run 47849427196 (#100, `bfd5c24`): seven succeeded, `e2e` failed
   (the test server process ended with a segmentation fault during `proposals.spec.ts`; 4 later browser tests got
   connection refused; 6 passed); its re-run (attempt 2, 2026-12-07) passed all eight; cause: R-98 (below).
-- **Required status checks:** all eight jobs are required on `main` with the up-to-date rule (R-13; `frontend` and
+- **Required status checks:** eight checks are required on `main` with the up-to-date rule; `postgres` stands for the two
+  PostgreSQL parts, which are not required by name (R-13; `frontend` and
   `e2e` since 2026-10-22, R-71; ruleset 24295033, read from the GitHub public API `rules/branches/main`,
   2026-10-22). The ruleset also blocks deletion and force-pushes and requires pull requests and linear history;
   bypass settings are not visible through the public API.
 - **CI configuration:** `.github/workflows/ci.yml` runs on pull requests to `main`, pushes to `main` and manual
   runs, with `permissions: contents: read`, `persist-credentials: false`, actions pinned to full commit SHAs and
   Python dependencies held by `apps/api/constraints-ci.txt`. No secrets are used. `secret-scan` is gitleaks 8.30.1,
-  SHA-256-verified; `postgres` runs the whole suite on a pinned PostgreSQL 17.11 service container.
+  SHA-256-verified; the whole suite runs on PostgreSQL in two parallel parts, each with its own pinned
+  PostgreSQL 17.11 service container and a limit of 30 minutes: `postgres-tests` runs `tests/test_postgres.py`, and
+  `postgres-suite` runs every other test file (`--ignore=tests/test_postgres.py`, so a new file always runs there).
+  `postgres` always runs after them and passes only if both succeeded.
 - **First Linux install of the R-3 dependencies: verified (by step results).** CI runs on `ubuntu-24.04` with
   Python 3.12.10 passed step "Install" (`pip install -e ".[dev]" -c constraints-ci.txt`, pinned argon2-cffi,
   argon2-cffi-bindings, cffi and cryptography) and step "Test", whose modules import argon2 and cryptography
@@ -2549,13 +2557,16 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
-   - Splitting the CI job `postgres` (limit 30 minutes; do not raise it again): to be decided on further timings. It
+   - Splitting the CI job `postgres`: decided by the Admin on 2026-12-23 and built on `ci/split-postgres`, not merged
+     (*CI configuration* under *Verified state*). Before and after, `pytest --collect-only` lists the same 2658 tests
+     (835 and 1823), with none missing, new or in both parts. Do not raise the 30-minute limit. Before the split it
      took 22 min 32 s on pull request #90 and 15 min 14 s on pull request #91. Much of the difference is not the tests: the
      same tree took 21 min 22 s on pull request #88 and 15 min 51 s on `main` after it, 21 min 22 s on pull request #89
      and 15 min 48 s on `main` after it, and 15 min 14 s on pull request #91 and 21 min 21 s on `main` after it.
 32. Done: pull request #89 merged (`6c6ebec`; documentation only: R-152 shown Accepted, baseline `e0baacf`).
-33. Slice 13 (dual control for live connectors, R-130 A): built, R-153 Accepted (Admin, 2026-12-23); the Admin merges
-   pull request #90. Slice 14 is not started; what it must decide before any live use is under *Open decisions*.
+33. Done: pull request #90 merged (`17713ee`; MVP-4 slice 13, dual control for live connectors, R-130 A; R-153
+   Accepted, Admin, 2026-12-23), mode `test`, not an exit item; results under *Verified state*. Slice 14 is
+   not started; what it must decide before any live use is under *Open decisions*.
 34. Done: pull request #91 merged (`04398a3`; `parse5` 8.0.1 to 8.1.1). `pnpm audit --audit-level high` had failed the
    `frontend` job since GitHub reviewed GHSA-wp8c-jm64-5g84 (high) on 2026-12-21.
 
