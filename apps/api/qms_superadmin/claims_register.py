@@ -355,11 +355,13 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "not a legal opinion; Admin: kept as labelled, build-only exception (R-73), widened to the platform-build "
         "pattern at the installed version on 2026-10-21; platform builds not installed on a host are not checked "
         "there", "MVP-1 (admin web UI, slice 10)")
-    add(refs(("U", "- `pnpm audit --audit-level high` passed on 2026-12-17"),
+    add(refs(("U", "- `pnpm audit --audit-level high` passed on 2026-12-22"),
+             ("U", "- `pnpm audit --audit-level high` passed on 2026-12-17"),
              ("U", "- `pnpm audit` reported no known vulnerabilities on 2026-12-07"),
              ("U", "- `pnpm audit --audit-level high` reported no known vulnerabilities")),
         "pnpm audit reported no known high or critical vulnerabilities in the admin web UI packages", N,
-        "registry advisory data, 2026-12-17 (after vite 8.3.7; 8.3.3 had one critical advisory, development server "
+        "registry advisory data, 2026-12-22 (after parse5 8.1.1; 8.0.1 had one high advisory, tests only), "
+        "2026-12-17 (after vite 8.3.7; 8.3.3 had one critical advisory, development server "
         "only; two moderate semver advisories remain, lint tools only), 2026-12-07 (after eslint 10.15.0 and typescript-eslint 8.73.0; before them one "
         "critical and two high cross-spawn and two moderate minimatch advisories, lint tools only) and 2026-10-21 "
         "(after vite 8.3.3; 8.3.2 had one high and two moderate advisories, development server only); advisories "
