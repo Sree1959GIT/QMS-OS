@@ -9,8 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `6c6ebec` (pull request #89 merged 2026-12-18 03:05:30 UTC, read with `gh pr
-  view 89`: documentation only, R-152 shown Accepted, baseline `e0baacf`, slice 12 merged; head `0ec3b94`, whose tree
+- Baseline recorded here: `main` at `04398a3` (pull request #91 merged 2026-12-23 08:53:36 UTC, read with `gh pr view
+  91`: `parse5` raised from 8.0.1 to 8.1.1 in the lockfile, with its dependency `entities` 8.1.0 to 9.0.0, for
+  GHSA-wp8c-jm64-5g84, no application code changed; head `ff84167`, whose tree is the same as `04398a3`'s;
+  squash-merged; the pull request's CI run 51116111749, all eight jobs `pass`; `main` run 51291423491 on `04398a3`
+  `success` with `gh run view`, all eight jobs, `postgres` in 21 min 21 s), on top of `6c6ebec`
+  (pull request #89 merged 2026-12-18 03:05:30 UTC, read with `gh pr view 89`: documentation only, R-152 shown Accepted, baseline `e0baacf`, slice 12 merged; head `0ec3b94`, whose tree
   is the same as `6c6ebec`'s; squash-merged; the pull request's CI run 50112203096, all eight jobs `pass`; `main` run
   50214444893 on `6c6ebec` `success` with `gh run view`, all eight jobs, `postgres` in 15 min 48 s), on top of
   `e0baacf` (pull request #88 merged 2026-12-17 13:52:17 UTC, read with `gh pr
@@ -88,8 +92,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13` from `6c6ebec`: MVP-4 slice 13, dual control for live
-  connectors, built and not merged (R-153 Proposed).
+  progress: branch `feat/mvp4-slice13` from `6c6ebec`, with `main` at `04398a3` merged in: MVP-4
+  slice 13, dual control for live connectors, pull request #90, not merged (R-153 Accepted).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -118,8 +122,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): built, not merged; R-153 Proposed; mode `test`,
-  synthetic data only; not an exit item.**
+- **MVP-4 slice 13 (2026-12-22, on `feat/mvp4-slice13` from `6c6ebec`): built, pull request #90, not merged; R-153
+  Accepted (Admin, 2026-12-23); mode `test`, synthetic data only; not an exit item.**
   Scope and exit, quoted from ADR 0011:
   - Slice 13 (*Slices*, row 13, and the same row in *MVP-4 plan* in `docs/ROADMAP.md`): "Dual control for live
     connectors", decisions "R-130 A", source "[SPEC §3]". Exit: "A connector activation proposed by one account admin is
@@ -136,7 +140,7 @@ Each item says how it was verified.
   - Owed by the Admin? Nothing to build it on synthetic accounts: no image pull, model, AGPL-3.0 decision or live mail
     access. Two real account admins are needed for real use only.
   - Depends on slice 15 or 16? No. Slice 14 depends on this one.
-  - The Admin's six choices (2026-12-22, option A of each) and the details: R-153 (Proposed).
+  - The Admin's six choices (2026-12-22, option A of each) and the details: R-153 (Accepted).
   - Built: `qms_os/connectors/service.py` (the rules), `qms_os/api/connector_routes.py` (four routes, each on
     `account_admin`: a read, propose, approve, revoke), the table `connector_versions` (migration `e27b9c04f6a8`,
     additive, no trigger). No screen. No module reads an approval, so it activates nothing.
@@ -159,9 +163,22 @@ Each item says how it was verified.
     caught**, one of them only after its test was strengthened (the locked rows not read afresh).
   - The checks of single fields run on SQLite only in CI's `postgres` job, which is near its limit (item 31); a full
     local run on PostgreSQL includes them.
-  - Gates on the final commit: in the pull request's description.
-  - **Slice 14 must decide, before any live use (R-153):** a time limit for an approval; what happens to an approval
-    when the admin who approved it loses the role, and to a proposal when its proposer does.
+  - Gates (2026-12-22, `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`), run on the slice's last code commit `0be01f5`; copied here from
+    the description of pull request #90. After it come only the merge of `main` (`04398a3`: the lockfile, the audit
+    record and its claim) and documentation:
+    - ruff clean on `apps/api`; mypy clean on 156 files; housekeeping 0 findings.
+    - Frontend: lint, types, build, bundle check and licence check pass; 196 component tests pass (14 files).
+    - Browser tests: 18 passed (5.9 min).
+    - SQLite, full suite, each test file in its own process: 1780 passed, 39 skipped.
+    - PostgreSQL, full suite: `2656 passed, 2 skipped, 7 warnings in 3996.69s (1:06:36)`.
+    - gitleaks: no leaks in the four changed folders or in the branch's commits.
+    - Not run locally: Python 3.11 (CI only).
+  - CI on `0be01f5` (run 51103150853): seven of eight jobs `pass`, `postgres` in 22 min 32 s; `frontend` failed at the
+    dependency audit only (GHSA-wp8c-jm64-5g84, fixed by pull request #91). On pull request #91 `postgres` took
+    15 min 14 s.
+  - **Slice 14 must decide, before any live use (R-153):** (1) a time limit for an approval; (2) what happens to an
+    approval when the admin who approved it loses the role; (3) what happens to a proposal when its proposer loses the
+    role before it is approved (today it can still be approved).
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2388,8 +2405,8 @@ Each item says how it was verified.
   agent may no longer read the revision or its content becomes excluded; no route returns it and nothing is deleted
   (D-14).
 - **MVP-4 slice 13 (R-130 A):** the six choices ADR 0011 (e) leaves open are answered (Admin, 2026-12-22: option A of
-  each) and recorded, with the details, in **R-153 (Proposed)**, which waits for the Admin's acceptance. Left to slice
-  14, before any live use: a time limit for an approval, and what happens when an approving admin loses the role.
+  each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
+  use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2438,7 +2455,10 @@ Each item says how it was verified.
   ls-remote`, 2026-12-17). Also `docs/mvp4-slice11-accepted` (local; squash-merged as `9e0427f`, pull request #85; tip
   `482c421`, same tree) and `ci/postgres-timeout-30` (local; squash-merged as `42db830`, pull request #87; tip
   `921e089`, same tree) and `feat/mvp4-slice12` (local; squash-merged as `e0baacf`, pull request #88; tip `5b34406`,
-  same tree); none of the three is on GitHub with `git ls-remote`, 2026-12-17.
+  same tree); none of the three is on GitHub with `git ls-remote`, 2026-12-17. Also `docs/mvp4-slice12-accepted`
+  (local; squash-merged as `6c6ebec`, pull request #89; tip `0ec3b94`, same tree) and `fix/parse5-8.1.1` (local;
+  squash-merged as `04398a3`, pull request #91; tip `ff84167`, same tree); neither is on GitHub with `git ls-remote`,
+  2026-12-23.
   The upstreams of `feat/mvp4-slice1` to
   `feat/mvp4-slice4` and `docs/mvp4-plan` show `[gone]` with `git branch -vv` (2026-12-13). Delete only on the Admin's word
   (`git branch -D`, since they were squash-merged).
@@ -2529,12 +2549,15 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
-   - The CI job `postgres` took 21 min 22 s of its 30 minutes on pull request #88 (15 min 51 s on `main` after it). If
-     it climbs, split the suite next; do not raise the limit again.
+   - Splitting the CI job `postgres` (limit 30 minutes; do not raise it again): to be decided on further timings. It
+     took 22 min 32 s on pull request #90 and 15 min 14 s on pull request #91. Much of the difference is not the tests: the
+     same tree took 21 min 22 s on pull request #88 and 15 min 51 s on `main` after it, 21 min 22 s on pull request #89
+     and 15 min 48 s on `main` after it, and 15 min 14 s on pull request #91 and 21 min 21 s on `main` after it.
 32. Done: pull request #89 merged (`6c6ebec`; documentation only: R-152 shown Accepted, baseline `e0baacf`).
-33. Slice 13 (dual control for live connectors, R-130 A): built on `feat/mvp4-slice13`; the Admin reviews its pull
-   request and R-153. Slice 14 is not started; before any live use it must decide a time limit for a connector
-   approval and what happens when an approving admin loses the role (R-153).
+33. Slice 13 (dual control for live connectors, R-130 A): built, R-153 Accepted (Admin, 2026-12-23); the Admin merges
+   pull request #90. Slice 14 is not started; what it must decide before any live use is under *Open decisions*.
+34. Done: pull request #91 merged (`04398a3`; `parse5` 8.0.1 to 8.1.1). `pnpm audit --audit-level high` had failed the
+   `frontend` job since GitHub reviewed GHSA-wp8c-jm64-5g84 (high) on 2026-12-21.
 
 ## Binding design decisions
 
