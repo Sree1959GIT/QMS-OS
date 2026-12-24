@@ -362,11 +362,13 @@ items are placed by R-140. No dates. Slice 1 is merged (pull request #69, `fc23f
 | 16 | Hindsight evaluation (gated) | R-132 A | [SPEC] | Behind the slice 8 interface: K1 to K4 pass with Hindsight underneath, or the failure is recorded; C-106 verified or recorded as not. Starts only after authorised image pulls, an embedding model and R-27. Not an exit item |
 | 17 | MVP-4 exit evidence (`docs/MVP4-EXIT.md`) | R-125 A | [ROADMAP] | An evidence row per exit criterion and scope item with test names, the PostgreSQL runs, CI runs and what is not verified; the Admin decides |
 
-**Proposed, not approved (2026-12-23; `docs/adr/0012-organisation-structure-and-connection-approval.md`, R-154 to
+**Accepted, not started (Admin, 2026-12-24; `docs/adr/0012-organisation-structure-and-connection-approval.md`, R-154 to
 R-157):** a slice of its own before slice 14, called 13b, for the organisation structure (positions, reporting lines,
 dated holders, deputies, powers and time limits); then slice 14 in three parts: approval of technical connections by the
 position above (14a), Gmail against a local fake (14b) and the live test mailbox (14c, gated as R-131). Microsoft Graph
-is a later slice. None is an MVP-4 exit item, and none is started.
+is a later slice. The Admin chose option A for each of the ADR's seven choices; one of them adds a small slice after
+13b that splits IT and quality powers in the Admin role. R-130 and R-153 stay in force in the code until slice 14a
+replaces them. None is an MVP-4 exit item, and none is started.
 
 ## Not approved / out of scope
 

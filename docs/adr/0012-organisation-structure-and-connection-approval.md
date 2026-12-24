@@ -1,8 +1,10 @@
 # ADR 0012 — Organisation structure, approval of technical connections, and Gmail as the first live mail adapter
 
-- Status: **Proposed** (Claude Code, 2026-12-23, at the Admin's direction). Decisions R-154 to R-157 in
-  `docs/DECISIONS.md`, all Proposed. Nothing here is built, and no code may start before the Admin accepts it and
-  answers the open choices OC-1 to OC-7 below.
+- Status: **Accepted** (Admin, 2026-12-24, via pull request #93), with R-154 to R-157 in `docs/DECISIONS.md`. Proposed
+  by Claude Code on 2026-12-23, at the Admin's direction. The Admin answered OC-1 to OC-7 below with option A of each
+  and made two additions, to OC-5 and OC-7 (2026-12-24). Nothing here is built; each slice starts only on the Admin's
+  word.
+- **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them.
 - Related: `docs/DECISIONS.md` R-3, R-25, R-30, R-31, R-39 to R-42, R-56, R-57, R-101, R-127, R-128, R-130, R-131,
   R-142, R-143, R-153; `docs/adr/0003-auth-dev-identity.md`; `docs/adr/0011-mvp4-mail-memory-capa-and-drafts.md`
   (e) and (f); `docs/SPECIFICATION.md` section 3 (line 51: staff directory with title and absence/delegates; line 53:
@@ -82,6 +84,13 @@ Its own slice, before slice 14; called **slice 13b** here.
 - **Time limits.** Each approving step has a time limit, set for the organisation and optionally for one position.
   *Detail:* the code holds only the allowed range, never a silent default: until the organisation has saved its
   limits, a proposal is refused (`limits_not_set`).
+- **Working days** (Admin, 2026-12-24). Each organisation sets its own working week and its own holidays, and every
+  limit in working days is counted with them. *Details:* they are set, approved and audited like the time limits; until
+  a working week is saved, a proposal is refused (`limits_not_set`); a proposal keeps the working week and holidays it
+  started with, so a later change moves no running limit. Today the code knows only Monday to Friday
+  (`apps/api/qms_os/rules/calendar.py:21-22`), and only the synthetic fixture writes holidays
+  (`apps/api/qms_os/fixtures.py:74-75`). Whether the audit calendar follows the organisation's working week too is
+  settled in slice 13b's own entry.
 - **Audit.** Every change, refusals included, writes an audit event with ids and never a name (R-42).
 
 ## (2) Who proposes and who approves a technical connection (R-155)
@@ -125,6 +134,10 @@ Two examples, both synthetic:
   escalation of a paused connector; the holder who resumes it may not be its proposer; a pause before first use blocks
   activation, and the use limit keeps running. If the approving position is vacant or closed, or the proposer
   now holds it, the connector stays paused; the way out is a new version, which gets a new route.
+- **The holder may confirm a deputy's approval** (Admin, 2026-12-24) before the deputy's term ends, on the same digest,
+  with a fresh step-up and never as the proposer. Then the connector does not pause. *Details:* from the confirmation
+  on, the holder counts as the approver, so the connector pauses if the holder later loses authority; a confirmation is
+  refused where an approval by that person would be; it gives no extra time to use the approval; it is audited.
 - **The proposer loses the right to propose before approval:** the proposal is **void**, for good. Losing it after
   approval changes nothing.
 - **How it is noticed** (*detail*): the change that removes the right ends or pauses what depends on it in the same
@@ -159,8 +172,9 @@ What Google's and Microsoft's own pages say (read 2026-12-23; nothing was tested
 ## Exactly what changes in R-130 and R-153
 
 Both entries stay as worded. They get one cross-reference each, no other edit. The project has no written rule on this;
-the precedent is R-64, whose row names the decisions that superseded it in part. The changes take effect only when
-R-155 and R-156 are Accepted, and in the code only when slice 14 is built.
+the precedent is R-64, whose row names the decisions that superseded it in part. **R-130 and R-153 stay in force in the
+code until slice 14a replaces them** (Admin, 2026-12-24): until then, two different account admins propose and approve,
+and nothing reads an approval.
 
 | R-130, option A | After R-155 and R-156 |
 |---|---|
@@ -189,7 +203,9 @@ R-155 and R-156 are Accepted, and in the code only when slice 14 is built.
 
 R-131 is not changed; R-157 answers its first owed item (which mail backend).
 
-## Open choices for the Admin
+## Choices, answered: option A of each (Admin, 2026-12-24)
+
+The options stay as they were offered, so that the reasons can be read later.
 
 **OC-1. A proposer with nobody above.**
 - **A.** The topmost position can approve but not propose; nor can the person holding it, in any other position. If
@@ -225,6 +241,10 @@ senior enough to decide who approves.
 **Recommendation: A**, after slice 13b and not inside it. With OC-1 and OC-2 at A, the smallest organisation needs
 three people: an IT admin, an org admin (who may also be the quality representative) and the managing director.
 
+**To decide in that slice (Admin, 2026-12-24):** today one org admin alone can make someone else Quality Manager (`MA`)
+or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`). Whether that needs a second person, and who, is
+decided there.
+
 **OC-4. Vacant positions.**
 - **A.** Passed over at once, with an audit event, when there is neither a holder nor a current deputy, or when the
   only one is refused (`self`, `reports_to_proposer`). If nobody is left above, the proposal lapses.
@@ -243,6 +263,9 @@ three people: an IT admin, an org admin (who may also be the quality representat
 **Recommendation: A.** Working days keep a proposal from passing by over a weekend. C can be added later without
 changing A.
 
+**Addition (Admin, 2026-12-24):** each organisation sets its own working week and holidays, and working-day limits use
+them. See *(1) Organisation structure*, *Working days*.
+
 **OC-6. Connectors approved under the old rule.**
 - **A.** Not carried over. When slice 14 is installed, a version without a route is never usable, whatever its status;
   its row stays as history, and the configuration is proposed again.
@@ -258,17 +281,20 @@ changing A.
 **Recommendation: A.** It is what the rule says, and the returning holder sees what was approved. The price is a pause
 after each such absence unless the holder acts.
 
+**Addition (Admin, 2026-12-24):** the position's holder may confirm the deputy's approval before the deputy's term ends;
+then the connector does not pause. See *(3) When somebody loses the right*.
+
 ## Changes for the organisation slice (13b)
 
 Mode `test`, synthetic data only, not an MVP-4 exit item. It changes no connector rule.
 
 | Area | Change |
 |---|---|
-| Data | New tables, additive (R-14, R-63): `org_positions` (title, department, active, own time limit; one topmost by a partial unique index), `org_reporting_lines` (position, position above, from, ended; not itself, by a CHECK; one current line by a partial unique index), `org_position_holders` and `org_position_deputies` (person, from, to), `org_position_powers` (position, propose or approve, kind, from, ended), `org_structure` (one row: version number, the two limits, empty until set) and `org_structure_changes` (the exact change, digest, proposer, decision). No row is deleted; triggers refuse edits to closed history (as R-52). `delegations` stays as it is |
-| API | `GET /api/v1/org/structure` and its history (org admin; the topmost holder; a holder sees their own line); propose, approve and reject a change; end a holding or a power at once; the limits. Every write needs a fresh step-up. A new access level: the current holder of a position. The CLI: first structure, first holder, changes to the topmost position |
+| Data | New tables, additive (R-14, R-63): `org_positions` (title, department, active, own time limit; one topmost by a partial unique index), `org_reporting_lines` (position, position above, from, ended; not itself, by a CHECK; one current line by a partial unique index), `org_position_holders` and `org_position_deputies` (person, from, to), `org_position_powers` (position, propose or approve, kind, from, ended), `org_structure` (one row: version number, the two limits and the working week, empty until set) and `org_structure_changes` (the exact change, digest, proposer, decision). No row is deleted; triggers refuse edits to closed history (as R-52). `delegations` stays as it is. The existing `holidays` table holds the organisation's holidays |
+| API | `GET /api/v1/org/structure` and its history (org admin; the topmost holder; a holder sees their own line); propose, approve and reject a change; end a holding or a power at once; the limits, the working week and the holidays. Every write needs a fresh step-up. A new access level: the current holder of a position. The CLI: first structure, first holder, changes to the topmost position |
 | Rules | One module answers three questions, with no other effect: who is above; who holds or stands in on a date; may this person propose or approve this kind. Deactivating a person ends nothing silently: their positions count as vacant and are listed |
-| Screens | The structure as an indented list; one position with its holder, deputies, powers and history; a change form; review of a change with its full digest (as R-123); the limits |
-| Tests | Loops of one, two and many positions refused; two changes at once that would make a loop (PostgreSQL); one topmost; overlapping holders refused; dates at their first and last moment; history unchanged; each part of OC-2's rule; every event present and without a name; no title in the code (scan); a position gives no read and no quality approval; screens; hand mutations of each refusal |
+| Screens | The structure as an indented list; one position with its holder, deputies, powers and history; a change form; review of a change with its full digest (as R-123); the limits, the working week and the holidays |
+| Tests | Loops of one, two and many positions refused; two changes at once that would make a loop (PostgreSQL); one topmost; overlapping holders refused; dates at their first and last moment; working weeks other than Monday to Friday, and holidays, counted; no working week saved is refused; history unchanged; each part of OC-2's rule; every event present and without a name; no title in the code (scan); a position gives no read and no quality approval; screens; hand mutations of each refusal |
 | Reviews | `access-segregation` also lists vacant positions, people who hold several, and combinations that must never happen |
 
 ## Changes for slice 14
@@ -278,12 +304,12 @@ mailbox, which starts only after everything the Admin owes and a separate author
 
 | Area | Change |
 |---|---|
-| Data (14a) | `connector_versions` gets the proposer's position, the approving position, whether a deputy acted, the use limit and the time of activation; new statuses `rejected`, `lapsed` and `void` (the CHECKs are replaced, as in migration `b84d2f6a1c93`). New tables: `connector_approval_steps` (the fixed route, each step's start, limit and outcome) and `connector_pauses` (why, since when, resumed by whom) |
+| Data (14a) | `connector_versions` gets the proposer's position, the approving position, whether a deputy acted, which holder confirmed it and when, the use limit and the time of activation; new statuses `rejected`, `lapsed` and `void` (the CHECKs are replaced, as in migration `b84d2f6a1c93`). New tables: `connector_approval_steps` (the fixed route with its working week and holidays, each step's start, limit and outcome) and `connector_pauses` (why, since when, resumed by whom) |
 | Data (14b) | None expected beyond provider `gmail`; mail originals, cursors and batches exist (R-126, R-143) |
-| API (14a) | Propose names the proposer's position; approve, reject and resume are for the position whose turn it is; the approver reads the version they must decide; activate, for an IT admin; a list of what waits for me. Losing `account_admin`, a disabled account and a deactivated person void or pause in the same transaction. An operator command records steps that ran out; the rules never depend on it having run |
+| API (14a) | Propose names the proposer's position; approve, reject and resume are for the position whose turn it is; confirming a deputy's approval is for that position's holder; the approver reads the version they must decide; activate, for an IT admin; a list of what waits for me. Losing `account_admin`, a disabled account and a deactivated person void or pause in the same transaction. An operator command records steps that ran out; the rules never depend on it having run |
 | API (14b, 14c) | The Gmail adapter behind `MailProvider`; `MailProviderRegistry` takes it in mode `test` only against the fake, and in mode `live` only with an activated, unpaused approval of the same digest, checked before every sync |
-| Screens (14a) | For the IT admin: connectors, versions, the route and whose turn it is, activate, revoke. For an approver: what waits for me, the exact configuration, the full digest, approve or reject, resume |
-| Tests (14a) | Each row of the two tables above; both example organisations; every way to be the proposer in disguise (deputy, second position, promotion, a deputy from below); each limit just before and just after; a late check gives no extra time; no path approves without a person; every way to lose authority, including lost and regained between two checks; approval, escalation and loss of authority at the same moment (PostgreSQL); old versions unusable |
+| Screens (14a) | For the IT admin: connectors, versions, the route and whose turn it is, activate, revoke. For an approver: what waits for me, the exact configuration, the full digest, approve or reject, resume; for a holder, the deputies' approvals to confirm and when each term ends |
+| Tests (14a) | Each row of the two tables above; both example organisations; every way to be the proposer in disguise (deputy, second position, promotion, a deputy from below); each limit just before and just after; a late check gives no extra time; a changed working week or holiday moves no running limit; a deputy's approval confirmed before the term ends does not pause, one confirmed too late, by the proposer or on another digest is refused; no path approves without a person; every way to lose authority, including lost and regained between two checks; approval, escalation and loss of authority at the same moment (PostgreSQL); old versions unusable |
 | Tests (14b) | M1 to M3 against the fake; an expired `historyId` gives a full sync; rate limits, outages and wrong answers; read-only calls only; no network but the fake's local address; no secret in a log, response or audit event; a paused connector fetches nothing and catches up afterwards |
 
 **To settle in slice 14's own R-entry:** how Gmail labels meet the folders of a mailbox scope (R-142), since one message
