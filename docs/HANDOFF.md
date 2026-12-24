@@ -174,7 +174,19 @@ Each item says how it was verified.
 
   - Existing tests changed because they relied on the old rules: `test_connectors.py` (two account admins), the
     connector races in `test_postgres.py`, and the structure and quality-role tests, whose limits now need a time zone.
-  - @@CHECKS@@
+  - Local checks (2026-12-24): whole SQLite suite 2,104 passed, 39 skipped (they need PostgreSQL); component tests 251;
+    browser tests 20; ruff, mypy, tsc, eslint, build, bundle, licences, image digests, gitleaks (`apps`, `docs`) and
+    housekeeping clean; `pnpm audit --audit-level high` passes (2 moderate findings). The whole suite on PostgreSQL runs
+    in the pull request's checks only.
+  - Hand mutations: 68 on SQLite, all caught, 5 of them only after five tests were added; 6 on PostgreSQL, 3 caught. The
+    other 3 change nothing that can be seen, because the first lock of an action already settles every open version with
+    fresh rows at the present time: no second lock on the versions, the clock read before the lock, one step read
+    without refreshing it.
+  - Found by a race test on PostgreSQL and fixed: `settle` locked only the open versions while a connector action locks
+    all of them, so a change of a sign-in account at the same moment could end in a deadlock, which the database breaks
+    off with an error. Every version is now locked in one order
+    (`test_every_change_of_a_right_locks_the_ended_versions_too`). The first run of the pull request's checks failed on
+    five tests that listed the session's hints without the new one; they are updated.
   - Not done: slices 14b and 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. Three open
     choices are in R-160.
 - **MVP-4 slice 13c (2026-12-24): merged as `caa1a8f` (pull request #95); R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and

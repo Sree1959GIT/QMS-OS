@@ -51,6 +51,7 @@ from qms_os.models import (
     ConnectorApprovalStep,
     ConnectorPause,
     ConnectorVersion,
+    OrgPosition,
     OrgPositionPower,
     OrgStructure,
     User,
@@ -299,6 +300,21 @@ def test_ending_the_holding_below_the_proposer_does_not_open_the_way(nx, now):
     assert nx.done("approve", two, BELOW)["approved_as_deputy"] is True
 
 
+def test_moving_the_position_away_from_under_the_proposer_does_not_open_the_way(nx, now):
+    nx.deputise("c", BELOW, "2026-03-31")
+    v = nx.propose()
+    now.to(2026, 3, 3, 10)
+    nx.change("move_position", position_id=nx.pos("u"), above_id=nx.pos("t"))
+    refused(nx.act("approve", v, BELOW), 403, "reports_to_proposer")
+    assert nx.done("approve", nx.propose(), BELOW)["approved_as_deputy"] is True
+
+
+def test_a_person_two_levels_below_the_proposer_does_not_approve(make, now):
+    nx = make([*BIGGER, place("w", "u", OTHER)])
+    nx.deputise("c", OTHER, "2026-03-31")
+    refused(nx.act("approve", nx.propose(), OTHER), 403, "reports_to_proposer")
+
+
 def test_somebody_put_below_the_proposer_afterwards_does_not_approve(nx, now):
     v = nx.propose()
     now.to(2026, 3, 3, 10)
@@ -415,6 +431,33 @@ def test_a_deputy_keeps_the_turn_when_the_holder_cannot_decide(nx, now):
     assert nx.turn(v) == nx.pos("c")
     nx.account(OTHER, False)
     assert nx.turn(v) == nx.pos("t")
+
+
+def test_a_person_or_a_position_that_is_closed_decides_nothing_whatever_else_was_left_open(nx, now):
+    """The services end a person's sign-in first and a position's powers with it; the rule does not rely on that."""
+    v = nx.propose()
+    for model, key in ((User, nx.users[CHIEF]), (OrgPosition, nx.pos("c"))):
+        with nx.db() as s:
+            row = s.get(model, key)
+            if model is User:
+                row.active = False
+            else:
+                row.closed_at = now()
+            s.flush()
+            stored = s.scalar(select(ConnectorVersion).where(ConnectorVersion.version == v["version"]))
+            assert A.Org(s).deciders(stored, nx.pos("c"), now()) == {}
+            s.rollback()
+
+
+def test_a_step_ends_when_its_holder_lost_the_sign_in_and_not_at_an_earlier_change(nx, now):
+    v = nx.propose()
+    now.to(2026, 3, 3, 10)
+    nx.end("holding", "u")                                   # a change elsewhere: the step was looked at and ran on
+    now.to(2026, 3, 3, 12)
+    nx.account(CHIEF, False)
+    first, second = nx.see(v)["steps"]
+    assert (first["outcome"], when(first["ended_at"])) == ("passed_over", datetime(2026, 3, 3, 12, tzinfo=UTC))
+    assert when(second["started_at"]) == datetime(2026, 3, 3, 12, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("account", ["none", "invited"])
@@ -939,6 +982,14 @@ def test_an_approver_reads_exactly_what_they_decide_and_nobody_else_does(nx, now
         assert nx.api.as_(who).get(ADMIN_BASE).status_code == 403
     now.at = FIRST_DUE
     assert nx.waiting(CHIEF)["decide"] == [] and [x["version"] for x in nx.waiting(TOP)["decide"]] == [1]
+
+
+def test_the_session_hints_at_the_list_for_those_who_may_find_something_there(nx, now):
+    def hint(who: str) -> bool:
+        return nx.as_(who).get("/api/v1/auth/session").json()["hints"]["connection_approver"]
+    assert [hint(w) for w in (CHIEF, TOP, OTHER, ORG)] == [True, True, False, False]
+    nx.deputise("c", OTHER, "2026-03-31")
+    assert hint(OTHER) is True
 
 
 def test_every_new_action_needs_a_fresh_step_up_and_a_person(nx, now):

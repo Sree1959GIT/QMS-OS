@@ -382,13 +382,16 @@ def record(s: Session, v: ConnectorVersion, found: Found, at: datetime) -> None:
 
 
 def settle(s: Session) -> int:
-    """Locks every open version, in the order of their ids, and records how each one stands now; returns how many there
-    are. Called around every change that can give or take a right, by every connector action, and by the operator's
-    command. It takes no other lock, so it comes last in every lock order (structure, person, sign-in account, this)."""
+    """Locks the versions and records how each open one stands now; returns how many are open. Called around every
+    change that can give or take a right, by every connector action, and by the operator's command. It takes no other
+    lock, so it comes last in every lock order (structure, person, sign-in account, this).
+
+    It locks every version, ended ones too, in the order of their ids: whoever locks only the open ones first and the
+    others later can block somebody who saw another version open."""
     s.flush()
-    rows = list(s.scalars(select(ConnectorVersion).where(
-        ConnectorVersion.proposer_position_id.is_not(None), ConnectorVersion.status.in_((PROPOSED, APPROVED)))
-        .order_by(ConnectorVersion.id).with_for_update().execution_options(populate_existing=True)))
+    rows = [v for v in s.scalars(select(ConnectorVersion).order_by(ConnectorVersion.id).with_for_update()
+                                 .execution_options(populate_existing=True))
+            if v.proposer_position_id is not None and v.status in (PROPOSED, APPROVED)]
     if rows:
         org, at = Org(s), utcnow()
         for v in rows:

@@ -778,6 +778,22 @@ def test_a_resumption_and_a_revocation_at_the_same_moment(engine, monkeypatch):
     assert (second, _stands(maker)) == ("wrong_state", ["revoked"])
 
 
+def test_every_change_of_a_right_locks_the_ended_versions_too(engine, monkeypatch):
+    """Else a connector action, which locks them all, and a change of an account could each wait for the other."""
+    from qms_os.connectors import authority as CA
+    from qms_os.connectors import service as CS
+    from qms_os.models import ConnectorVersion
+
+    _, maker, ids, _, _ = _connections(engine, monkeypatch)
+    with maker() as s:
+        s.info["actor_kind"] = "human"
+        CS.revoke(s, s.get(User, ids["it_head"]), "mail", 1)
+        s.commit()
+    with maker() as one, maker() as two:
+        assert CA.settle(one) == 1                               # only version 2 is still open
+        assert list(two.scalars(select(ConnectorVersion.id).with_for_update(skip_locked=True))) == []
+
+
 def test_accounts_and_decisions_from_every_side_never_block_each_other(engine, monkeypatch):
     """Lock order: structure, person, sign-in account, connector versions last. Many changes at once, none is stopped by
     the database, and nothing is approved twice."""
