@@ -2,7 +2,7 @@
 // R-160), in the browser against the production build, three signed-in people. The IT admin proposes for a position of
 // their own; the holder above finds it under "Waiting for me" and approves the exact digest; the IT admin puts it into
 // use; when the approver's position loses the power, it pauses, and the person whose power is given back approves it
-// again. Synthetic mail connector in mode test: nothing is fetched. Runs after structure.spec.ts on the same server.
+// again. Provider gmail in mode test, with synthetic names: nothing is fetched. Runs after structure.spec.ts on the same server.
 import { expect, test } from "@playwright/test";
 
 import { done, HEX64, open, person, type Person, press, reload, setUp, setUpOk } from "./people";
@@ -51,12 +51,13 @@ test("a technical connection is approved up the reporting line, put into use, pa
   await open(it, "Technical connections", "Connectors");
   const connectors = it.page.getByRole("region", { name: "Connectors" });
   const form = connectors.getByRole("form", { name: "Propose a connection" });
+  await form.getByLabel("Provider").selectOption("gmail");
   await form.getByLabel("Mailbox").fill("intake@fixture-org.example");
   await form.getByLabel("Hosts it may reach").fill("imap.fixture-mail.example");
   await form.getByLabel("Name of the secret, never its value").fill("test-mail-secret");
   const sent = await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("status"));
   expect(sent.at(-1)?.body).toMatchObject({ position_id: place, expected_version: 0, configuration: { mode: "test",
-    scopes: ["mail-read"] } });
+    provider: "gmail", scopes: ["gmail.readonly"] } });
   const one = connectors.getByRole("article", { name: "mail version 1" });
   await expect(one).toContainText("waiting for approval");
   await expect(one.getByRole("row", { name: new RegExp(`^Head ${label} 3 `) })).toContainText("has the turn");

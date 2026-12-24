@@ -2,8 +2,8 @@
 
 - Status: **Accepted** (Admin, 2026-12-24, via pull request #93), with R-154 to R-157 in `docs/DECISIONS.md`. Proposed
   by Claude Code on 2026-12-23, at the Admin's direction. The Admin answered OC-1 to OC-7 below with option A of each
-  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b and 13c are built and merged; slice 14a is built,
-  in R-160 (Proposed). Each slice starts only on the Admin's word.
+  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b and 13c are built and merged; slices 14a and
+  14b are built, in R-160 and R-161 (both Proposed). Each slice starts only on the Admin's word.
 - **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them,
   that is until its pull request is merged.
 - Related: `docs/DECISIONS.md` R-3, R-25, R-30, R-31, R-39 to R-42, R-56, R-57, R-101, R-127, R-128, R-130, R-131,
@@ -401,6 +401,18 @@ waiting; approvers get a list of what waits for them, and e-mail reminders come 
 | API | `GET /api/v1/admin/connectors/{connector}` and `POST …/versions`, `…/activate`, `…/revoke` for the IT admin; `GET /api/v1/connections` and `POST …/approve`, `…/reject`, `…/confirm`, `…/resume`, `…/revoke` for the approver, who needs no admin permission. The old approval route for account admins is gone |
 | Operator | `python -m qms_os.connectors record` writes down steps that ran out |
 | Screens | *Connectors* and *Waiting for me*; the time zone on *Time limits and holidays* |
+
+**Slice 14b as built (2026-12-24).** What was chosen while building is in R-161 (Proposed), each point marked *detail* or
+*open choice*. No migration and no new route.
+
+| Area | Change |
+|---|---|
+| Adapter | `apps/api/qms_os/mail/gmail.py`: `GmailProvider` behind `MailProvider`, mode `test`, `GET` only, to `127.0.0.1` only, no credential. The fake is a test file, `apps/api/tests/gmail_fake.py` |
+| Approval | `apps/api/qms_os/connectors/gate.py`: whether this provider may be used for this mailbox now; `services/mail_sync.py` asks before the provider is contacted, before every page and at the commit |
+| Labels | A scope must cover every place a message is in; a label change is not a new revision |
+| Proposal and screen | Provider `gmail` with the scope `gmail.readonly`; *Connectors* lets the IT admin choose the provider |
+
+The first two points of *To settle* above are answered there; the `.example` limits and the token stay for slice 14c.
 
 **Still owed by the Admin for 14c (R-131):** the app registration in the organisation's Google Workspace; the dedicated
 test mailbox with synthetic messages; where the token is kept, outside the repository and every log; Google's terms

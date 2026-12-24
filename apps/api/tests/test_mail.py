@@ -197,6 +197,10 @@ ALLOWED_QMS = {"qms_os.mail", "qms_os.mail.fixtures", "qms_os.mail.parser", "qms
 ALLOWED_QMS_PROVIDER = ALLOWED_QMS | {"qms_os.providers.contract", "qms_os.providers.registry", "qms_os.policy"}
 # MVP-4 slice 4 (R-129 A, R-144): the rules mail-facts/1 read a parsed message only; their QMS import is the parser
 ALLOWED_QMS_FACTS = {"qms_os.mail.parser"}
+# MVP-4 slice 14b (R-157, R-161): the Gmail adapter is the one module of the package that opens a connection, to
+# 127.0.0.1 only; what it sends and where to is tested in tests/test_gmail_adapter.py
+ALLOWED_QMS_GMAIL = {"qms_os.mail", "qms_os.mail.provider", "qms_os.evidence.contract"}
+ALLOWED_STDLIB_GMAIL = {"http.client", "socket"}
 
 
 def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
@@ -204,13 +208,14 @@ def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
     approval, release, signature or send (R-108, R-129): its only QMS imports are listed in ``ALLOWED_QMS``."""
     files = sorted(MAIL_PACKAGE.glob("*.py"))
     assert {f.name for f in files} == {"__init__.py", "__main__.py", "facts.py", "fixtures.py", "parser.py",
-                                       "provider.py"}
+                                       "provider.py", "gmail.py"}
     for f in files:
         names = _imports(f, "qms_os.mail")
         bad = [n for n in names if any(n == m or n.startswith(m + ".") for m in FORBIDDEN_STDLIB)]
-        assert not bad, f"{f.name}: {bad}"
+        assert set(bad) == (ALLOWED_STDLIB_GMAIL if f.name == "gmail.py" else set()), f"{f.name}: {bad}"
         qms = {n for n in names if n.startswith("qms_os")} - {"qms_os.mail"}
-        allowed_here = {"provider.py": ALLOWED_QMS_PROVIDER, "facts.py": ALLOWED_QMS_FACTS}.get(f.name, ALLOWED_QMS)
+        allowed_here = {"provider.py": ALLOWED_QMS_PROVIDER, "facts.py": ALLOWED_QMS_FACTS,
+                        "gmail.py": ALLOWED_QMS_GMAIL}.get(f.name, ALLOWED_QMS)
         assert qms <= allowed_here, f"{f.name}: {sorted(qms - allowed_here)}"
     # transitively: importing the parser and fixtures loads no QMS service, route, workflow, auth service or channel
     code = ("import sys, qms_os.mail.parser, qms_os.mail.fixtures; "

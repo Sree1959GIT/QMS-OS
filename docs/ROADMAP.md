@@ -375,8 +375,10 @@ mode `test`, synthetic data only; R-159 Accepted): four more kinds of change, tw
 `c3d80b5f2e17`. **Slice 14a is built on `feat/mvp4-slice14a`, not merged** (mode `test`, synthetic data only; R-160
 Proposed): a technical connection is approved up the reporting line with time limits, escalation, lapse, pause and
 re-approval, on one time zone per organisation; ten routes, two screens, migration `d94e6a2b7f18`; results in
-`docs/HANDOFF.md`. R-130 and R-153 stay in force until it is merged. None is an MVP-4 exit item; slices 14b and 14c are
-not started on this branch.
+`docs/HANDOFF.md`. R-130 and R-153 stay in force until it is merged. **Slice 14b is built on
+`feat/mvp4-slice14b`, which contains 14a, not merged** (mode `test`, against a local fake only; R-161 Proposed): the
+Gmail adapter behind `MailProvider`, and a mail sync that fetches only through an approved connection in use. None is
+an MVP-4 exit item; slice 14c is not started and waits for what the Admin owes (R-131).
 
 ## Not approved / out of scope
 

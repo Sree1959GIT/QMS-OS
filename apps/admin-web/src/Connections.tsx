@@ -118,19 +118,22 @@ function Action({ v, name, base, action, digest = true, reason = false, busy, ac
   );
 }
 
+/** Each provider with its one scope, read-only. Both are synthetic: nothing outside this computer is reached. */
+const PROVIDERS: Record<string, string> = { "sim-mail": "mail-read", gmail: "gmail.readonly" };
 const list = (text: string) => text.split(/[\s,]+/).filter((x) => x !== "");
 
 function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: boolean; act: Act;
   onDone: (message: string) => void }) {
   const last = overview.versions.at(-1)?.configuration;
   const [position, setPosition] = useState(String(overview.my_positions[0]?.id ?? ""));
+  const [provider, setProvider] = useState(last?.provider ?? "sim-mail");
   const [mailbox, setMailbox] = useState(last?.mailbox ?? "");
   const [hosts, setHosts] = useState(last?.egress_hosts.join(", ") ?? "");
   const [secret, setSecret] = useState(last?.secret_ref ?? "");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const configuration: Config = { provider: "sim-mail", mode: "test", mailbox, scopes: ["mail-read"],
+    const configuration: Config = { provider, mode: "test", mailbox, scopes: [PROVIDERS[provider] ?? ""],
       egress_hosts: list(hosts), secret_ref: secret };
     if (await act(() => post(`${ADMIN}/versions`, { position_id: Number(position),
       expected_version: overview.latest_version, configuration }))) {
@@ -140,9 +143,12 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
   return (
     <form aria-label="Propose a connection" onSubmit={(e) => void submit(e)}>
       <h3>Propose version {overview.latest_version + 1}</h3>
-      <p>Provider sim-mail, mode test, read-only (scope mail-read). A new proposal ends one that still waits.</p>
+      <p>Mode test, read-only (scope {PROVIDERS[provider]}). Gmail is a fake on this computer. A new proposal ends one
+        that still waits.</p>
       <Select label="For your position" value={position} onChange={setPosition}
         options={overview.my_positions.map((p) => ({ value: String(p.id), text: p.title }))} />
+      <Select label="Provider" value={provider} onChange={setProvider}
+        options={Object.keys(PROVIDERS).map((p) => ({ value: p, text: p }))} />
       <label>Mailbox<input required value={mailbox} onChange={(e) => setMailbox(e.target.value)} /></label>
       <label>Hosts it may reach<input required value={hosts} onChange={(e) => setHosts(e.target.value)} /></label>
       <label>Name of the secret, never its value
