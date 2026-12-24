@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth.service import ACCOUNT_ADMIN, find_user, locked_person
+from ..connectors.authority import changing_rights
 from ..models import (
     Department,
     Holiday,
@@ -168,10 +169,11 @@ def set_holder(s: Session, email: str) -> User:
     if current is not None and current.person_id == u.id:
         raise RuleViolation("that person already holds the topmost position")
     S.not_elsewhere(s, u.id)
-    if current is not None:
-        current.closed_at = at
-        s.flush()
-    S.add_holding(s, top.id, u.id, at, None)
+    with changing_rights(s):
+        if current is not None:
+            current.closed_at = at
+            s.flush()
+        S.add_holding(s, top.id, u.id, at, None)
     _done(s, row, top.id, "holder", person_id=u.id, ended_holding_id=current.id if current is not None else None)
     return u
 
@@ -181,21 +183,22 @@ def end_holder(s: Session) -> None:
     current = S._held_now(s, top.id, at)
     if current is None:
         raise RuleViolation("the topmost position has no holder")
-    current.closed_at = at
+    with changing_rights(s):
+        current.closed_at = at
     _done(s, row, top.id, "holder_ended", ended_holding_id=current.id)
 
 
 def add_deputy(s: Session, email: str, starts_on: str | None, ends_on: str) -> User:
     row, top, at = _top(s)
     u = _person(s, email)
-    start, end = S.period(None if starts_on is None else S.day(starts_on, "from"), S.day(ends_on, "to"), at)
+    start, end = S.period(s, None if starts_on is None else S.day(starts_on, "from"), S.day(ends_on, "to"), at)
     assert end is not None
     if any(d.person_id == u.id for model in (S.OrgPositionHolder, OrgPositionDeputy)
            for d in S.overlapping(s, model, top.id, start, end)):
         raise RuleViolation("that person already holds or stands in for the topmost position in that period")
     d = OrgPositionDeputy(position_id=top.id, person_id=u.id, starts_at=start, ends_at=end)
-    s.add(d)
-    s.flush()
+    with changing_rights(s):
+        s.add(d)
     _done(s, row, top.id, "deputy", person_id=u.id, deputy_id=d.id)
     return u
 
@@ -208,8 +211,9 @@ def end_deputy(s: Session, email: str) -> User:
                                   if d.person_id == u.id]
     if u is None or not terms:
         raise RuleViolation("that person is not a deputy of the topmost position")
-    for d in terms:
-        d.closed_at = at
+    with changing_rights(s):
+        for d in terms:
+            d.closed_at = at
     _done(s, row, top.id, "deputy_ended", person_id=u.id, deputy_ids=[d.id for d in terms])
     return u
 
@@ -230,10 +234,11 @@ def set_approval_power(s: Session, on: bool) -> None:
     if on == (current is not None):
         raise RuleViolation("the topmost position already has that power" if on
                             else "the topmost position does not have that power")
-    if current is not None:
-        current.closed_at = at
-    else:
-        s.add(OrgPositionPower(position_id=top.id, action=R.APPROVE, kind=R.TECHNICAL_CONNECTION, starts_at=at))
+    with changing_rights(s):
+        if current is not None:
+            current.closed_at = at
+        else:
+            s.add(OrgPositionPower(position_id=top.id, action=R.APPROVE, kind=R.TECHNICAL_CONNECTION, starts_at=at))
     _done(s, row, top.id, "power" if on else "power_ended")
 
 
@@ -247,17 +252,18 @@ def new_topmost(s: Session, title: str, email: str) -> OrgPosition:
         OrgPositionPower.position_id == old.id, OrgPositionPower.action == R.PROPOSE,
         OrgPositionPower.closed_at.is_(None)))
     assert proposes is None                   # the topmost position never has it
-    old.topmost = False
-    s.flush()                                 # before the new one: the index allows one topmost position
-    top = OrgPosition(title=S.text(title, "title", S.TITLE_LIMIT), topmost=True, created_at=at)
-    s.add(top)
-    s.flush()
-    S.set_line(s, old.id, top.id, at)
-    moved = sorted({p for m in s.scalars(select(User).where(User.role == Role.MA.value, User.active.is_(True)))
-                    for p in R.placements(s, m.id, at)[1]})
-    for p in moved:
-        S.set_line(s, p, top.id, at)
-    S.add_holding(s, top.id, u.id, at, None)
+    with changing_rights(s):
+        old.topmost = False
+        s.flush()                             # before the new one: the index allows one topmost position
+        top = OrgPosition(title=S.text(title, "title", S.TITLE_LIMIT), topmost=True, created_at=at)
+        s.add(top)
+        s.flush()
+        S.set_line(s, old.id, top.id, at)
+        moved = sorted({p for m in s.scalars(select(User).where(User.role == Role.MA.value, User.active.is_(True)))
+                        for p in R.placements(s, m.id, at)[1]})
+        for p in moved:
+            S.set_line(s, p, top.id, at)
+        S.add_holding(s, top.id, u.id, at, None)
     _done(s, row, top.id, "new_topmost", old_position_id=old.id, person_id=u.id, moved_position_ids=moved)
     return top
 
@@ -298,8 +304,8 @@ def set_role(s: Session, email: str, role: str) -> User:
             S.quality_manager(s, u, utcnow())
         elif u.platform_role == ACCOUNT_ADMIN:
             raise RuleViolation("one person cannot be both account admin and Quality Manager")
-    old, u.role = u.role, role
-    s.flush()
+    with changing_rights(s):
+        old, u.role = u.role, role
     _log_as(s, "org.person.role_set", "person", u.id, old_role=old, role=role)
     return u
 

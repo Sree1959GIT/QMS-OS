@@ -63,6 +63,20 @@ REVIEWED_CHANGES = {
         ("drop_constraint", "ck_agent_role_profiles_key", "agent_role_profiles"),
         ("create_check_constraint", "ck_agent_role_profiles_key", "agent_role_profiles"),
     },
+    # R-160 (the same review as R-94): two CHECK constraints are replaced by supersets that add three statuses, and the
+    # rest constrain only columns that this migration adds
+    "d94e6a2b7f18_connection_approval.py": {
+        ("create_check_constraint", "ck_org_structure_time_zone", "org_structure"),
+        ("drop_constraint", "ck_connector_versions_status", "connector_versions"),
+        ("drop_constraint", "ck_connector_versions_decision", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_status", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_decision", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_approval", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_route", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_given", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_confirmation", "connector_versions"),
+        ("create_check_constraint", "ck_connector_versions_activation", "connector_versions"),
+    },
 }
 DESTRUCTIVE_SQL = re.compile(r"\b(drop\s+table|drop\s+schema|delete\s+from|truncate)\b", re.I)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable
@@ -31,6 +32,14 @@ class AuthContext:
     limits: AuthLimits = field(default_factory=AuthLimits)
     now: Callable[[], datetime] = utcnow
     hasher: PasswordHasher = PW.HASHER
+
+
+def _changing_rights(s: Session) -> AbstractContextManager[None]:
+    """Around every change of a sign-in account or of the account admin role: it may end a turn, void a proposal or
+    pause a connector in the same transaction (MVP-4 slice 14a; R-156, R-160)."""
+    from ..connectors.authority import changing_rights  # local import: that module imports this one
+
+    return changing_rights(s)
 
 
 def _sha256(value: str) -> str:
@@ -433,7 +442,9 @@ def approve_account_action(s: Session, ctx: AuthContext, admin: User, action_id:
     if admin.id in (action.initiated_by_id, action.target_user_id):
         raise Forbidden("a request must be approved by a different account admin, not the initiator or the person")
     if action.kind == "reset":
-        cred.status, cred.password_hash, cred.totp_secret_enc, cred.totp_pending_enc = "invited", None, None, None
+        with _changing_rights(s):
+            cred.status = "invited"
+        cred.password_hash, cred.totp_secret_enc, cred.totp_pending_enc = None, None, None
         cred.totp_enrolled_at, cred.totp_last_step, cred.must_reenroll_totp = None, None, False
         cred.failed_attempts, cred.locked_until = 0, None
         revoke_sessions(s, ctx, action.target_user_id, "credential_reset")
@@ -498,7 +509,8 @@ def setup_confirm(s: Session, ctx: AuthContext, token: str, code: str, channel: 
         event(s, "auth.setup.code_rejected", user.id, actor_id=user.id, channel=channel, action_id=action.id)
         raise AuthFailure("invalid_credentials")
     cred.totp_secret_enc, cred.totp_pending_enc, cred.totp_last_step = cred.totp_pending_enc, None, step
-    cred.totp_enrolled_at, cred.status, cred.must_reenroll_totp = ctx.now(), "active", False
+    with _changing_rights(s):
+        cred.totp_enrolled_at, cred.status, cred.must_reenroll_totp = ctx.now(), "active", False
     cred.failed_attempts, cred.locked_until = 0, None
     action.status, action.completed_at = "completed", ctx.now()
     codes = new_recovery_codes(s, ctx, user.id)
@@ -549,11 +561,13 @@ def set_disabled(s: Session, ctx: AuthContext, admin: User, target_id: int, disa
     cred = locked_credential(s, target_id)
     if cred is None or cred.status == "invited":
         raise RuleViolation("this person has no active account")
+    with _changing_rights(s):
+        if disabled:
+            cred.status = "disabled"
+        else:
+            cred.status = "active" if cred.totp_enrolled_at else "invited"
     if disabled:
-        cred.status = "disabled"
         revoke_sessions(s, ctx, target_id, "account_disabled")
-    else:
-        cred.status = "active" if cred.totp_enrolled_at else "invited"
     event(s, "auth.account.disabled" if disabled else "auth.account.enabled", target_id, actor_id=admin.id,
           channel=channel)
     return cred
@@ -608,7 +622,8 @@ def grant_account_admin(s: Session, email: str) -> User:
         raise RuleViolation(f"{user.email} holds the org admin permission; one person cannot hold both account admin "
                             "and org admin (R-40)")
     _not_quality_manager(user)
-    old, user.platform_role = user.platform_role, ACCOUNT_ADMIN
+    with _changing_rights(s):
+        old, user.platform_role = user.platform_role, ACCOUNT_ADMIN
     _role_event(s, user, "auth.account_admin.granted", old, ACCOUNT_ADMIN)
     return user
 
@@ -622,7 +637,8 @@ def revoke_account_admin(s: Session, email: str) -> User:
         raise RuleViolation(f"{user.email} is not an account admin")
     if not _active_admins(s, user.id):
         raise RuleViolation(f"refusing to revoke: {user.email} is the only active account admin")
-    old, user.platform_role = user.platform_role, "none"
+    with _changing_rights(s):
+        old, user.platform_role = user.platform_role, "none"
     _role_event(s, user, "auth.account_admin.revoked", old, "none")
     return user
 
@@ -700,9 +716,10 @@ def create_demo_account(s: Session, ctx: AuthContext, *, email: str, password: s
     if step is None:
         raise AuthFailure("invalid_credentials")
     now = ctx.now()
-    s.add(UserCredential(user_id=user.id, status="active", password_hash=PW.hash_password(password, ctx.hasher),
-                         password_changed_at=now, totp_secret_enc=ctx.box.seal(user.id, secret),
-                         totp_enrolled_at=now, totp_last_step=step, created_at=now))
+    with _changing_rights(s):
+        s.add(UserCredential(user_id=user.id, status="active", password_hash=PW.hash_password(password, ctx.hasher),
+                             password_changed_at=now, totp_secret_enc=ctx.box.seal(user.id, secret),
+                             totp_enrolled_at=now, totp_last_step=step, created_at=now))
     s.add(AuthIdentity(user_id=user.id, kind="local", created_at=now))
     s.flush()
     codes = new_recovery_codes(s, ctx, user.id)

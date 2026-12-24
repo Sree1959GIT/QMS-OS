@@ -16,6 +16,7 @@ import json
 import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select, text
@@ -51,7 +52,8 @@ BASE = "/api/v1/org/structure"
 ADMIN, ADMIN2, TOP = "viewer", "qa_head", "md"
 TC = R.TECHNICAL_CONNECTION
 START = datetime(2026, 3, 2, 10, 30, tzinfo=UTC)                    # a Monday
-LIMITS = {"step_limit_days": 3, "use_limit_days": 7, "working_week": "1111100"}
+LIMITS = {"step_limit_days": 3, "use_limit_days": 7, "working_week": "1111100", "time_zone": "UTC"}
+UTC_ZONE = ZoneInfo("UTC")
 
 
 def mail(local: str) -> str:
@@ -83,24 +85,36 @@ class Now:
 def now(monkeypatch):
     n = Now()
     for target in ("qms_os.timeutil", "qms_os.structure.service", "qms_os.structure.operator",
-                   "qms_os.structure.cli", "qms_superadmin.access_segregation"):
+                   "qms_os.structure.cli", "qms_superadmin.access_segregation", "qms_os.connectors.service",
+                   "qms_os.connectors.authority"):
         monkeypatch.setattr(f"{target}.utcnow", n)
     return n
 
 
 @pytest.fixture
 def org(api, engine, now):
-    """The API with the structure above and two org admins."""
+    """The API with the structure above, its limits and two org admins."""
+    return _org(api, engine, DOCUMENT | {"limits": LIMITS})
+
+
+@pytest.fixture
+def bare(api, engine, now):
+    """The same without limits, and so without a time zone."""
+    return _org(api, engine, DOCUMENT)
+
+
+def _org(api, engine, document):
     with make_sessionmaker(engine)() as s:
         for who in (ADMIN, ADMIN2):
             s.add(PlatformPermission(user_id=api.users[who], permission=ORG_ADMIN))
-        OP.first_structure(s, DOCUMENT)
+        OP.first_structure(s, document)
         s.commit()
     return api
 
 
 @pytest.fixture
-def pos(org, engine) -> dict[str, int]:
+def pos(request, engine) -> dict[str, int]:
+    request.getfixturevalue("bare" if "bare" in request.fixturenames else "org")
     with make_sessionmaker(engine)() as s:
         return {p.title.split()[-1].lower(): p.id for p in s.scalars(select(OrgPosition))}
 
@@ -187,7 +201,7 @@ def test_the_structure_is_an_indented_list_and_a_vacant_position_is_marked(org):
     assert [(p["title"][-1], p["depth"], p["vacant"]) for p in out["positions"]] == [
         ("T", 0, False), ("B", 1, False), ("C", 2, False), ("D", 1, True)]
     assert out["positions"][1]["holder"] == {"id": org.users["eng_head"], "name": "Fixture Engineering Head"}
-    assert (out["version"], out["limits"], out["suggested"]) == (1, None, {"step_limit_days": 3, "use_limit_days": 7})
+    assert (out["version"], out["limits"], out["suggested"]) == (1, LIMITS, {"step_limit_days": 3, "use_limit_days": 7})
 
 
 def test_every_kind_of_change_is_applied(org, engine, pos, now):
@@ -697,7 +711,9 @@ def test_without_a_structure_nothing_can_be_proposed(api, engine, now):
 
 # ---------- time limits and working days ----------
 
-def test_a_missing_time_limit_is_refused_and_never_defaulted(org, engine, pos):
+def test_a_missing_time_limit_is_refused_and_never_defaulted(bare, engine, pos):
+    org = bare
+    assert ok(org.as_(ADMIN).get(BASE))["limits"] is None
     with make_sessionmaker(engine)() as s:
         with pytest.raises(R.LimitsNotSet):
             R.limits(s)
@@ -727,7 +743,7 @@ def test_a_missing_time_limit_is_refused_and_never_defaulted(org, engine, pos):
     ((2026, 3, 2, 10, 30), 2, "1000000", [], (2026, 3, 16, 10, 30)),               # Mondays only
 ])
 def test_working_day_limits(start, days, week, off, end):
-    assert R.working_deadline(datetime(*start, tzinfo=UTC), days, week, {date(*d) for d in off}) == datetime(
+    assert R.working_deadline(datetime(*start, tzinfo=UTC), days, week, {date(*d) for d in off}, UTC_ZONE) == datetime(
         *end, tzinfo=UTC)
 
 
@@ -736,14 +752,89 @@ def test_steps_one_after_the_other_equal_one_long_step():
     off = {date(2026, 3, 10)}
     for hours in range(0, 240, 7):
         start = START + timedelta(hours=hours)
-        two = R.working_deadline(R.working_deadline(start, 2, "1111100", off), 3, "1111100", off)
-        assert two == R.working_deadline(start, 5, "1111100", off), start
+        for zone in (UTC_ZONE, ZoneInfo("Asia/Tokyo"), ZoneInfo("America/New_York")):
+            two = R.working_deadline(R.working_deadline(start, 2, "1111100", off, zone), 3, "1111100", off, zone)
+            assert two == R.working_deadline(start, 5, "1111100", off, zone), (start, zone)
 
 
 def test_a_calendar_without_working_days_is_refused():
     every = {date(2026, 1, 1) + timedelta(days=i) for i in range(R.MAX_SEARCH_DAYS + 400)}
     with pytest.raises(RuleViolation, match="too few working days"):
-        R.working_deadline(START, 1, "1111100", every)
+        R.working_deadline(START, 1, "1111100", every, UTC_ZONE)
+
+
+# ---------- the organisation's time zone (MVP-4 slice 14a; R-160) ----------
+
+def test_a_day_is_a_day_in_the_organisations_time_zone(org, engine, pos, now):
+    """From the first moment of the first day to the end of the last one, there; a time that is stored stays."""
+    done(org, engine, "add_deputy", **deputy_fields(pos["b"], org.users["it_head"], "2026-03-04"))
+    done(org, engine, "set_limits", **{**LIMITS, "time_zone": "Asia/Tokyo"})
+    done(org, engine, "add_deputy", **deputy_fields(pos["d"], org.users["it_head"], "2026-03-28", "2026-03-27"))
+    done(org, engine, "set_limits", **{**LIMITS, "time_zone": "Europe/Paris"})
+    done(org, engine, "add_holder", **holder_fields(pos["d"], org.users["it_head"], "2026-03-29", "2026-03-29"))
+    with make_sessionmaker(engine)() as s:
+        old, tokyo = s.scalars(select(OrgPositionDeputy).order_by(OrgPositionDeputy.id))
+        assert old.ends_at == datetime(2026, 3, 5, tzinfo=UTC)
+        assert (tokyo.starts_at, tokyo.ends_at) == (datetime(2026, 3, 26, 15, tzinfo=UTC),
+                                                    datetime(2026, 3, 28, 15, tzinfo=UTC))
+        h = s.scalar(select(OrgPositionHolder).where(OrgPositionHolder.position_id == pos["d"]))
+        # the day on which the clock is put forward has 23 hours
+        assert h.starts_at == datetime(2026, 3, 28, 23, tzinfo=UTC)
+        assert h.ends_at == datetime(2026, 3, 29, 22, tzinfo=UTC)
+
+
+def test_today_is_the_day_there(org, engine, pos, now):
+    done(org, engine, "set_limits", **{**LIMITS, "time_zone": "Asia/Tokyo"})
+    now.to(2026, 3, 2, 16)                                       # already 3 March there
+    fields = holder_fields(pos["d"], org.users["it_head"], "2026-03-02")
+    refused(propose(org, "add_holder", **fields), 422, "expired")
+    ok(propose(org, "add_holder", **{**fields, "starts_on": "2026-03-03"}))
+
+
+def test_without_a_time_zone_no_change_with_a_date_is_made(bare, engine, pos):
+    org, it = bare, bare.users["it_head"]
+    refused(propose(org, "add_deputy", **deputy_fields(pos["b"], it)), 409, "limits_not_set")
+    refused(propose(org, "add_holder", **holder_fields(pos["d"], it, "2026-03-03")), 409, "limits_not_set")
+    refused(propose(org, "add_holder", **holder_fields(pos["d"], it, None, "2026-03-03")), 409, "limits_not_set")
+    with make_sessionmaker(engine)() as s, pytest.raises(S.Conflict) as e:
+        OP.add_deputy(s, mail("it_head"), None, "2026-03-31")
+    assert e.value.reason == "limits_not_set"
+    done(org, engine, "add_holder", **holder_fields(pos["d"], it))                # one from now on needs no day
+    done(org, engine, "set_limits", **LIMITS)
+    done(org, engine, "add_deputy", **deputy_fields(pos["b"], it))
+
+
+@pytest.mark.parametrize("name", ["Europe/Paris", "UTC", "America/Argentina/Buenos_Aires", "Asia/Kolkata"])
+def test_a_named_time_zone_is_kept_as_it_is(org, engine, name):
+    done(org, engine, "set_limits", **{**LIMITS, "time_zone": name})
+    with make_sessionmaker(engine)() as s:
+        assert (R.zone(s).key, R.limits(s).time_zone) == (name, name)
+
+
+@pytest.mark.parametrize("name", [None, "", "localtime", "Local", "CET", "EST", "GMT", "+01:00", "UTC+1", "utc",
+                                  "europe/paris", "Europe/Nowhere", "../etc/localtime", "posixrules", 1, ["UTC"],
+                                  "Europe/Paris ", "/Europe/Paris"])
+def test_a_name_that_is_not_one_time_zone_is_refused(org, name):
+    r = propose(org, "set_limits", **{**LIMITS, "time_zone": name})
+    assert r.status_code == 422 and "time_zone" in r.json()["detail"], name
+
+
+def test_limits_proposed_before_there_was_a_time_zone_are_proposed_again(org, engine):
+    f = {k: v for k, v in LIMITS.items() if k != "time_zone"}
+    with make_sessionmaker(engine)() as s:
+        s.add(OrgStructureChange(kind="set_limits", change_json=S.dumps(f), base_version=1, status="proposed",
+                                 digest=S._digest("set_limits", f, 1), proposed_by_id=org.users[ADMIN],
+                                 proposed_at=START))
+        s.commit()
+        c = {"id": s.scalar(select(OrgStructureChange.id)), "digest": S._digest("set_limits", f, 1)}
+    refused(approve(org, engine, c), 409, "conflict")
+    with make_sessionmaker(engine)() as s:
+        assert R.limits(s).time_zone == "UTC"
+
+
+def test_the_database_keeps_a_time_zone_with_its_limits(bare, engine):
+    with make_sessionmaker(engine)() as s, pytest.raises(IntegrityError):
+        s.execute(text("UPDATE org_structure SET time_zone = 'UTC'"))
 
 
 # ---------- the three questions ----------
@@ -772,7 +863,7 @@ def test_a_position_gives_no_read_and_no_quality_approval(org, engine, pos):
                if re.search(r"from \.+structure|import .*OrgPosition|OrgReportingLine", p.read_text(encoding="utf-8"))
                and "structure/" not in p.as_posix()}
     assert readers == {"api/structure_routes.py", "api/deps.py", "api/auth_routes.py", "api/test_bootstrap_routes.py",
-                       "models.py"}
+                       "models.py", "connectors/authority.py", "connectors/service.py"}    # technical connections only
     with make_sessionmaker(engine)() as s:
         before = ACC.preview(s, s.get(User, org.users["it_head"]))
     done(org, engine, "add_holder", **holder_fields(pos["d"], org.users["it_head"]))
