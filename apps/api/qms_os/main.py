@@ -30,6 +30,7 @@ from .api import (
     routes,
     simulator_routes,
     skill_routes,
+    structure_routes,
     test_bootstrap_routes,
     vault_routes,
     workflow_routes,
@@ -148,6 +149,7 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.include_router(memory_routes.router)                 # MVP-4 slice 8 (R-132 A, R-148)
     app.include_router(vault_routes.router)                  # MVP-4 slice 9 (R-133 A, R-149)
     app.include_router(connector_routes.router)              # MVP-4 slice 13 (R-130 A, R-153)
+    app.include_router(structure_routes.router)              # MVP-4 slice 13b (ADR 0012 (1), R-154, R-158)
     app.include_router(workflow_routes.router)
     app.include_router(document_routes.router)
     app.include_router(answer_routes.router)

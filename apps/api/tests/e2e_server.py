@@ -47,6 +47,7 @@ from qms_os.fixtures import load
 from qms_os.main import admin_web_dist, create_app
 from qms_os.models import DocumentRevision, User
 from qms_os.skills import service as SK
+from qms_os.structure import operator as OP
 from qms_os.timeutil import utcnow
 
 STEP_UP_WINDOW = timedelta(seconds=35)
@@ -78,6 +79,16 @@ def load_records(s: Session, today: date) -> None:
                        max_classification="internal", skill_version_ids=[review.id])
 
 
+def load_structure(s) -> None:
+    """MVP-4 slice 13b (R-158): the operator's first structure, for the structure screens. The bootstrap route sets the
+    holder of the topmost position."""
+    OP.first_structure(s, {"positions": [
+        {"key": "top", "title": "Top position (fixture)", "department": None, "above": None, "step_limit_days": None,
+         "holder": None, "powers": ["approve technical_connection"]},
+        {"key": "a", "title": "Position A (fixture)", "department": "eng", "above": "top", "step_limit_days": None,
+         "holder": "eng_head@fixture-org.example", "powers": []}]})
+
+
 def build_engine(directory: Path):
     """A SQLite file in ``directory`` with the synthetic fixture and the records loaded; one connection per thread
     (``QueuePool``)."""
@@ -86,6 +97,7 @@ def build_engine(directory: Path):
     with make_sessionmaker(engine)() as s:
         load(s)
         load_records(s, utcnow().date())    # review dates a year ahead: local or UTC date does not matter
+        load_structure(s)
         s.commit()
     return engine
 

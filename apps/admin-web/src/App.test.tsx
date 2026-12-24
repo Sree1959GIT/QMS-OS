@@ -11,7 +11,8 @@ function respond(status: number, body: unknown) {
 const SESSION = {
   user: { id: 1, name: "Fixture MA", email: "ma@fixture-org.example", role: "MA" },
   step_up_fresh: true,
-  hints: { org_admin: false, account_admin: false, workflow_author: true },
+  hints: { org_admin: false, account_admin: false, workflow_author: true,
+  position_holder: false },
   csrf_token: "token-from-the-session",
 };
 

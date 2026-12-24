@@ -152,6 +152,30 @@ def org_admin(user: User = Depends(step_up_user), s: Session = DB_SESSION) -> Us
     return user
 
 
+def _holds_a_position(s: Session, user: User) -> bool:
+    from ..structure.rules import held_by
+    from ..timeutil import utcnow
+
+    return bool(held_by(s, user.id, utcnow()))
+
+
+def position_holder(user: User = Depends(step_up_user), s: Session = DB_SESSION) -> User:
+    """Level ``human+step-up`` restricted to people who hold a position in the organisation's structure now (MVP-4
+    slice 13b; R-154, R-158). It needs no admin permission and gives no other right; a deputy is not a holder."""
+    if not _holds_a_position(s, user):
+        raise Forbidden("requires a position in the organisation's structure")
+    return user
+
+
+def structure_reader(user: User = Depends(step_up_user), s: Session = DB_SESSION) -> User:
+    """Level ``human+step-up`` restricted to org admins and holders of a position (MVP-4 slice 13b; R-158)."""
+    from ..auth.permissions import holds_org_admin
+
+    if not holds_org_admin(s, user.id) and not _holds_a_position(s, user):
+        raise Forbidden("requires the org admin permission or a position in the organisation's structure")
+    return user
+
+
 def today(request: Request) -> date:
     return request.app.state.today()
 

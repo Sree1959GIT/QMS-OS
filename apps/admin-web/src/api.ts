@@ -9,7 +9,8 @@
 // not read. A 404 is always generic. The complaint, CAPA and message draft routes (MVP-4; R-146, R-147) name their
 // refusals the same way, so their codes are listed too (slice 12, R-152).
 
-export type Hints = { org_admin: boolean; account_admin: boolean; workflow_author: boolean };
+export type Hints = { org_admin: boolean; account_admin: boolean; workflow_author: boolean;
+  position_holder: boolean };
 
 export type SessionInfo = {
   user: { id: number; name: string; email: string; role: string };
@@ -22,7 +23,10 @@ export type ApiError = { status: number; detail: string; reason?: string };
 
 /** The refusals the server decides and names (R-86, R-101, R-123; complaints, CAPAs and drafts: R-146, R-147). */
 export const REFUSALS = ["self", "not_qualified", "delegation", "digest_mismatch", "source_not_approved",
-  "skill_not_approved", "stale_version", "wrong_state", "not_verified", "capa_open"];
+  "skill_not_approved", "stale_version", "wrong_state", "not_verified", "capa_open",
+  // changes to the organisation's structure (MVP-4 slice 13b, R-158)
+  "own_line", "names_self", "not_topmost_holder", "it_admin", "topmost", "loop", "overlap", "conflict",
+  "position_closed", "expired", "proposer_not_allowed"];
 
 export function isRefusal(error: ApiError | null): boolean {
   return Boolean(error?.reason && REFUSALS.includes(error.reason));

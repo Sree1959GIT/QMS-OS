@@ -37,7 +37,8 @@ const AGENT_PREVIEW: AgentPreview = { ...MATRIX, agent_id: 9, person_id: 5, max_
 const SESSION = {
   user: { id: 1, name: "Fixture Org Admin", email: "oa@fixture-org.example", role: "VIEWER" },
   step_up_fresh: true,
-  hints: { org_admin: true, account_admin: false, workflow_author: false },
+  hints: { org_admin: true, account_admin: false, workflow_author: false,
+  position_holder: false },
   csrf_token: "token-from-the-session",
 };
 

@@ -81,14 +81,18 @@ class AuditedRefusal(ServiceError):
     complaint and CAPA transitions (MVP-4 slice 6, R-146) read their target first too and add ``stale_version``,
     ``wrong_state``, ``not_verified`` and ``capa_open``. Memory banks (MVP-4 slice 8, R-148) add the shared bank's
     ``review_required`` and the excluded classes a write is refused for; a bank other than the caller's own stays the
-    404 of a missing one, with no reason."""
+    404 of a missing one, with no reason. The organisation structure (MVP-4 slice 13b, R-158) adds its own codes; its
+    routes give them only to an org admin or to a holder."""
 
     PUBLIC_REFUSAL_REASONS = frozenset({"self", "not_qualified", "delegation", "digest_mismatch",
                                         "source_not_approved", "skill_not_approved",
                                         "stale_version", "wrong_state", "not_verified", "capa_open",
                                         # memory banks (MVP-4 slice 8, R-148): the excluded classes and the shared bank
                                         "review_required", "raw_mail", "unverified_transcript", "credential",
-                                        "privileged_legal", "candidate_cv"})
+                                        "privileged_legal", "candidate_cv",
+                                        # the organisation structure (MVP-4 slice 13b, R-158)
+                                        "own_line", "names_self", "not_topmost_holder", "it_admin", "topmost", "loop",
+                                        "overlap", "conflict", "position_closed", "expired", "proposer_not_allowed"})
 
     def __init__(self, status_code: int, message: str, *, actor: User, action: str, entity: str,
                  entity_id: int | None, reason: str, public_reason: bool = False):
@@ -137,7 +141,7 @@ def get_or_404(s: Session, model, id_: int):
 
 
 def holidays(s: Session) -> set[date]:
-    return set(s.scalars(select(Holiday.day)))
+    return set(s.scalars(select(Holiday.day).where(Holiday.removed_at.is_(None))))
 
 
 def draft_notification(s: Session, kind: str, to: list[str], subject: str, body: str,

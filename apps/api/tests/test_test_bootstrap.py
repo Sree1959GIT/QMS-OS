@@ -188,3 +188,34 @@ def test_the_delegation_option_takes_only_true_or_false(h, value):
     with h.db() as s:
         assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
         assert s.scalar(select(Delegation)) is None
+
+
+# ---------- the optional holder of the topmost position (MVP-4 slice 13b, R-158) ----------
+
+def test_the_topmost_option_creates_nothing_outside_test_mode(other_mode_app):
+    c = TestClient(other_mode_app, base_url="https://testserver")
+    r = c.post(BOOTSTRAP, json={"topmost": True})
+    assert r.status_code in (404, 405) and "totp_secret" not in r.text
+    with other_mode_app.state.sessionmaker() as s:
+        assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+
+
+def test_the_topmost_option_makes_the_holder_and_no_org_admin(h):
+    from qms_os.structure import operator as OP
+    from qms_os.structure import rules as R
+    from qms_os.timeutil import utcnow
+
+    c = h.client()
+    assert c.post(BOOTSTRAP, json={"topmost": True}).status_code == 422          # there is no structure yet
+    with h.db() as s:
+        assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+        OP.first_structure(s, {"positions": [{"key": "t", "title": "Position T", "department": None, "above": None,
+                                              "step_limit_days": None, "holder": None, "powers": []}]})
+        s.commit()
+    made = c.post(BOOTSTRAP, json={"topmost": True}).json()
+    with h.db() as s:
+        uid = s.scalar(select(User.id).where(User.email == made["email"]))
+        assert R.holder(s, R.topmost(s).id, utcnow()).person_id == uid and not holds_org_admin(s, uid)
+        e = s.scalars(select(AuditEvent).where(AuditEvent.action == "test.bootstrap_account")).one()
+        assert e.detail["permission"] is None
+    assert c.post(BOOTSTRAP, json={"topmost": "yes"}).status_code == 422

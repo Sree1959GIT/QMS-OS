@@ -77,10 +77,10 @@ def test_without_a_cookie_session_there_is_no_token(api):
 # ---------- R-68: hints are not authorization ----------
 
 @pytest.mark.parametrize("who, hints", [
-    ("ma", {"org_admin": False, "account_admin": False, "workflow_author": True}),
-    ("qa_head", {"org_admin": False, "account_admin": False, "workflow_author": True}),
-    ("eng_auditor", {"org_admin": False, "account_admin": False, "workflow_author": False}),
-    ("viewer", {"org_admin": False, "account_admin": False, "workflow_author": False}),
+    ("ma", {"org_admin": False, "account_admin": False, "workflow_author": True, "position_holder": False}),
+    ("qa_head", {"org_admin": False, "account_admin": False, "workflow_author": True, "position_holder": False}),
+    ("eng_auditor", {"org_admin": False, "account_admin": False, "workflow_author": False, "position_holder": False}),
+    ("viewer", {"org_admin": False, "account_admin": False, "workflow_author": False, "position_holder": False}),
 ])
 def test_hints_reflect_the_server_rules(api, who, hints):
     assert api.as_(who).get(SESSION).json()["hints"] == hints
@@ -94,7 +94,7 @@ def test_hints_name_the_admin_roles(h, engine):
     _make_org_admin(engine, h.uid("viewer"))
     viewer.login()
     assert viewer.get(SESSION).json()["hints"] == {"org_admin": True, "account_admin": False,
-                                                   "workflow_author": True}
+                                                   "workflow_author": True, "position_holder": False}
 
 
 def test_a_hint_never_replaces_the_server_check(h, engine):
