@@ -103,8 +103,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13b` from `e037dae`: MVP-4 slice 13b, the organisation's structure, built and not merged
-  (R-158 Proposed).
+  progress: branch `feat/mvp4-slice13b` from `e037dae`: MVP-4 slice 13b, the organisation's structure, built, pull request
+  #94, not merged (R-158 Accepted).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -133,9 +133,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13b (2026-12-24, on `feat/mvp4-slice13b` from `e037dae`): built, not merged; R-158 Proposed; mode `test`,
-  synthetic data only; not an exit item.** The organisation's structure (ADR 0012 (1), *Changes for the organisation
-  slice (13b)*; R-154).
+- **MVP-4 slice 13b (2026-12-24, on `feat/mvp4-slice13b` from `e037dae`): built, pull request #94, not merged; R-158
+  Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
+  (ADR 0012 (1), *Changes for the organisation slice (13b)*; R-154).
   - Built: `qms_os/structure/` (`rules.py`: who is above, who holds or stands in, what a position may do, working-day
     limits; `service.py`: propose, approve, reject, end; `operator.py` and `cli.py`: `python -m qms_os.structure`),
     `qms_os/api/structure_routes.py` (eight routes), two access levels in `api/deps.py` (`position_holder`,
@@ -166,7 +166,11 @@ Each item says how it was verified.
     top proposing under it; rows read before the lock; the access level of the propose route, which
     `tests/test_auth_routes.py` checks).
   - Not done: slice 14; the split of IT and quality powers (OC-3); a structure in the demo data; withdrawing a proposal.
-  - Gates on the final commit: in the pull request's description.
+  - Gates (2026-12-24) on the slice's only code commit, `9eca566`; after it comes documentation only. CI run 51577395980,
+    all ten checks `pass`: SQLite 1880 passed, 39 skipped (Python 3.12 and 3.11); PostgreSQL, the whole suite in its two
+    parts, 887 passed and 1922 passed, 1 skipped; component tests 220; browser tests 19. Locally the same SQLite,
+    component and browser counts, housekeeping 0 findings and gitleaks clean; on PostgreSQL only the marked tests ran
+    locally (894 passed, 1 skipped, then the structure tests again on the final code).
 - **MVP-4 slice 13 (2026-12-22): merged as `17713ee` (pull request #90, 2026-12-23); R-153 Accepted (Admin,
   2026-12-23); mode `test`, synthetic data only; not an exit item.**
   Scope and exit, quoted from ADR 0011:
@@ -2454,8 +2458,8 @@ Each item says how it was verified.
   export that writes or confirms the note overwrites the row, so earlier versions are not kept), and it stays after the
   agent may no longer read the revision or its content becomes excluded; no route returns it and nothing is deleted
   (D-14).
-- **R-158 (organisation structure choices, MVP-4 slice 13b):** Proposed (Claude Code, 2026-12-24); waits for the
-  Admin's acceptance. It also proposes that the audit calendar does not follow the saved working week (point 7).
+- **R-158 (organisation structure choices, MVP-4 slice 13b):** Accepted (Admin, 2026-12-24, via pull request
+  #94), as worded in `9eca566`: the audit calendar does not follow the saved working week (point 7).
 - **MVP-4 slice 13 (R-130 A):** the six choices ADR 0011 (e) leaves open are answered (Admin, 2026-12-22: option A of
   each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
   use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
@@ -2627,8 +2631,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 35. Done: pull request #92 merged (`f515694`; the CI job `postgres` in two parts, item 31).
 36. Done: pull request #93 merged (`e037dae`; documentation only: ADR 0012 and R-154 to R-157 Accepted, Admin,
    2026-12-24).
-37. Slice 13b (the organisation's structure): built on `feat/mvp4-slice13b`; the Admin reviews its pull request and
-   R-158. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of its
+37. Slice 13b (the organisation's structure): built, pull request #94; R-158 Accepted (Admin, 2026-12-24); the Admin
+   merges it. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of its
    own. Neither is started.
 
 ## Binding design decisions

@@ -365,7 +365,7 @@ items are placed by R-140. No dates. Slice 1 is merged (pull request #69, `fc23f
 **Accepted (Admin, 2026-12-24; `docs/adr/0012-organisation-structure-and-connection-approval.md`, R-154 to R-157):** a
 slice of its own before slice 14, called 13b, for the organisation structure (positions, reporting lines, dated holders,
 deputies, powers, time limits, working week and holidays). **Slice 13b is built on `feat/mvp4-slice13b`, not merged**
-(mode `test`, synthetic data only; R-158 Proposed): `qms_os/structure/`, eight routes under `/api/v1/org/structure`,
+(pull request #94; mode `test`, synthetic data only; R-158 Accepted): `qms_os/structure/`, eight routes under `/api/v1/org/structure`,
 `python -m qms_os.structure` for the operator, three screens, migration `f1a6c83d5b90`; results in `docs/HANDOFF.md`.
 Then slice 14 in three parts: approval of technical connections by the
 position above (14a), Gmail against a local fake (14b) and the live test mailbox (14c, gated as R-131). Microsoft Graph
