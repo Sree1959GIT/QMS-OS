@@ -371,7 +371,7 @@ results in `docs/HANDOFF.md`. Then slice 14 in three parts: approval of technica
 (14a), Gmail against a local fake (14b) and the live test mailbox (14c, gated as R-131). Microsoft Graph is a later
 slice. The Admin chose option A for each of the ADR's seven choices; one of them adds a small slice after 13b, called
 13c, that splits IT and quality powers in the Admin role: built on `feat/mvp4-slice13c`, not merged (mode `test`,
-synthetic data only; R-159 Proposed): four more kinds of change, two operator commands, migration `c3d80b5f2e17`. R-130 and R-153 stay in force in the code until slice 14a replaces them. None is an MVP-4 exit item;
+synthetic data only; R-159 Accepted): four more kinds of change, two operator commands, migration `c3d80b5f2e17`. R-130 and R-153 stay in force in the code until slice 14a replaces them. None is an MVP-4 exit item;
 slice 14 is not started.
 
 ## Not approved / out of scope

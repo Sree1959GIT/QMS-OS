@@ -108,7 +108,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mvp4-slice13c` from `82c6648`: MVP-4 slice 13c, splitting IT and quality powers, **built, not
-  merged** (R-159, Proposed; ADR 0012); results under *Verified state*. The pull request waits for the Admin.
+  merged** (R-159, Accepted, Admin, 2026-12-24; ADR 0012); results under *Verified state*. Pull request #95 waits for
+  the Admin to merge it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -137,7 +138,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13c (2026-12-24): built on `feat/mvp4-slice13c` from `82c6648`, not merged; R-159 Proposed; mode `test`, synthetic data only; not an exit item.** Splitting IT and
+- **MVP-4 slice 13c (2026-12-24): built on `feat/mvp4-slice13c` from `82c6648`, pull request #95, not merged; R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and
   quality powers (OC-3 A; the Admin's points (a) to (j), two answers and four accepted details; what was chosen while
   building is marked *detail* in R-159).
   - Built: four more kinds of change in `qms_os/structure/service.py` (`give_role`, `name_head`, `reactivate_person`,
@@ -184,7 +185,7 @@ Each item says how it was verified.
     licence checks pass; housekeeping 0 findings; gitleaks clean. CI's results are on the pull request.
   - Not done: slice 14; a structure in the demo data; withdrawing a proposal. Ending the Quality Manager's holding or
     closing their position is not refused, only listed (R-159, detail 3). Two operator commands run at the same moment
-    before a structure exists do not wait for each other, so both could give the same role.
+    before a structure exists do not wait for each other, so both could give the same role (R-159, *Limits*).
 - **MVP-4 slice 13b (2026-12-24): merged as `82c6648` (pull request #94); R-158 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
   (ADR 0012 (1), *Changes for the organisation slice (13b)*; R-154).
   - Built: `qms_os/structure/` (`rules.py`: who is above, who holds or stands in, what a position may do, working-day
@@ -2526,11 +2527,15 @@ Each item says how it was verified.
   a proposer with nobody above; OC-2 who may change the structure; OC-3 splitting IT and quality powers in the Admin
   role; OC-4 vacant positions; OC-5 default time limits; OC-6 connectors approved under the old rule; OC-7 the end of a
   deputy's term.
-- **Slice 13c (OC-3 A), decided by the Admin on 2026-12-24:** ten points, (a) to (j), in R-159 (Proposed) and ADR 0012.
+- **Slice 13c (OC-3 A), decided by the Admin on 2026-12-24:** ten points, (a) to (j), in R-159 (Accepted, Admin,
+  2026-12-24) and ADR 0012.
   They answer both points OC-3 left open: who makes someone Quality Manager or top management, and deactivating a person
   above oneself, which stays as it is. The two questions found before building are answered (option A of each,
   2026-12-24): a department head writes role profiles, and the operator may name the topmost holder head of a
-  department. Open: whether the Admin accepts R-159 with the details chosen while building.
+  department.
+- **To decide later (Admin, 2026-12-24): marking a person as a trained auditor.** One org admin alone can mark another
+  person as a trained auditor, which lets that person verify complaints and CAPAs
+  (`apps/api/qms_os/complaints/service.py:125`). Open: whether that needs approval.
 - **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
   by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2692,8 +2697,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24).
 37. Done: pull request #94 merged (`82c6648`; MVP-4 slice 13b, the organisation's structure; R-158 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-38. Slice 13c (splitting IT and quality powers): built on `feat/mvp4-slice13c`, R-159 Proposed; its pull request waits for
-   the Admin. After it, on the Admin's word: slice 14.
+38. Slice 13c (splitting IT and quality powers): built on `feat/mvp4-slice13c`; R-159 Accepted (Admin, 2026-12-24);
+   pull request #95 waits for the Admin to merge it. After it, on the Admin's word: slice 14.
 
 ## Binding design decisions
 
