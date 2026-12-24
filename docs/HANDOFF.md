@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `e037dae` (pull request #93 merged 2026-12-24 10:21:14 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `82c6648` (pull request #94 merged 2026-12-24 13:35:26 UTC, read with `gh pr view
+  94`: MVP-4 slice 13b, the organisation's structure; **R-158 Accepted with it** (Admin, 2026-12-24); head `fcb2d3d`,
+  whose tree is the same as `82c6648`'s; squash-merged; the pull request's CI run 51590410618, all ten checks `pass`;
+  `main` run 51595974219 on `82c6648` `success` with `gh run view`, all ten jobs, `postgres-tests` 8 min 20 s,
+  `postgres-suite` 10 min 35 s), on top of `e037dae` (pull request #93 merged 2026-12-24 10:21:14 UTC, read with `gh pr view
   93`: documentation only, ADR 0012; **R-154 to R-157 Accepted with it** (Admin, 2026-12-24); head `da076bd`, whose tree
   is the same as `e037dae`'s; squash-merged; the pull request's CI run 51555540096, all ten checks `pass`; `main` run
   51564535485 on `e037dae` `success` with `gh run view`, all ten jobs), on top of `f515694` (pull request #92 merged 2026-12-23 17:20:57 UTC, read with `gh pr view
@@ -103,8 +107,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13b` from `e037dae`: MVP-4 slice 13b, the organisation's structure, built, pull request
-  #94, not merged (R-158 Accepted).
+  progress: branch `feat/mvp4-slice13c` from `82c6648`: MVP-4 slice 13c, splitting IT and quality powers. The Admin's
+  decisions are recorded (R-159, Proposed; ADR 0012); **nothing is built**: it waits for two answers (*Open decisions*).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -133,8 +137,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13b (2026-12-24, on `feat/mvp4-slice13b` from `e037dae`): built, pull request #94, not merged; R-158
-  Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
+- **MVP-4 slice 13b (2026-12-24): merged as `82c6648` (pull request #94); R-158 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
   (ADR 0012 (1), *Changes for the organisation slice (13b)*; R-154).
   - Built: `qms_os/structure/` (`rules.py`: who is above, who holds or stands in, what a position may do, working-day
     limits; `service.py`: propose, approve, reject, end; `operator.py` and `cli.py`: `python -m qms_os.structure`),
@@ -2475,13 +2478,14 @@ Each item says how it was verified.
   a proposer with nobody above; OC-2 who may change the structure; OC-3 splitting IT and quality powers in the Admin
   role; OC-4 vacant positions; OC-5 default time limits; OC-6 connectors approved under the old rule; OC-7 the end of a
   deputy's term.
-- **To decide in the slice that splits IT and quality powers (OC-3; Admin, 2026-12-24):** one org admin alone can make
-  someone else Quality Manager (`MA`) or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`); whether that
-  needs a second person, and who.
-- **Also to decide in that slice, called slice 13c (Admin, 2026-12-24):** one org admin alone can deactivate a person
-  above them (`apps/api/qms_os/services/org.py:220-235`); that position then counts as vacant, so an approval would skip
-  that person (OC-4 A). Whether that needs a second person, and who. A person whose sign-in account is active cannot be
-  deactivated until an account admin has disabled that account.
+- **Slice 13c (OC-3 A), decided by the Admin on 2026-12-24:** ten points, (a) to (j), in R-159 (Proposed) and ADR 0012.
+  They answer both points OC-3 left open: who makes someone Quality Manager or top management, and deactivating a person
+  above oneself, which stays as it is. **Two answers are needed before it is built** (options in ADR 0012, *Changes for
+  the slice that splits IT and quality powers (13c)*):
+  1. Who writes a role profile. Point (a) conflicts with R-150 (Accepted), which needs an org admin to write it; with one
+     Quality Manager no role profile could be approved. Recommended: a department head may propose one too.
+  2. Whether the operator command may name the topmost holder head of a department, since nobody could approve that.
+     Recommended: yes, for the topmost holder only.
 - **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
   by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2641,9 +2645,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 35. Done: pull request #92 merged (`f515694`; the CI job `postgres` in two parts, item 31).
 36. Done: pull request #93 merged (`e037dae`; documentation only: ADR 0012 and R-154 to R-157 Accepted, Admin,
    2026-12-24).
-37. Slice 13b (the organisation's structure): built, pull request #94; R-158 Accepted (Admin, 2026-12-24); the Admin
-   merges it. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of
-   its own, slice 13c. Neither is started; what each must decide is under *Open decisions*.
+37. Done: pull request #94 merged (`82c6648`; MVP-4 slice 13b, the organisation's structure; R-158 Accepted, Admin,
+   2026-12-24), mode `test`, not an exit item; results under *Verified state*.
+38. Slice 13c (splitting IT and quality powers): decisions recorded on `feat/mvp4-slice13c` (R-159); building it waits for
+   the two answers under *Open decisions*. After it, on the Admin's word: slice 14.
 
 ## Binding design decisions
 

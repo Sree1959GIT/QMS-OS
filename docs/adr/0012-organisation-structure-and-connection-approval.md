@@ -303,6 +303,55 @@ Mode `test`, synthetic data only, not an MVP-4 exit item. It changes no connecto
 | Tests | Loops of one, two and many positions refused; two changes at once that would make a loop (PostgreSQL); one topmost; overlapping holders refused; dates at their first and last moment; working weeks other than Monday to Friday, and holidays, counted; no working week saved is refused; history unchanged; each part of OC-2's rule; every event present and without a name; no title in the code (scan); a position gives no read and no quality approval; screens; hand mutations of each refusal |
 | Reviews | `access-segregation` also lists vacant positions, people who hold several, and combinations that must never happen |
 
+## Changes for the slice that splits IT and quality powers (13c)
+
+**Decided by the Admin on 2026-12-24** (OC-3 A; R-159). This answers both points OC-3 left to this slice: (c) and (g) for
+who makes someone Quality Manager or top management, (j) for deactivating a person.
+
+- **(a)** Org admin permission alone no longer makes anyone an author or proposer of documents, workflows, skills or
+  role profiles; a quality role or being a department head still does, as today.
+- **(b)** Nobody is both IT admin (`account_admin`) and Quality Manager (`MA`), whichever is given first, the
+  first-admin route included, with a database backstop.
+- **(c)** Giving someone the Quality Manager or top management (`MD`) role is proposed by an org admin and approved by
+  the holder of the topmost position, as a new kind of structure change under the rules of R-158; the direct route is
+  closed.
+- **(d)** The Quality Manager's position reports directly to the topmost position, checked when the role is given, when
+  that position moves and when it gets a holder.
+- **(e)** Naming a department head needs the same approval as (c).
+- **(f)** One person may be both org admin and Quality Manager.
+- **(g)** The first Quality Manager and top management, and a topmost holder's own role, are set by the audited operator
+  command.
+- **(h)** One org admin may take these roles away alone; a reactivation that would bring one back needs the approval in
+  (c).
+- **(i)** When the operator adds a new topmost position, the Quality Manager's position moves directly under it in the
+  same step.
+- **(j)** Deactivating a person stays as it is: an active account must first be disabled by an account admin.
+
+Existing roles and heads stay valid. Connector approval, and who approves documents, workflows, skills, complaints and
+CAPAs, do not change.
+
+**Open before anything is built** (found by Claude Code, 2026-12-24; for the Admin to decide):
+
+1. **Who writes a role profile.** Point (a) conflicts with R-150, which is Accepted: "an org admin who is not `MA` has to
+   write the profile, since an author cannot approve it". A role profile belongs to no department, so today only `MA` and
+   org admins may propose one, only `MA` may approve it, and never its author (R-101). Under (a) only `MA` is left to
+   write it, so an organisation with one Quality Manager could approve no role profile.
+   - **A.** An active head of an active department may propose a role profile too, and read role profiles for that. `MA`
+     still approves.
+   - **B.** Org admins may still propose role profiles, as the one exception to (a).
+   - **C.** Neither: a role profile then needs two people with role `MA`, one to write and one to approve.
+
+   **Recommendation: A.** It keeps the org admin out of quality content, as (a) intends, keeps the approver unchanged and
+   works with one Quality Manager. The price is that heads can read role profiles, which today only `MA` and org admins
+   can.
+2. **The topmost holder as head of a department.** By (e) and R-158 nobody approves a change that names themselves, and
+   (g) gives the operator command their role, not a department. Nobody could then name the topmost holder head of a
+   department; one who is head already stays head.
+   - **A.** The operator command also names the topmost holder, and nobody else, head of a department.
+   - **B.** The topmost holder cannot be named head of a department any more.
+
+   **Recommendation: A.** In a small organisation the managing director often leads a department.
+
 ## Changes for slice 14
 
 In three pull requests: **14a** approval of connections, **14b** Gmail against the local fake, **14c** the live test
