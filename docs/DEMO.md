@@ -92,7 +92,8 @@ As `ma` (org admin and author):
 
 - *Organisation* menu (shown with the org-admin hint): **Departments** and **People** (create, change, deactivate,
   reactivate; your own record is refused). The demo data has no organisation structure, so nobody can be made Quality
-  Manager, top management or head of a department here, and both screens say why (R-159). **Role grants**, **Projects**, **Access preview** (per person and per
+  Manager, top management or head of a department here, and both screens say why (R-159). For the same
+  reason no technical connection can be proposed in the demo (R-160). **Role grants**, **Projects**, **Access preview** (per person and per
   agent), **Agents** (enrol, view, revoke; zero by default), **Workflow grants** (with each guideline's
   classification). A change asks for a step-up when the last one is older than 5 minutes.
 - *Workflow* menu: **Guidelines**: create a guideline owned by Quality (fixture) and a template in it.

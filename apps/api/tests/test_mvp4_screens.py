@@ -54,7 +54,8 @@ def test_every_request_the_screens_may_send_is_an_existing_route(api):
     assert len(LISTED) == len(set(LISTED)) == 62
     assert [r for r in LISTED if r not in routes] == []
     writes = [r for r in LISTED if not r.startswith("GET ")]
-    without_step_up = [r for r in writes if not _depends_on(routes[r].dependant, (step_up_user, org_admin, account_admin))]
+    without_step_up = [r for r in writes
+                       if not _depends_on(routes[r].dependant, (step_up_user, org_admin, account_admin))]
     assert without_step_up == ["POST /api/v1/mailbox-scopes/{id}/opt-out"]
 
 

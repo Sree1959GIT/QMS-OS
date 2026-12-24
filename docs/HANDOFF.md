@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `82c6648` (pull request #94 merged 2026-12-24 13:35:26 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `caa1a8f` (pull request #95 merged 2026-12-24 15:54:30 UTC, read with `gh pr view
+  95`: MVP-4 slice 13c, IT and quality powers split; **R-159 Accepted with it** (Admin, 2026-12-24); head `a755b5d`,
+  whose tree is the same as `caa1a8f`'s; squash-merged; the pull request's CI run 51615125414, all ten checks `pass`;
+  `main` run 51619248382 on `caa1a8f` `success` with `gh run view`, all ten jobs, `postgres-tests` 6 min 20 s,
+  `postgres-suite` 11 min 47 s), on top of `82c6648` (pull request #94 merged 2026-12-24 13:35:26 UTC, read with `gh pr view
   94`: MVP-4 slice 13b, the organisation's structure; **R-158 Accepted with it** (Admin, 2026-12-24); head `fcb2d3d`,
   whose tree is the same as `82c6648`'s; squash-merged; the pull request's CI run 51590410618, all ten checks `pass`;
   `main` run 51595974219 on `82c6648` `success` with `gh run view`, all ten jobs, `postgres-tests` 8 min 20 s,
@@ -107,9 +111,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13c` from `82c6648`: MVP-4 slice 13c, splitting IT and quality powers, **built, not
-  merged** (R-159, Accepted, Admin, 2026-12-24; ADR 0012); results under *Verified state*. Pull request #95 waits for
-  the Admin to merge it.
+  progress: branch `feat/mvp4-slice14a` from `caa1a8f`: MVP-4 slice 14a, approval of technical connections up the
+  reporting line, **built, not merged** (R-160, Proposed; ADR 0012); results under *Verified state*. Its pull request
+  waits for the Admin.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -138,7 +142,42 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 13c (2026-12-24): built on `feat/mvp4-slice13c` from `82c6648`, pull request #95, not merged; R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and
+- **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, not merged; R-160 Proposed; mode `test`, synthetic data only; not an exit item.** Approval
+  of technical connections up the reporting line (R-155, R-156, OC-1 to OC-7; the Admin's points (a) to (e) of
+  2026-12-24).
+  - Built: `qms_os/connectors/authority.py` (who may decide, the walk up the line, lapse, void and pause, worked out from
+    the dated history), `connectors/service.py` (propose, approve, reject, confirm, resume, activate, revoke, `usable`),
+    `python -m qms_os.connectors record`; ten routes (four for the IT admin, six for the approver); one time zone per
+    organisation in `structure/rules.py` and `structure/service.py`; `changing_rights` around every change of a role,
+    active state, sign-in account or the structure; migration `d94e6a2b7f18`; two screens, *Connectors* and *Waiting for
+    me*, and the time zone on *Time limits and holidays*. The account admins' approval route of slice 13 is gone.
+  - It connects nothing: the mail sync does not ask for an approval yet (slice 14b), and only `sim-mail` in mode `test`
+    can be named.
+  - What the Admin asked to be tested (`tests/test_connection_approval.py`, on SQLite and, imported by
+    `tests/test_postgres.py`, on PostgreSQL; the concurrent ones and the migration only in `tests/test_postgres.py`):
+
+    | Asked | Tests |
+    |---|---|
+    | Self-approval by a second position or as a deputy | `test_the_proposer_never_approves_in_a_second_position`; `test_the_proposer_never_approves_as_a_deputy`; `test_the_proposer_who_becomes_the_topmost_holder_has_lost_the_right_to_propose`; `test_the_proposer_does_not_resume_their_own_connector` |
+    | Deciding out of turn | `test_the_bigger_organisation_moves_up_after_the_limit`; `test_a_position_that_gets_the_power_later_does_not_join_the_route`; `test_a_waiting_proposal_keeps_its_route` |
+    | A person below the proposer | `test_a_person_below_the_proposer_does_not_approve_as_a_deputy`; `test_ending_the_holding_below_the_proposer_does_not_open_the_way`; `test_somebody_put_below_the_proposer_afterwards_does_not_approve`; `test_a_person_below_the_proposer_does_not_resume_it` |
+    | Decisions racing a time limit | PostgreSQL: `test_an_approval_that_waits_past_the_limit_is_refused`; `test_an_activation_that_waits_past_the_limit_is_refused` |
+    | Decisions racing a structure change | PostgreSQL: `test_a_change_of_the_structure_and_an_approval_come_one_after_the_other`; `test_an_approval_that_waits_for_a_disabled_account_is_refused`; `test_an_account_disabled_during_an_approval_pauses_what_it_approved` |
+    | Decisions racing each other | PostgreSQL: `test_a_holder_and_a_deputy_who_approve_at_the_same_moment_leave_one_approval`; `test_an_approval_and_a_rejection_at_the_same_moment_leave_the_first`; `test_two_proposals_at_the_same_moment_give_one`; `test_a_resumption_and_a_revocation_at_the_same_moment`; `test_accounts_and_decisions_from_every_side_never_block_each_other` |
+    | A late check | `test_a_late_check_gives_no_extra_time`; `test_a_proposal_that_ran_out_unnoticed_is_lapsed_not_superseded` |
+    | A right lost and regained | `test_a_right_that_comes_back_does_not_give_the_turn_back`; `test_a_void_proposal_stays_void_when_the_right_comes_back`; `test_a_right_that_comes_back_does_not_resume_the_connector`; `test_a_gap_in_the_approvers_dated_terms_pauses_the_connector_whoever_looks` |
+    | A vacant line | `test_a_vacant_position_is_passed_over_at_once`; `test_the_last_position_that_becomes_vacant_ends_the_proposal`; `test_a_connector_whose_position_is_vacant_stays_paused_and_a_new_version_is_the_way_out` |
+    | Nobody above | `test_nobody_above_refuses_the_proposal`; `test_a_line_in_which_nobody_can_decide_refuses_the_proposal` |
+    | A missing limit or time zone | `test_without_limits_or_a_time_zone_nothing_is_proposed`; in `tests/test_structure.py`: `test_without_a_time_zone_no_change_with_a_date_is_made` |
+    | Weekends, holidays, daylight saving | `test_a_step_counts_working_days_on_the_organisations_clock`; `test_the_time_to_use_an_approval_is_calendar_days_on_that_clock`; `test_a_midnight_that_does_not_exist_is_the_moment_the_clock_jumps` |
+    | Old approvals unusable | `test_an_approval_of_slice_13_is_history_and_never_usable`; PostgreSQL: `test_connection_approval_migration_keeps_every_old_version_as_history_and_refuses_downgrade` |
+
+  - Existing tests changed because they relied on the old rules: `test_connectors.py` (two account admins), the
+    connector races in `test_postgres.py`, and the structure and quality-role tests, whose limits now need a time zone.
+  - @@CHECKS@@
+  - Not done: slices 14b and 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. Three open
+    choices are in R-160.
+- **MVP-4 slice 13c (2026-12-24): merged as `caa1a8f` (pull request #95); R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and
   quality powers (OC-3 A; the Admin's points (a) to (j), two answers and four accepted details; what was chosen while
   building is marked *detail* in R-159).
   - Built: four more kinds of change in `qms_os/structure/service.py` (`give_role`, `name_head`, `reactivate_person`,
@@ -2536,8 +2575,10 @@ Each item says how it was verified.
 - **To decide later (Admin, 2026-12-24): marking a person as a trained auditor.** One org admin alone can mark another
   person as a trained auditor, which lets that person verify complaints and CAPAs
   (`apps/api/qms_os/complaints/service.py:125`). Open: whether that needs approval.
-- **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
-  by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
+- **Slice 14a (R-160, Proposed, 2026-12-24):** the Admin decided that dates, working days and holidays follow one time
+  zone per organisation, and four more points. **Three open choices wait for the Admin:** who puts an approved
+  connection into use; what happens to the connection in use when a newer version is approved; an approver who later
+  comes to stand under the proposer. Each is built the safest way.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2697,8 +2738,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24).
 37. Done: pull request #94 merged (`82c6648`; MVP-4 slice 13b, the organisation's structure; R-158 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-38. Slice 13c (splitting IT and quality powers): built on `feat/mvp4-slice13c`; R-159 Accepted (Admin, 2026-12-24);
-   pull request #95 waits for the Admin to merge it. After it, on the Admin's word: slice 14.
+38. Done: pull request #95 merged (`caa1a8f`; MVP-4 slice 13c, IT and quality powers split; R-159 Accepted, Admin,
+   2026-12-24), mode `test`, not an exit item; results under *Verified state*.
+39. Slice 14a (approval of technical connections): built on `feat/mvp4-slice14a`; R-160 waits for the Admin's decision
+   and its pull request for the Admin to merge it.
 
 ## Binding design decisions
 

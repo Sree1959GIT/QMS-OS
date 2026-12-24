@@ -21,8 +21,8 @@ An optional ``{"topmost": true}`` (MVP-4 slice 13b, R-158) makes the new account
 the organisation's structure, by the operator's own function, and gives it no admin permission: the browser tests use it
 to approve a change to the structure. Without a structure the route answers 422.
 
-An optional ``{"account_admin": true}`` (MVP-4 slice 14a, R-160) makes the new account an account admin (IT admin) and no
-org admin, since nobody is both (R-40): the browser tests use it to propose a technical connection.
+An optional ``{"account_admin": true}`` (MVP-4 slice 14a, R-160) makes the new account an account admin (IT admin) and
+no org admin, since nobody is both (R-40): the browser tests use it to propose a technical connection.
 """
 from __future__ import annotations
 
@@ -87,5 +87,6 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
             raise NotFound("the synthetic fixture has no managing director to delegate to")
         s.add(Delegation(from_user_id=user.id, to_user_id=md.id, starts_at=now, ends_at=now + timedelta(days=1)))
     AS.event(s, "test.bootstrap_account", user.id, actor_id=None, actor_kind="test", channel="test",
-             permission=None if body.topmost or body.account_admin else ORG_ADMIN, role=role, delegation=body.delegation)
+             permission=None if body.topmost or body.account_admin else ORG_ADMIN, role=role,
+             delegation=body.delegation)
     return {"email": user.email, "password": password, "totp_secret": secret}
