@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `17713ee` (pull request #90 merged 2026-12-23 11:40:55 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `f515694` (pull request #92 merged 2026-12-23 17:20:57 UTC, read with `gh pr view
+  92`: the CI job `postgres` split in two parts behind one check, no product code or test changed; head `9c3fbfe`;
+  squash-merged; the pull request's CI run 51326563874, all ten checks `pass`; `main` run 51393041343 on `f515694`
+  `success` with `gh run view`, all ten jobs, `postgres-tests` in 9 min 2 s and `postgres-suite` in 14 min 28 s), on
+  top of `17713ee` (pull request #90 merged 2026-12-23 11:40:55 UTC, read with `gh pr view
   90`: MVP-4 slice 13, dual control for live connectors; **R-153 Accepted with it** (Admin, 2026-12-23); head
   `71b97df`, whose tree is the same as `17713ee`'s; squash-merged; the pull request's CI run 51296084132, all eight
   jobs `pass`; `main` run 51323336370 on `17713ee` `success` with `gh run view`, all eight jobs, `postgres` in 15 min
@@ -96,8 +100,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `ci/split-postgres` from `17713ee`: the CI job `postgres` split in two (*Next tasks*, item 31), not
-  merged. No slice is in progress.
+  progress: branch `docs/org-structure-approval` from `f515694`: documentation only, ADR 0012 with R-154 to R-157, all
+  Accepted (Admin, 2026-12-24), pull request #93 (*Next tasks*, item 36), not merged. No slice is in progress.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -182,7 +186,8 @@ Each item says how it was verified.
     15 min 14 s.
   - **Slice 14 must decide, before any live use (R-153):** (1) a time limit for an approval; (2) what happens to an
     approval when the admin who approved it loses the role; (3) what happens to a proposal when its proposer loses the
-    role before it is approved (today it can still be approved).
+    role before it is approved (today it can still be approved). Answered by R-155 and R-156
+    (Accepted, Admin, 2026-12-24; ADR 0012), in the code from slice 14a; until then R-130 and R-153 stay in force.
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2415,6 +2420,17 @@ Each item says how it was verified.
 - **MVP-4 slice 13 (R-130 A):** the six choices ADR 0011 (e) leaves open are answered (Admin, 2026-12-22: option A of
   each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
   use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
+- **Organisation structure, approval of technical connections and Gmail (ADR 0012, R-154 to R-157): all Accepted
+  (Admin, 2026-12-24, via pull request #93), nothing built.** R-155 and R-156 answer the three points above and change
+  parts of R-130 and R-153, which **stay in force in the code until slice 14a replaces them**. The Admin answered the
+  ADR's seven choices with **option A of each**, with two additions: each organisation sets its own working week and
+  holidays (OC-5), and a holder may confirm a deputy's approval before the deputy's term ends (OC-7). The choices: OC-1
+  a proposer with nobody above; OC-2 who may change the structure; OC-3 splitting IT and quality powers in the Admin
+  role; OC-4 vacant positions; OC-5 default time limits; OC-6 connectors approved under the old rule; OC-7 the end of a
+  deputy's term.
+- **To decide in the slice that splits IT and quality powers (OC-3; Admin, 2026-12-24):** one org admin alone can make
+  someone else Quality Manager (`MA`) or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`); whether that
+  needs a second person, and who.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2557,7 +2573,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
-   - Splitting the CI job `postgres`: decided by the Admin on 2026-12-23 and built on `ci/split-postgres`, not merged
+   - Splitting the CI job `postgres`: done, pull request #92 merged (`f515694`, 2026-12-23)
      (*CI configuration* under *Verified state*). Before and after, `pytest --collect-only` lists the same 2658 tests
      (835 and 1823), with none missing, new or in both parts. Do not raise the 30-minute limit. Before the split it
      took 22 min 32 s on pull request #90 and 15 min 14 s on pull request #91. Much of the difference is not the tests: the
@@ -2569,6 +2585,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    not started; what it must decide before any live use is under *Open decisions*.
 34. Done: pull request #91 merged (`04398a3`; `parse5` 8.0.1 to 8.1.1). `pnpm audit --audit-level high` had failed the
    `frontend` job since GitHub reviewed GHSA-wp8c-jm64-5g84 (high) on 2026-12-21.
+35. Done: pull request #92 merged (`f515694`; the CI job `postgres` in two parts, item 31).
+36. ADR 0012 and R-154 to R-157: Accepted (Admin, 2026-12-24); the Admin merges pull request #93. Next, on the Admin's
+   word: the organisation structure as slice 13b; then slice 14, and the split of IT and quality powers (OC-3) as a
+   small slice of its own after 13b. None is started.
 
 ## Binding design decisions
 
