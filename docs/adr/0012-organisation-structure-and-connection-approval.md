@@ -330,27 +330,27 @@ who makes someone Quality Manager or top management, (j) for deactivating a pers
 Existing roles and heads stay valid. Connector approval, and who approves documents, workflows, skills, complaints and
 CAPAs, do not change.
 
-**Open before anything is built** (found by Claude Code, 2026-12-24; for the Admin to decide):
+**Two questions found before building, answered by the Admin on 2026-12-24 (option A of each):**
 
-1. **Who writes a role profile.** Point (a) conflicts with R-150, which is Accepted: "an org admin who is not `MA` has to
-   write the profile, since an author cannot approve it". A role profile belongs to no department, so today only `MA` and
-   org admins may propose one, only `MA` may approve it, and never its author (R-101). Under (a) only `MA` is left to
-   write it, so an organisation with one Quality Manager could approve no role profile.
-   - **A.** An active head of an active department may propose a role profile too, and read role profiles for that. `MA`
-     still approves.
-   - **B.** Org admins may still propose role profiles, as the one exception to (a).
-   - **C.** Neither: a role profile then needs two people with role `MA`, one to write and one to approve.
+1. **Who writes a role profile.** Point (a) conflicted with R-150, which is Accepted: "an org admin who is not `MA` has to
+   write the profile, since an author cannot approve it". With one Quality Manager nobody could then have had a role
+   profile approved. **A:** a department head may write and read role profiles; a Quality Manager still approves, and
+   never their own; org admin permission alone no longer writes them. Not taken: **B**, org admins as the one exception
+   to (a); **C**, two people with role `MA`.
+2. **The topmost holder as head of a department.** Nobody approves a change that names themselves, so nobody could have
+   named the topmost holder head of a department. **A:** the operator command may name the topmost holder, and nobody
+   else, head of a department; audited, refusals included. Not taken: **B**, that they cannot be named any more.
 
-   **Recommendation: A.** It keeps the org admin out of quality content, as (a) intends, keeps the approver unchanged and
-   works with one Quality Manager. The price is that heads can read role profiles, which today only `MA` and org admins
-   can.
-2. **The topmost holder as head of a department.** By (e) and R-158 nobody approves a change that names themselves, and
-   (g) gives the operator command their role, not a department. Nobody could then name the topmost holder head of a
-   department; one who is head already stays head.
-   - **A.** The operator command also names the topmost holder, and nobody else, head of a department.
-   - **B.** The topmost holder cannot be named head of a department any more.
+**Four readings, accepted by the Admin on 2026-12-24 as details:**
 
-   **Recommendation: A.** In a small organisation the managing director often leads a department.
+- **Getting the Quality Manager role (d).** Once a structure exists, the person must already hold a position directly
+  under the topmost one, and every position they hold must be directly under it. So the topmost holder cannot be
+  Quality Manager.
+- **Reactivation (h)** includes a department that still has a head, because that brings the head's powers back.
+- **Before a structure exists** nobody can be named department head. The operator can still set the first Quality
+  Manager and top management.
+- **Existing data that breaks (b) or (d):** the migration changes nobody. The `access-segregation` review lists each
+  case, and the database refuses only new ones.
 
 ## Changes for slice 14
 
