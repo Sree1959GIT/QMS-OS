@@ -23,7 +23,7 @@ from alembic.runtime.migration import MigrationContext  # noqa: E402
 from argon2 import PasswordHasher  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, delete, select, text  # noqa: E402
-from sqlalchemy.exc import StatementError  # noqa: E402
+from sqlalchemy.exc import DBAPIError, StatementError  # noqa: E402
 
 # Representative existing flows, collected again here so they run on PostgreSQL through the `engine` fixture below.
 from test_api_risk_reports import test_owner_assesses_ma_co_approves_top_management_signs_off  # noqa: E402,F401
@@ -2138,6 +2138,239 @@ def test_connector_versions_migration_upgrades_from_its_parent_and_refuses_downg
         PG.rebuild_schema(pg)
     require_schema_at_head(pg)
 
+
+def test_organisation_structure_migration_upgrades_from_its_parent_and_refuses_downgrade(pg):
+    """Migration f1a6c83d5b90 (R-154, R-158), up from e27b9c04f6a8: an existing person and holiday survive unchanged;
+    the constraints and triggers hold; the downgrade raises and changes nothing. The schema is rebuilt at head
+    afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    tables = ("org_structure", "org_positions", "org_reporting_lines", "org_position_holders",
+              "org_position_deputies", "org_position_powers", "org_structure_changes")
+    position = "insert into org_positions (title, topmost, created_at) values ('Fixture', {}, now())"
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "e27b9c04f6a8")
+            conn.execute(text("insert into users (name, email, role, trained_auditor) values ('Fixture', "
+                              "'a@fixture-org.example', 'MA', false)"))
+            conn.execute(text("insert into holidays (day, name) values ('2026-03-10', 'Fixture holiday')"))
+            people = conn.execute(text("select * from users")).all()
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "f1a6c83d5b90")
+            assert conn.execute(text("select * from users")).all() == people
+            assert conn.execute(text("select day::text, name, removed_at from holidays")).all() == [
+                ("2026-03-10", "Fixture holiday", None)]
+            assert [conn.scalar(text(f"select count(*) from {t}")) for t in tables] == [0] * 7
+            conn.execute(text(position.format("true")))
+            conn.execute(text(position.format("false")))
+            conn.execute(text("insert into org_structure (id, version) values (1, 1)"))
+            conn.execute(text("insert into org_reporting_lines (position_id, above_id, starts_at, closed_at) values "
+                              "(2, 1, now(), now()), (2, 1, now(), null)"))
+        for sql in (position.format("true"), "insert into org_structure (id, version) values (2, 1)",
+                    "update org_structure set step_limit_days = 3", "update org_positions set step_limit_days = 31",
+                    "insert into org_reporting_lines (position_id, above_id, starts_at) values (2, 2, now())",
+                    "insert into org_reporting_lines (position_id, above_id, starts_at) values (2, 1, now())",
+                    "insert into org_position_holders (position_id, person_id, starts_at, ends_at) values "
+                    "(2, 1, now(), now())",
+                    "insert into org_position_powers (position_id, action, kind, starts_at) values "
+                    "(2, 'approve', 'document', now())",
+                    "insert into org_structure_changes (kind, change_json, base_version, digest, status, "
+                    "proposed_by_id, proposed_at, decided_by_id, decided_at) values ('x', '{}', 1, repeat('0', 64), "
+                    "'approved', 1, now(), 1, now())"):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(text(sql))
+        for sql in ("update org_reporting_lines set closed_at = null where closed_at is not null",
+                    "update org_reporting_lines set above_id = 2", "delete from org_reporting_lines",
+                    "delete from org_positions", "delete from org_structure"):
+            with pytest.raises(DBAPIError, match="immutable"), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "e27b9c04f6a8")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "f1a6c83d5b90"
+            assert conn.scalar(text("select count(*) from org_reporting_lines")) == 2
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+# ---------- the organisation's structure (MVP-4 slice 13b; R-154, R-158): every write locks its one row ----------
+
+def _structure_race(engine, first, second) -> tuple[str, dict]:
+    """Two changes proposed beforehand and approved at the same moment by the topmost holder: the second waits for the
+    first. ``first`` and ``second`` are ``(kind, fields)`` over the position and person ids; returns what became of the
+    second, and the ids."""
+    import test_structure as TS
+
+    from qms_os.models import ORG_ADMIN, OrgPosition, OrgPositionHolder, OrgStructure, PlatformPermission
+    from qms_os.structure import operator as OP
+    from qms_os.structure import service as ST
+
+    maker = make_sessionmaker(engine)
+    with maker() as s:
+        load(s)
+        ids = {u.email.split("@")[0]: u.id for u in s.scalars(select(User))}
+        s.add(PlatformPermission(user_id=ids["viewer"], permission=ORG_ADMIN))
+        OP.first_structure(s, TS.DOCUMENT)
+        ids |= {p.title.split()[-1].lower(): p.id for p in s.scalars(select(OrgPosition))}
+        s.info["actor_kind"] = "human"
+        changes = [ST.propose(s, s.get(User, ids["viewer"]), kind, fields(ids)) for kind, fields in (first, second)]
+        wanted = [(c.id, c.digest) for c in changes]
+        s.commit()
+
+    def approve(i: int, version: int):
+        def act(s):
+            # rows read before the lock are stale once it is given: the service must read them again
+            seen = [*s.scalars(select(OrgStructure)), *s.scalars(select(OrgPosition)),
+                    *s.scalars(select(OrgPositionHolder))]
+            ST.approve(s, s.get(User, ids["md"]), wanted[i][0], given_digest=wanted[i][1], expected_version=version)
+            assert seen
+        return act
+    return _connector_race(engine, maker, approve(0, 1), approve(1, 2)), ids
+
+
+def _move(position: str, above: str):
+    return "move_position", lambda i: {"position_id": i[position], "above_id": i[above]}
+
+
+def test_two_moves_at_the_same_moment_cannot_make_a_loop(pg):
+    """B under D and D under B: each alone is fine. The second approval waits, then sees the first (R-154)."""
+    from qms_os.models import OrgReportingLine
+
+    PG.empty_tables(pg)
+    outcome, ids = _structure_race(pg, _move("b", "d"), _move("d", "b"))
+    assert outcome == "loop"
+    with make_sessionmaker(pg)() as s:
+        lines = {ln.position_id: ln.above_id for ln in s.scalars(select(OrgReportingLine).where(
+            OrgReportingLine.closed_at.is_(None)))}
+    assert (lines[ids["b"]], lines[ids["d"]]) == (ids["d"], ids["t"])
+
+
+def test_two_holders_at_the_same_moment_give_one_holder(pg):
+    from qms_os.models import OrgPositionHolder
+
+    def hold(who: str):
+        return "add_holder", lambda i: {"position_id": i["d"], "person_id": i[who], "starts_on": None, "ends_on": None,
+                                        "replaces_current": False}
+    PG.empty_tables(pg)
+    outcome, ids = _structure_race(pg, hold("it_head"), hold("hr_head"))
+    assert outcome == "overlap"
+    with make_sessionmaker(pg)() as s:
+        assert list(s.scalars(select(OrgPositionHolder.person_id).where(
+            OrgPositionHolder.position_id == ids["d"]))) == [ids["it_head"]]
+
+
+def test_a_change_approved_at_the_same_moment_makes_the_reviewed_version_old(pg):
+    """The approver of the second reviewed version 1; the first approval has made it version 2 by then."""
+    from qms_os.structure import service as ST
+
+    PG.empty_tables(pg)
+    real = ST.approve
+    try:
+        ST.approve = lambda s, u, c, *, given_digest, expected_version: real(
+            s, u, c, given_digest=given_digest, expected_version=1)
+        outcome, _ = _structure_race(pg, _move("c", "d"), _move("c", "t"))
+    finally:
+        ST.approve = real
+    assert outcome == "stale_version"
+
+
+def test_two_first_structures_at_the_same_moment_give_one(pg):
+    """The second waits on the structure's one key and is refused; it leaves no position behind."""
+    import test_structure as TS
+
+    from qms_os.models import OrgPosition
+    from qms_os.structure import cli as CLI
+    from qms_os.structure import operator as OP
+
+    PG.empty_tables(pg)
+    maker = make_sessionmaker(pg)
+    with maker() as s:
+        load(s)
+        s.commit()
+    said: list[str] = []
+    codes: list[int] = []
+    with maker() as s1:
+        OP.first_structure(s1, TS.DOCUMENT)
+        t = threading.Thread(target=lambda: codes.append(CLI.run(
+            maker, "first-structure", lambda s: OP.first_structure(s, TS.DOCUMENT), read_line=lambda _: "yes",
+            write=said.append)))
+        t.start()
+        with pg.connect() as conn:
+            for _ in range(100):
+                if conn.scalar(text("select count(*) from pg_stat_activity where datname = current_database() and "
+                                    "wait_event_type = 'Lock'")):
+                    break
+                conn.rollback()
+                time.sleep(0.1)
+            else:
+                pytest.fail("the second first structure did not wait")
+        s1.commit()
+    t.join(timeout=30)
+    assert codes == [1] and "at the same time" in said[-1]
+    with maker() as s:
+        assert len(s.scalars(select(OrgPosition)).all()) == 4
+
+
+# The organisation's structure (MVP-4 slice 13b; R-154, R-158): the DB-backed tests on PostgreSQL (who proposes and who
+# approves, loops, one holder at a time, dates, the triggers, the operator's commands, the reads and the audit events).
+from test_structure import (  # noqa: E402,F401
+    now,
+    org,
+    pos,
+    test_a_change_names_things_that_exist,
+    test_a_deactivated_person_leaves_the_position_vacant_and_ends_nothing,
+    test_a_deputy_is_somebody_else_with_a_last_day,
+    test_a_deputy_of_the_topmost_position_does_not_decide,
+    test_a_deputy_stops_counting_at_the_end_of_the_last_day,
+    test_a_holder_sees_their_own_line_only,
+    test_a_holding_counts_from_its_first_moment_until_its_end,
+    test_a_line_that_would_make_a_loop_is_refused,
+    test_a_missing_time_limit_is_refused_and_never_defaulted,
+    test_a_new_topmost_position_goes_above_the_old_one,
+    test_a_position_may_not_be_taken_from_under_ones_own,
+    test_a_removed_holiday_no_longer_counts_and_its_row_stays,
+    test_a_replacement_ends_the_current_holding_and_keeps_it,
+    test_a_stored_change_that_was_altered_is_not_approved,
+    test_an_account_admin_at_the_top_does_not_decide,
+    test_an_inactive_proposer_is_no_longer_allowed,
+    test_an_org_admin_may_not_propose_closing_a_position_under_their_own,
+    test_an_org_admin_proposes_and_the_topmost_holder_approves,
+    test_an_org_admin_who_stands_in_at_the_top_proposes_nothing_under_it,
+    test_closed_history_cannot_be_edited_or_deleted,
+    test_closing_a_position_under_somebody_elses_still_works,
+    test_every_kind_of_change_is_applied,
+    test_every_refusal_with_a_reason_is_audited_and_no_event_has_a_name,
+    test_every_route_needs_a_fresh_step_up_and_a_person,
+    test_no_period_starts_in_the_past_or_has_ended_when_it_is_approved,
+    test_nobody_proposes_a_change_to_their_own_position_or_line,
+    test_one_org_admin_ends_a_holding_or_a_power_at_once,
+    test_only_the_topmost_holder_decides_and_never_the_proposer,
+    test_overlapping_holders_are_refused,
+    test_people_without_a_position_and_without_the_permission_get_nothing,
+    test_self_approval_through_another_position_or_as_deputy_is_refused,
+    test_standing_in_or_a_later_term_counts_as_ones_own_position,
+    test_the_approver_may_not_change_their_own_second_position,
+    test_the_approver_may_not_close_a_position_under_their_own_second_position,
+    test_the_changes_carry_names_but_no_address,
+    test_the_digest_the_version_and_the_state_are_checked,
+    test_the_hint_follows_the_holding,
+    test_the_operator_changes_the_topmost_position,
+    test_the_operator_is_told_when_nobody_could_approve,
+    test_the_operator_makes_the_first_structure_once,
+    test_the_proposer_must_still_be_allowed_when_it_is_approved,
+    test_the_segregation_review_reports_the_structure,
+    test_the_service_itself_refuses_anything_but_a_person,
+    test_the_structure_is_an_indented_list_and_a_vacant_position_is_marked,
+    test_the_topmost_position_is_changed_only_by_the_operator,
+    test_there_is_one_topmost_position,
+    test_two_changes_that_are_each_fine_do_not_make_a_loop_together,
+    test_two_proposals_for_the_same_vacant_position_give_one_holder,
+    test_who_is_above_and_what_a_position_may_do,
+    test_without_a_structure_nothing_can_be_proposed,
+)
 
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.
 from test_voice import (  # noqa: E402,F401

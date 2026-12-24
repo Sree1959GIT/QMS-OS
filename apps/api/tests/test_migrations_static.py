@@ -32,6 +32,11 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "agent_role_profile_approvals_immutable", "agent_profile_attachments_no_delete",     # R-92, R-101
     "voice_rows_immutable", "voice_enrolment_revoke", "voice_events_immutable", "voice_transcripts_immutable",
     "voice_channel_enrolments_no_delete", "voice_channel_enrolment_revoke",                # R-115
+    "org_structure_rows_immutable", "org_structure_no_delete", "org_positions_no_delete", "org_positions_closed",
+    "org_reporting_lines_no_delete", "org_reporting_lines_close_only", "org_position_holders_no_delete",
+    "org_position_holders_close_only", "org_position_deputies_no_delete", "org_position_deputies_close_only",
+    "org_position_powers_no_delete", "org_position_powers_close_only", "org_structure_changes_no_delete",
+    "org_structure_changes_decided",                                                       # R-158
 }
 # R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
 # Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
@@ -160,6 +165,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
         CHUNKS_IMMUTABLE_PG,
         DOCUMENTS_IMMUTABLE_PG,
         EVIDENCE_IMMUTABLE_PG,
+        ORG_STRUCTURE_IMMUTABLE_PG,
         SKILLS_IMMUTABLE_PG,
         VOICE_IMMUTABLE_PG,
         WORKFLOW_IMMUTABLE_PG,
@@ -171,7 +177,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
                 "c4e8a1f05b27_document_chunks_and_docx_evidence.py": CHUNKS_IMMUTABLE_PG,
                 "d2a7c4e91f06_agent_channel_events.py": AGENT_CHANNEL_IMMUTABLE_PG,
                 "e5b19c3a7d42_skill_registry_and_role_profiles.py": SKILLS_IMMUTABLE_PG,
-                "a7e3c5d29f14_voice_events_and_transcripts.py": VOICE_IMMUTABLE_PG}
+                "a7e3c5d29f14_voice_events_and_transcripts.py": VOICE_IMMUTABLE_PG,
+                "f1a6c83d5b90_organisation_structure.py": ORG_STRUCTURE_IMMUTABLE_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)

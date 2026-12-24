@@ -103,9 +103,12 @@ def setup_confirm(body: SetupConfirmIn, _: None = Depends(public), s: Session = 
 def _hints(s: Session, user: User) -> dict:
     """What the UI may show or hide (R-68). Hints only: every action is decided again by the server."""
     from ..auth.permissions import holds_org_admin
+    from ..structure.rules import held_by
+    from ..timeutil import utcnow
     from ..workflow.service import is_author
     return {"org_admin": holds_org_admin(s, user.id), "account_admin": user.platform_role == AS.ACCOUNT_ADMIN,
-            "workflow_author": is_author(s, user)}
+            "workflow_author": is_author(s, user),
+            "position_holder": bool(held_by(s, user.id, utcnow()))}          # MVP-4 slice 13b (R-158)
 
 
 @router.get("/auth/session")

@@ -1,5 +1,6 @@
 """access-segregation (journey 1; R-31, R-40, R-48): what each person and each enrolled agent can read, from the same
-functions that decide the reads (``qms_os.services.access``), and the separations that must hold.
+functions that decide the reads (``qms_os.services.access``), and the separations that must hold. With a structure
+(MVP-4 slice 13b; ADR 0012, R-158) also its vacant positions, the people who hold several, and what must never happen.
 
 Findings only. Deterministic: sorted by id, no timestamps. A person without an enrolled agent has no agent access.
 """
@@ -10,8 +11,42 @@ from sqlalchemy.orm import Session
 
 from qms_os.auth.permissions import org_admin_ids
 from qms_os.auth.service import ACCOUNT_ADMIN
-from qms_os.models import AgentProfile, ProjectMember, User
+from qms_os.models import AgentProfile, OrgPosition, ProjectMember, User
 from qms_os.services import access as ACC
+from qms_os.structure import rules as SR
+from qms_os.timeutil import utcnow
+
+
+def _structure(s: Session, org_admins: set[int]) -> tuple[list[str], list[str]]:
+    """The structure's own lines and findings, by position and person id; nothing if there is no structure."""
+    positions = list(s.scalars(select(OrgPosition).where(OrgPosition.closed_at.is_(None)).order_by(OrgPosition.id)))
+    if not positions:
+        return [], []
+    at, findings = utcnow(), []
+    held = {p.id: h.person_id for p in positions if (h := SR.holder(s, p.id, at)) is not None}
+    vacant = [p.id for p in positions if p.id not in held]
+    out = [f"organisation structure: {len(positions)} positions, {len(vacant)} vacant (they give no read access)"]
+    findings += [f"position {i} is vacant -> propose a holder (POST /api/v1/org/structure/changes; the operator for "
+                 "the topmost position)" for i in vacant]
+    for person_id in sorted(set(held.values())):
+        several = [i for i, who in held.items() if who == person_id]
+        if len(several) > 1:
+            findings.append(f"person {person_id} holds {len(several)} positions: {', '.join(map(str, several))} -> "
+                            "confirm that this is intended")
+    top = next((p for p in positions if p.topmost), None)
+    if top is None:
+        return out, [*findings, "the structure has no topmost position; this must never happen (R-154)"]
+    if SR.has_power(s, top.id, SR.PROPOSE, SR.TECHNICAL_CONNECTION, at):
+        findings.append(f"the topmost position {top.id} may propose technical connections; this must never happen "
+                        "(R-155)")
+    boss = s.get(User, held[top.id]) if top.id in held else None
+    if boss is not None and boss.platform_role == ACCOUNT_ADMIN:
+        findings.append(f"person {boss.id} holds the topmost position and account admin, so nobody can approve a "
+                        "change of the structure (R-158) -> another holder, set by the operator")
+    if boss is not None and org_admins <= {boss.id}:
+        findings.append("nobody but the holder of the topmost position could propose a change of the structure "
+                        "(R-158) -> grant org admin to another person")
+    return out, findings
 
 
 def review(s: Session) -> list[str]:
@@ -56,6 +91,9 @@ def review(s: Session) -> list[str]:
         person_reads = ACC.preview(s, person)["readable"] if person is not None else {}
         if any(set(p["readable"][k]) - set(person_reads.get(k, [])) for k in ACC.PREVIEW_KINDS):
             findings.append(f"agent {a.id} reads more than person {a.person_id}; this must never happen (R-48)")
+    lines, more = _structure(s, org_admins)
+    out += lines
+    findings += more
     out.append(f"findings: {len(findings)}")
     out += [f"- {f}" for f in findings]
     return out

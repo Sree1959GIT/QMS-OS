@@ -17,8 +17,9 @@ export type Person = { account: Account; id: number; page: Page; signedInAt: num
   requests: Request[]; stepUps: number; recording: boolean; violations: () => Promise<string[]>;
   close: () => Promise<void> };
 
-export async function person(browser: Browser, request: APIRequestContext, role: string): Promise<Person> {
-  const account = await bootstrap(request, role);
+export async function person(browser: Browser, request: APIRequestContext, role: string,
+  topmost = false): Promise<Person> {
+  const account = await bootstrap(request, role, false, topmost);
   const context = await browser.newContext();
   const page = await context.newPage();
   const violations = await watchCsp(page);

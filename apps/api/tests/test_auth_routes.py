@@ -16,7 +16,16 @@ LEVELS = {
     deps.step_up_principal: "human+step-up",
     deps.account_admin: "human+step-up",
     deps.org_admin: "human+step-up",
+    deps.position_holder: "human+step-up",
+    deps.structure_reader: "human+step-up",
 }
+# R-158: the only org routes for people who are not org admins, still with a fresh step-up (R-41)
+STRUCTURE = "/api/v1/org/structure"
+HOLDER_ROUTES = {("GET", STRUCTURE): deps.structure_reader,
+                 ("GET", f"{STRUCTURE}/positions/{{position_id}}"): deps.structure_reader,
+                 ("GET", f"{STRUCTURE}/changes"): deps.structure_reader,
+                 ("POST", f"{STRUCTURE}/changes/{{change_id}}/approve"): deps.position_holder,
+                 ("POST", f"{STRUCTURE}/changes/{{change_id}}/reject"): deps.position_holder}
 PUBLIC = {"/api/v1/health", "/api/v1/auth/login", "/api/v1/auth/login/recovery", "/api/v1/auth/setup",
           "/api/v1/auth/setup/confirm",
           "/api/v1/test/bootstrap"}     # test mode only (the route walk uses test mode; tests/test_test_bootstrap.py)
@@ -68,7 +77,9 @@ def test_approval_and_admin_routes_need_step_up():
         if r.path.startswith("/api/v1/admin/"):
             assert any(d.call is deps.account_admin for d in r.dependant.dependencies), r.path
         if r.path.startswith("/api/v1/org/"):          # R-41: every org route, reads included, needs step-up
-            assert any(d.call is deps.org_admin for d in r.dependant.dependencies), r.path
+            assert _level(r) == ["human+step-up"], r.path
+            wanted = {HOLDER_ROUTES.get((m, r.path), deps.org_admin) for m in r.methods}
+            assert {d.call for d in r.dependant.dependencies if d.call in LEVELS} == wanted, r.path
 
 
 def test_every_route_is_under_api_v1():

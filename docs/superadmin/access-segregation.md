@@ -2,7 +2,7 @@
 
 Skill: `.claude/skills/access-segregation/SKILL.md`. Script: `python -m qms_superadmin access-segregation`
 (`apps/api/qms_superadmin/access_segregation.py`), run by `scripts\run-superadmin.bat access-segregation`.
-Decisions: R-31, R-40, R-48, R-38, R-46. Source: `docs/SPECIFICATION.md` journey 1 (line 176) and line 53.
+Decisions: R-31, R-40, R-48, R-38, R-46, R-154, R-158. Source: `docs/SPECIFICATION.md` journey 1 (line 176) and line 53.
 
 ## Purpose
 
@@ -20,6 +20,10 @@ cannot disagree with the application. A person without an enrolled agent has no 
 - For each active agent: its person, its ceiling and what it can read (R-48), and how many people have no agent.
 - An agent enrolled for an inactive person, or one that reads nothing at its ceiling (propose revoking it).
 - An agent that reads more than its person, which must never happen (R-48).
+- The organisation's structure, if there is one (MVP-4 slice 13b; ADR 0012, R-158), by position and person id: vacant
+  positions; people who hold several; and what must never happen or would leave nobody to approve a change of the
+  structure: a topmost position that may propose technical connections, an account admin holding it, or no org admin
+  other than its holder.
 
 ## How to run
 

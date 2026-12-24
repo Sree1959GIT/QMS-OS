@@ -14,9 +14,9 @@ export const refusal = (status: number, detail: string, reason?: string): Reply[
 export const STALE: Reply = { status: 401, body: { detail: "confirm with a current authenticator code",
   reason: "step_up_required" } };
 
-export const session = (orgAdmin: boolean) => ({ user: { id: 9, name: "Fixture Person",
+export const session = (orgAdmin: boolean, positionHolder = false) => ({ user: { id: 9, name: "Fixture Person",
   email: "person@fixture-org.example", role: "VIEWER" }, step_up_fresh: false,
-  hints: { org_admin: orgAdmin, account_admin: false, workflow_author: false },
+  hints: { org_admin: orgAdmin, account_admin: false, workflow_author: false, position_holder: positionHolder },
   csrf_token: "token-from-the-session" });
 
 /** A fetch stub keyed by "METHOD path" (the last reply repeats); records every call with its body and CSRF header. */

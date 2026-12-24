@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `f515694` (pull request #92 merged 2026-12-23 17:20:57 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `e037dae` (pull request #93 merged 2026-12-24 10:21:14 UTC, read with `gh pr view
+  93`: documentation only, ADR 0012; **R-154 to R-157 Accepted with it** (Admin, 2026-12-24); head `da076bd`, whose tree
+  is the same as `e037dae`'s; squash-merged; the pull request's CI run 51555540096, all ten checks `pass`; `main` run
+  51564535485 on `e037dae` `success` with `gh run view`, all ten jobs), on top of `f515694` (pull request #92 merged 2026-12-23 17:20:57 UTC, read with `gh pr view
   92`: the CI job `postgres` split in two parts behind one check, no product code or test changed; head `9c3fbfe`;
   squash-merged; the pull request's CI run 51326563874, all ten checks `pass`; `main` run 51393041343 on `f515694`
   `success` with `gh run view`, all ten jobs, `postgres-tests` in 9 min 2 s and `postgres-suite` in 14 min 28 s), on
@@ -100,8 +103,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/org-structure-approval` from `f515694`: documentation only, ADR 0012 with R-154 to R-157, all
-  Accepted (Admin, 2026-12-24), pull request #93 (*Next tasks*, item 36), not merged. No slice is in progress.
+  progress: branch `feat/mvp4-slice13b` from `e037dae`: MVP-4 slice 13b, the organisation's structure, built, pull request
+  #94, not merged (R-158 Accepted).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -130,6 +133,48 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 13b (2026-12-24, on `feat/mvp4-slice13b` from `e037dae`): built, pull request #94, not merged; R-158
+  Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
+  (ADR 0012 (1), *Changes for the organisation slice (13b)*; R-154).
+  - Built: `qms_os/structure/` (`rules.py`: who is above, who holds or stands in, what a position may do, working-day
+    limits; `service.py`: propose, approve, reject, end; `operator.py` and `cli.py`: `python -m qms_os.structure`),
+    `qms_os/api/structure_routes.py` (eight routes), two access levels in `api/deps.py` (`position_holder`,
+    `structure_reader`), migration `f1a6c83d5b90` (additive: seven tables, `holidays.removed_at`, 13 triggers), three
+    screens (*Structure*, *Structure changes*, *Time limits and holidays*), and the structure in `access-segregation`.
+  - Nothing outside the structure reads it: no access, connector, document, workflow, skill, complaint or CAPA rule
+    changed (`test_a_position_gives_no_read_and_no_quality_approval`). The audit calendar stays Monday to Friday, but
+    it counts the holidays set here (R-158, point 7).
+  - What the Admin asked to be tested (`tests/test_structure.py`; the same tests and the concurrent ones on PostgreSQL
+    from `tests/test_postgres.py`):
+
+    | Asked | Tests |
+    |---|---|
+    | Loops, two changes at the same time included | `test_a_line_that_would_make_a_loop_is_refused`; `test_two_changes_that_are_each_fine_do_not_make_a_loop_together`; PostgreSQL: `test_two_moves_at_the_same_moment_cannot_make_a_loop` |
+    | A second topmost position | `test_there_is_one_topmost_position`; PostgreSQL: `test_two_first_structures_at_the_same_moment_give_one` |
+    | Changing one's own position or line | `test_nobody_proposes_a_change_to_their_own_position_or_line`; `test_standing_in_or_a_later_term_counts_as_ones_own_position`; `test_the_approver_may_not_change_their_own_second_position`; closing a position under one's own: `test_an_org_admin_may_not_propose_closing_a_position_under_their_own`, `test_the_approver_may_not_close_a_position_under_their_own_second_position`, `test_closing_a_position_under_somebody_elses_still_works` |
+    | Self-approval through a second position or as a deputy | `test_self_approval_through_another_position_or_as_deputy_is_refused`; `test_a_deputy_of_the_topmost_position_does_not_decide` |
+    | Overlapping holders | `test_overlapping_holders_are_refused`; PostgreSQL: `test_two_holders_at_the_same_moment_give_one_holder` |
+    | Expired deputies | `test_a_deputy_stops_counting_at_the_end_of_the_last_day` |
+    | Closed history unchanged | `test_closed_history_cannot_be_edited_or_deleted` |
+    | Vacant positions | `test_a_deactivated_person_leaves_the_position_vacant_and_ends_nothing`; `test_the_structure_is_an_indented_list_and_a_vacant_position_is_marked` |
+    | A missing time limit | `test_a_missing_time_limit_is_refused_and_never_defaulted` |
+    | Working days over a weekend and a holiday | `test_working_day_limits`; `test_steps_one_after_the_other_equal_one_long_step` |
+    | The migration up and down | PostgreSQL: `test_organisation_structure_migration_upgrades_from_its_parent_and_refuses_downgrade`. As in every migration, the way down **refuses** and changes nothing (R-14, D-14) |
+
+  - Fixed after a review of pull request #94 (Admin, 2026-12-24): closing a position under one's own was not refused,
+    against R-158, point 2, although moving one away and adding one were. `_check` in `qms_os/structure/service.py` now
+    counts every position above the closed one, so it is refused (`own_line`) for the proposer and the approver.
+  - Hand mutations (88, each applied alone in a copy of `apps/api` on D:; 83 on SQLite, 5 on PostgreSQL): **88 of 88
+    caught**, four of them only after a test was added or widened (a position taken from under one's own; a deputy at the
+    top proposing under it; rows read before the lock; the access level of the propose route, which
+    `tests/test_auth_routes.py` checks).
+  - Not done: slice 14; the split of IT and quality powers (OC-3); a structure in the demo data; withdrawing a proposal.
+  - Gates (2026-12-24) on the slice's first commit, `9eca566`; after it come documentation and the fix above, whose own
+    test counts and checks are on pull request #94. CI run 51577395980,
+    all ten checks `pass`: SQLite 1880 passed, 39 skipped (Python 3.12 and 3.11); PostgreSQL, the whole suite in its two
+    parts, 887 passed and 1922 passed, 1 skipped; component tests 220; browser tests 19. Locally the same SQLite,
+    component and browser counts, housekeeping 0 findings and gitleaks clean; on PostgreSQL only the marked tests ran
+    locally (894 passed, 1 skipped, then the structure tests again on the final code).
 - **MVP-4 slice 13 (2026-12-22): merged as `17713ee` (pull request #90, 2026-12-23); R-153 Accepted (Admin,
   2026-12-23); mode `test`, synthetic data only; not an exit item.**
   Scope and exit, quoted from ADR 0011:
@@ -2417,6 +2462,8 @@ Each item says how it was verified.
   export that writes or confirms the note overwrites the row, so earlier versions are not kept), and it stays after the
   agent may no longer read the revision or its content becomes excluded; no route returns it and nothing is deleted
   (D-14).
+- **R-158 (organisation structure choices, MVP-4 slice 13b):** Accepted (Admin, 2026-12-24, via pull request
+  #94), as worded in `9eca566`: the audit calendar does not follow the saved working week (point 7).
 - **MVP-4 slice 13 (R-130 A):** the six choices ADR 0011 (e) leaves open are answered (Admin, 2026-12-22: option A of
   each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
   use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
@@ -2431,6 +2478,12 @@ Each item says how it was verified.
 - **To decide in the slice that splits IT and quality powers (OC-3; Admin, 2026-12-24):** one org admin alone can make
   someone else Quality Manager (`MA`) or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`); whether that
   needs a second person, and who.
+- **Also to decide in that slice, called slice 13c (Admin, 2026-12-24):** one org admin alone can deactivate a person
+  above them (`apps/api/qms_os/services/org.py:220-235`); that position then counts as vacant, so an approval would skip
+  that person (OC-4 A). Whether that needs a second person, and who. A person whose sign-in account is active cannot be
+  deactivated until an account admin has disabled that account.
+- **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
+  by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2586,9 +2639,11 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 34. Done: pull request #91 merged (`04398a3`; `parse5` 8.0.1 to 8.1.1). `pnpm audit --audit-level high` had failed the
    `frontend` job since GitHub reviewed GHSA-wp8c-jm64-5g84 (high) on 2026-12-21.
 35. Done: pull request #92 merged (`f515694`; the CI job `postgres` in two parts, item 31).
-36. ADR 0012 and R-154 to R-157: Accepted (Admin, 2026-12-24); the Admin merges pull request #93. Next, on the Admin's
-   word: the organisation structure as slice 13b; then slice 14, and the split of IT and quality powers (OC-3) as a
-   small slice of its own after 13b. None is started.
+36. Done: pull request #93 merged (`e037dae`; documentation only: ADR 0012 and R-154 to R-157 Accepted, Admin,
+   2026-12-24).
+37. Slice 13b (the organisation's structure): built, pull request #94; R-158 Accepted (Admin, 2026-12-24); the Admin
+   merges it. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of
+   its own, slice 13c. Neither is started; what each must decide is under *Open decisions*.
 
 ## Binding design decisions
 

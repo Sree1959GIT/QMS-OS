@@ -68,6 +68,8 @@ class Holiday(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     day: Mapped[date] = mapped_column(Date, unique=True)
     name: Mapped[str] = mapped_column(String(120))
+    # taken off the organisation's calendar (MVP-4 slice 13b; R-154, R-158): the row stays (D-14)
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class AuditProgram(Base):
@@ -2150,3 +2152,196 @@ class ConnectorVersion(Base):
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+# ---------- organisation structure (MVP-4 slice 13b; ADR 0012 (1); R-154, R-158) ----------
+# Every dated row is in force from ``starts_at`` until the earlier of ``ends_at`` (its planned end) and ``closed_at``
+# (when it was ended or replaced). ``closed_at`` is set once; nothing else in the row ever changes and no row is
+# deleted (triggers below). ``qms_os/structure`` holds the rules; no title is known to the code.
+
+class OrgStructure(Base):
+    """The one structure of the installation: its version, the two time limits and the working week (empty until the
+    organisation has saved them). Every writer locks this row first, so changes run one after the other."""
+    __tablename__ = "org_structure"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_org_structure_one"),
+        CheckConstraint("version >= 1", name="ck_org_structure_version"),
+        CheckConstraint("(step_limit_days IS NULL AND use_limit_days IS NULL AND working_week IS NULL) OR "
+                        "(step_limit_days IS NOT NULL AND use_limit_days IS NOT NULL AND working_week IS NOT NULL AND "
+                        "step_limit_days BETWEEN 1 AND 30 AND use_limit_days BETWEEN 1 AND 30 AND "
+                        "length(working_week) = 7 AND working_week <> '0000000')", name="ck_org_structure_limits"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    version: Mapped[int]
+    step_limit_days: Mapped[int | None]                                    # working days
+    use_limit_days: Mapped[int | None]                                     # calendar days
+    working_week: Mapped[str | None] = mapped_column(String(7))            # Monday first; 1 is a working day
+
+
+class OrgPosition(Base):
+    """A position. ``topmost`` is the one active position with nobody above it (partial unique index)."""
+    __tablename__ = "org_positions"
+    __table_args__ = (
+        CheckConstraint("step_limit_days BETWEEN 1 AND 30", name="ck_org_positions_step_limit"),
+        CheckConstraint("closed_at IS NULL OR NOT topmost", name="ck_org_positions_topmost_open"),
+        Index("uq_org_positions_topmost", "topmost", unique=True, postgresql_where=text("topmost"),
+              sqlite_where=text("topmost")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"))
+    topmost: Mapped[bool] = mapped_column(Boolean)
+    step_limit_days: Mapped[int | None]                                    # its own limit, or the organisation's
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class OrgReportingLine(Base):
+    """The position above a position; at most one is current (partial unique index)."""
+    __tablename__ = "org_reporting_lines"
+    __table_args__ = (
+        CheckConstraint("position_id <> above_id", name="ck_org_reporting_lines_not_itself"),
+        Index("uq_org_reporting_lines_current", "position_id", unique=True,
+              postgresql_where=text("closed_at IS NULL"), sqlite_where=text("closed_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    above_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class OrgPositionHolder(Base):
+    """A person who holds a position between two moments. One holder at a time: the service refuses an overlap under
+    the structure's lock; the index is the second line for two holdings without an end."""
+    __tablename__ = "org_position_holders"
+    __table_args__ = (
+        CheckConstraint("ends_at > starts_at", name="ck_org_position_holders_dates"),
+        CheckConstraint("closed_at < ends_at", name="ck_org_position_holders_closed"),
+        Index("uq_org_position_holders_open", "position_id", unique=True,
+              postgresql_where=text("ends_at IS NULL AND closed_at IS NULL"),
+              sqlite_where=text("ends_at IS NULL AND closed_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    ends_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class OrgPositionDeputy(Base):
+    """A person who stands in for a position between two dates, with the position's own powers only."""
+    __tablename__ = "org_position_deputies"
+    __table_args__ = (
+        CheckConstraint("ends_at > starts_at", name="ck_org_position_deputies_dates"),
+        CheckConstraint("closed_at < ends_at", name="ck_org_position_deputies_closed"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    person_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    ends_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class OrgPositionPower(Base):
+    """What a position may propose or approve. The only kind is a technical connection; never a quality subject."""
+    __tablename__ = "org_position_powers"
+    __table_args__ = (
+        CheckConstraint("action IN ('propose', 'approve')", name="ck_org_position_powers_action"),
+        CheckConstraint("kind IN ('technical_connection')", name="ck_org_position_powers_kind"),
+        Index("uq_org_position_powers_current", "position_id", "action", "kind", unique=True,
+              postgresql_where=text("closed_at IS NULL"), sqlite_where=text("closed_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    action: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(32))
+    starts_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class OrgStructureChange(Base):
+    """One proposed change, exactly as proposed (canonical JSON and digest), and its one decision by someone else."""
+    __tablename__ = "org_structure_changes"
+    __table_args__ = (
+        CheckConstraint("status IN ('proposed', 'approved', 'rejected')", name="ck_org_structure_changes_status"),
+        CheckConstraint("length(digest) = 64", name="ck_org_structure_changes_digest"),
+        CheckConstraint("decided_by_id <> proposed_by_id", name="ck_org_structure_changes_two_people"),
+        CheckConstraint("(status = 'proposed' AND decided_by_id IS NULL AND decided_at IS NULL AND reason IS NULL) OR "
+                        "(status = 'approved' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL AND "
+                        "reason IS NULL) OR "
+                        "(status = 'rejected' AND decided_by_id IS NOT NULL AND decided_at IS NOT NULL AND "
+                        "reason IS NOT NULL)", name="ck_org_structure_changes_decision"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    position_id: Mapped[int | None] = mapped_column(ForeignKey("org_positions.id"))
+    change_json: Mapped[str] = mapped_column(Text)
+    base_version: Mapped[int]
+    digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    proposed_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    proposed_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reason: Mapped[str | None] = mapped_column(String(500))
+
+
+# The same statements as migration f1a6c83d5b90 (PostgreSQL); SQLite test and demo databases get theirs here. A dated
+# row may only get its ``closed_at``, once; a closed position and a decided change are frozen; nothing is deleted.
+ORG_STRUCTURE_IMMUTABLE_PG = (
+    "CREATE FUNCTION org_structure_rows_immutable() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'organisation structure history is immutable (R-154)'; END $$",
+    "CREATE TRIGGER org_structure_no_delete BEFORE DELETE ON org_structure FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_positions_no_delete BEFORE DELETE ON org_positions FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_positions_closed BEFORE UPDATE ON org_positions FOR EACH ROW "
+    "WHEN (OLD.closed_at IS NOT NULL) EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_reporting_lines_no_delete BEFORE DELETE ON org_reporting_lines FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_reporting_lines_close_only BEFORE UPDATE ON org_reporting_lines FOR EACH ROW "
+    "WHEN (NOT (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL AND NEW.id = OLD.id AND "
+    "NEW.position_id = OLD.position_id AND NEW.above_id = OLD.above_id AND NEW.starts_at = OLD.starts_at)) "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_holders_no_delete BEFORE DELETE ON org_position_holders FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_holders_close_only BEFORE UPDATE ON org_position_holders FOR EACH ROW "
+    "WHEN (NOT (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL AND NEW.id = OLD.id AND "
+    "NEW.position_id = OLD.position_id AND NEW.person_id = OLD.person_id AND NEW.starts_at = OLD.starts_at AND "
+    "NEW.ends_at IS NOT DISTINCT FROM OLD.ends_at)) EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_deputies_no_delete BEFORE DELETE ON org_position_deputies FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_deputies_close_only BEFORE UPDATE ON org_position_deputies FOR EACH ROW "
+    "WHEN (NOT (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL AND NEW.id = OLD.id AND "
+    "NEW.position_id = OLD.position_id AND NEW.person_id = OLD.person_id AND NEW.starts_at = OLD.starts_at AND "
+    "NEW.ends_at = OLD.ends_at)) EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_powers_no_delete BEFORE DELETE ON org_position_powers FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_position_powers_close_only BEFORE UPDATE ON org_position_powers FOR EACH ROW "
+    "WHEN (NOT (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL AND NEW.id = OLD.id AND "
+    "NEW.position_id = OLD.position_id AND NEW.action = OLD.action AND NEW.kind = OLD.kind AND "
+    "NEW.starts_at = OLD.starts_at)) EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_structure_changes_no_delete BEFORE DELETE ON org_structure_changes FOR EACH ROW "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+    "CREATE TRIGGER org_structure_changes_decided BEFORE UPDATE ON org_structure_changes FOR EACH ROW "
+    "WHEN (OLD.status <> 'proposed' OR NEW.kind <> OLD.kind OR NEW.change_json <> OLD.change_json OR "
+    "NEW.base_version <> OLD.base_version OR NEW.digest <> OLD.digest OR "
+    "NEW.proposed_by_id <> OLD.proposed_by_id OR NEW.proposed_at <> OLD.proposed_at) "
+    "EXECUTE FUNCTION org_structure_rows_immutable()",
+)
+
+
+def _org_sqlite(statement: str) -> str:
+    """The SQLite form of one of the trigger statements above: the same condition, with ``RAISE`` for the function."""
+    return (statement.replace(" FOR EACH ROW", "").replace("IS NOT DISTINCT FROM", "IS")
+            .replace("EXECUTE FUNCTION org_structure_rows_immutable()",
+                     "BEGIN SELECT RAISE(ABORT, 'organisation structure history is immutable (R-154)'); END"))
+
+
+# Each trigger is attached to its own table, so a second ``create_all`` on an existing database makes none again.
+for _stmt in ORG_STRUCTURE_IMMUTABLE_PG[1:]:
+    event.listen(Base.metadata.tables[_stmt.split(" ON ")[1].split()[0]], "after_create",
+                 DDL(_org_sqlite(_stmt)).execute_if(dialect="sqlite"))

@@ -42,6 +42,12 @@ ORG_ROUTES = {
     # MVP-4 slice 2: mailbox scope grants and revocations (R-127 A, R-142); scope rows only, never a message
     ("GET", f"{ORG}/mailbox-scopes"), ("POST", f"{ORG}/mailbox-scopes"),
     ("POST", f"{ORG}/mailbox-scopes/{{scope_id}}/revoke"),
+    # MVP-4 slice 13b: the organisation's structure (R-154, R-158); who may use each is in tests/test_auth_routes.py
+    ("GET", f"{ORG}/structure"), ("GET", f"{ORG}/structure/positions/{{position_id}}"),
+    ("GET", f"{ORG}/structure/changes"), ("POST", f"{ORG}/structure/changes"),
+    ("POST", f"{ORG}/structure/changes/{{change_id}}/approve"),
+    ("POST", f"{ORG}/structure/changes/{{change_id}}/reject"),
+    ("POST", f"{ORG}/structure/holdings/{{holding_id}}/end"), ("POST", f"{ORG}/structure/powers/{{power_id}}/end"),
 }
 
 

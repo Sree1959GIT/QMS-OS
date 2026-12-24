@@ -22,6 +22,9 @@ import { Proposals } from "./Proposals";
 import { Documents, RoleProfiles, SkillVersions } from "./Records";
 import { SignIn } from "./SignIn";
 import { StepUpDialog } from "./StepUpDialog";
+import { Structure } from "./Structure";
+import { StructureChanges } from "./StructureChanges";
+import { StructureLimits } from "./StructureLimits";
 import { ErrorMessage } from "./ui";
 import { WorkflowGrants } from "./WorkflowGrants";
 import { Capas, Complaints } from "./WorkItems";
@@ -38,6 +41,12 @@ const SCREENS = {
   access: { title: "Access preview", view: Access },
   agents: { title: "Agents", view: Agents },
   mailboxScopes: { title: "Mailbox scopes", view: MailboxScopes },
+};
+// the organisation's structure (MVP-4 slice 13b; R-158): offered to org admins and to people who hold a position
+const STRUCTURE_SCREENS = {
+  structure: { title: "Structure", view: Structure },
+  structureChanges: { title: "Structure changes", view: StructureChanges },
+  structureLimits: { title: "Time limits and holidays", view: StructureLimits },
 };
 // the workflow screens (slice steps 10e and 10f, guidelines in commit F); `author` hides the button from people who
 // are not authors (a hint)
@@ -61,8 +70,8 @@ const MESSAGE_SCREENS = {
   myMailboxScopes: { title: "My mailbox scopes", view: MyMailboxScopes },
 };
 type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS | keyof typeof RECORD_SCREENS
-  | keyof typeof MESSAGE_SCREENS;
-const ALL_SCREENS = { ...SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS, ...MESSAGE_SCREENS };
+  | keyof typeof MESSAGE_SCREENS | keyof typeof STRUCTURE_SCREENS;
+const ALL_SCREENS = { ...SCREENS, ...STRUCTURE_SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS, ...MESSAGE_SCREENS };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -117,6 +126,15 @@ export function App() {
               {(Object.keys(SCREENS) as (keyof typeof SCREENS)[]).map((key) => (
                 <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
                   {SCREENS[key].title}
+                </button>
+              ))}
+            </nav>
+          )}
+          {(state.session.hints.org_admin || state.session.hints.position_holder) && (
+            <nav aria-label="Structure">
+              {(Object.keys(STRUCTURE_SCREENS) as (keyof typeof STRUCTURE_SCREENS)[]).map((key) => (
+                <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
+                  {STRUCTURE_SCREENS[key].title}
                 </button>
               ))}
             </nav>

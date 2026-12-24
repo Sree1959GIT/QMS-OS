@@ -1,9 +1,10 @@
-"""The admin web's MVP-4 screens against the API (MVP-4 slice 12; ADR 0011 (m); R-138 A, R-152). Synthetic only.
+"""The admin web's MVP-4 screens against the API (MVP-4 slices 12 and 13b; ADR 0011 (m); R-138 A, R-152,
+R-158). Synthetic only.
 
-The screens for message drafts, complaints, CAPAs and mailbox scopes call existing routes and decide nothing. What they
-may send, and when a complaint or CAPA action is offered, is data in ``apps/admin-web/src/mvp4Screens.json``; the
-component tests (``drafts.test.tsx``, ``workItems.test.tsx``, ``mailboxScopes.test.tsx``) and the browser tests check
-that no screen sends anything else. Here that file is checked against the API itself:
+The screens for message drafts, complaints, CAPAs and mailbox scopes call existing routes and decide nothing. What
+they may send, and when a complaint or CAPA action is offered, is data in ``apps/admin-web/src/mvp4Screens.json``; the
+component tests (``drafts.test.tsx``, ``workItems.test.tsx``, ``mailboxScopes.test.tsx``, ``structure.test.tsx``) and
+the browser tests check that no screen sends anything else. Here that file is checked against the API itself:
 
 - every request on the list is a route of the application, and every write but the owner's withdrawal (R-142) needs a
   fresh step-up from a signed-in person;
@@ -31,7 +32,8 @@ SRC = admin_web_dist().parent / "src"
 SCREENS = json.loads((SRC / "mvp4Screens.json").read_text(encoding="utf-8"))
 LISTED = SCREENS["routes"]
 PATHS = {"complaint": "/api/v1/complaints", "capa": "/api/v1/capas"}
-NEW_SOURCES = ("Drafts.tsx", "WorkItems.tsx", "MailboxScopes.tsx", "digestForm.tsx")
+NEW_SOURCES = ("Drafts.tsx", "WorkItems.tsx", "MailboxScopes.tsx", "digestForm.tsx", "Structure.tsx",
+               "StructureChanges.tsx", "StructureLimits.tsx")
 LEFT_OUT = ("POST /api/v1/complaints", "POST /api/v1/complaints/from-mail-proposal",
             "POST /api/v1/complaints/{id}/reply-drafts", "POST /api/v1/message-drafts",
             "POST /api/v1/message-drafts/{id}/revise", "GET /api/v1/mailbox-scopes/{id}/messages",
@@ -49,7 +51,7 @@ def _depends_on(dependant, wanted) -> bool:
 
 def test_every_request_the_screens_may_send_is_an_existing_route(api):
     routes = _routes(api)
-    assert len(LISTED) == len(set(LISTED)) == 43
+    assert len(LISTED) == len(set(LISTED)) == 52
     assert [r for r in LISTED if r not in routes] == []
     writes = [r for r in LISTED if not r.startswith("GET ")]
     without_step_up = [r for r in writes if not _depends_on(routes[r].dependant, (step_up_user, org_admin))]
@@ -95,4 +97,6 @@ def test_the_refusals_shown_with_their_code_are_the_api_s_public_ones():
         given |= {c for c in AuditedRefusal.PUBLIC_REFUSAL_REASONS if re.search(rf'"{c}"\)', text)}
     assert {"self", "not_qualified", "delegation", "digest_mismatch", "stale_version", "wrong_state", "not_verified",
             "capa_open"} == given
-    assert given <= set(shown)
+    structure = (api_src / "structure" / "service.py").read_text(encoding="utf-8")          # slice 13b (R-158)
+    given |= set(re.findall(r'Conflict\("(\w+)"', structure))
+    assert "own_line" in given and given <= set(shown)
