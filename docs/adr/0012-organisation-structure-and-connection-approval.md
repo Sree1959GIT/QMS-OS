@@ -245,6 +245,12 @@ three people: an IT admin, an org admin (who may also be the quality representat
 or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`). Whether that needs a second person, and who, is
 decided there.
 
+**Also to decide in that slice, called slice 13c (Admin, 2026-12-24):** one org admin alone can deactivate a person above
+them (`apps/api/qms_os/services/org.py:220-235`). That person's position then counts as vacant, so an approval would skip
+that person (OC-4 A). Whether that needs a second person, and who, is decided there. *Detail:* a person whose sign-in
+account is active cannot be deactivated until an account admin has disabled that account; a person without an active
+account can.
+
 **OC-4. Vacant positions.**
 - **A.** Passed over at once, with an audit event, when there is neither a holder nor a current deputy, or when the
   only one is refused (`self`, `reports_to_proposer`). If nobody is left above, the proposal lapses.
@@ -315,6 +321,9 @@ mailbox, which starts only after everything the Admin owes and a separate author
 **To settle in slice 14's own R-entry:** how Gmail labels meet the folders of a mailbox scope (R-142), since one message
 can carry several; whether a label change is a new revision (R-128); how the `.example` limits of R-142 and R-153 open
 for exactly one authorised test mailbox; where the token is stored.
+
+**To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set by
+the organisation instead of UTC. Slice 13b counts UTC days (R-158, point 5), and a UTC day starts at 05:30 in India.
 
 **Still owed by the Admin for 14c (R-131):** the app registration in the organisation's Google Workspace; the dedicated
 test mailbox with synthetic messages; where the token is kept, outside the repository and every log; Google's terms

@@ -375,6 +375,46 @@ def test_a_position_may_not_be_taken_from_under_ones_own(org, engine, pos):
         refused(propose(org, "move_position", "eng_pm", position_id=moved, above_id=pos["d"]), 403, "own_line")
 
 
+def _org_admin(org, engine, who: str) -> None:
+    with make_sessionmaker(engine)() as s:
+        s.add(PlatformPermission(user_id=org.users[who], permission=ORG_ADMIN))
+        s.commit()
+
+
+def test_an_org_admin_may_not_propose_closing_a_position_under_their_own(org, engine, pos):
+    """eng_head holds B: closing C, directly under it, or E, further down, takes a position from under theirs."""
+    _org_admin(org, engine, "eng_head")
+    refused(propose(org, "close_position", "eng_head", position_id=pos["c"]), 403, "own_line")
+    done(org, engine, "add_position", **position_fields(pos["c"], "Position E"))
+    before = snapshot(engine)
+    refused(propose(org, "close_position", "eng_head", position_id=tree(org)["e"]["id"]), 403, "own_line")
+    assert snapshot(engine) == before and events(engine)[-1].action == "org.structure.refused"
+
+
+def test_the_approver_may_not_close_a_position_under_their_own_second_position(org, engine, pos):
+    """md, at the top, also holds D: closing E, directly under D, or F, further down, finds nobody to approve it."""
+    done(org, engine, "add_position", **position_fields(pos["d"], "Position E"))
+    done(org, engine, "add_position", **position_fields(pos["d"], "Position G"))
+    done(org, engine, "add_position", **position_fields(tree(org)["g"]["id"], "Position F"))
+    with make_sessionmaker(engine)() as s:
+        S.add_holding(s, pos["d"], org.users[TOP], START, None)
+        s.commit()
+    before = snapshot(engine)
+    for key in ("e", "f"):
+        c = ok(propose(org, "close_position", position_id=tree(org)[key]["id"]))
+        refused(approve(org, engine, c), 403, "own_line")
+    assert snapshot(engine) == before
+
+
+def test_closing_a_position_under_somebody_elses_still_works(org, engine, pos):
+    """eng_head, who holds B, closes E under D; md, at the top, approves it, and also closing C under B."""
+    _org_admin(org, engine, "eng_head")
+    done(org, engine, "add_position", **position_fields(pos["d"], "Position E"))
+    done(org, engine, "close_position", "eng_head", position_id=tree(org)["e"]["id"])
+    done(org, engine, "close_position", position_id=pos["c"])
+    assert set(tree(org)) == {"t", "b", "d"}
+
+
 def test_an_org_admin_who_stands_in_at_the_top_proposes_nothing_under_it(org, engine, pos):
     """The exemption for the topmost position is the approver's only."""
     with make_sessionmaker(engine)() as s:

@@ -281,6 +281,7 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
         if s.scalar(select(OrgReportingLine.id).where(OrgReportingLine.above_id == p.id,
                                                       OrgReportingLine.closed_at.is_(None)).limit(1)) is not None:
             raise Conflict("conflict", "positions still report to this one: move or close them first")
+        return Touched(changed, frozenset(R.above(s, p.id)))      # it is taken from under every position above it
     elif kind == "add_holder":
         u = person(s, f["person_id"])
         start, end = period(f["starts_on"], f["ends_on"], at)

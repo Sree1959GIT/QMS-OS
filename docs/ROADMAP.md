@@ -363,14 +363,14 @@ items are placed by R-140. No dates. Slice 1 is merged (pull request #69, `fc23f
 | 17 | MVP-4 exit evidence (`docs/MVP4-EXIT.md`) | R-125 A | [ROADMAP] | An evidence row per exit criterion and scope item with test names, the PostgreSQL runs, CI runs and what is not verified; the Admin decides |
 
 **Accepted (Admin, 2026-12-24; `docs/adr/0012-organisation-structure-and-connection-approval.md`, R-154 to R-157):** a
-slice of its own before slice 14, called 13b, for the organisation structure (positions, reporting lines, dated holders,
-deputies, powers, time limits, working week and holidays). **Slice 13b is built on `feat/mvp4-slice13b`, not merged**
-(pull request #94; mode `test`, synthetic data only; R-158 Accepted): `qms_os/structure/`, eight routes under `/api/v1/org/structure`,
-`python -m qms_os.structure` for the operator, three screens, migration `f1a6c83d5b90`; results in `docs/HANDOFF.md`.
-Then slice 14 in three parts: approval of technical connections by the
-position above (14a), Gmail against a local fake (14b) and the live test mailbox (14c, gated as R-131). Microsoft Graph
-is a later slice. The Admin chose option A for each of the ADR's seven choices; one of them adds a small slice after
-13b that splits IT and quality powers in the Admin role. R-130 and R-153 stay in force in the code until slice 14a
+slice of its own before slice 14, called 13b, for the organisation structure (positions, reporting lines, dated
+holders, deputies, powers, time limits, working week and holidays). **Slice 13b is built on `feat/mvp4-slice13b`, not
+merged** (pull request #94; mode `test`, synthetic data only; R-158 Accepted): `qms_os/structure/`, eight routes under
+`/api/v1/org/structure`, `python -m qms_os.structure` for the operator, three screens, migration `f1a6c83d5b90`;
+results in `docs/HANDOFF.md`. Then slice 14 in three parts: approval of technical connections by the position above
+(14a), Gmail against a local fake (14b) and the live test mailbox (14c, gated as R-131). Microsoft Graph is a later
+slice. The Admin chose option A for each of the ADR's seven choices; one of them adds a small slice after 13b, called
+13c, that splits IT and quality powers in the Admin role. R-130 and R-153 stay in force in the code until slice 14a
 replaces them. None is an MVP-4 exit item; only 13b is started.
 
 ## Not approved / out of scope

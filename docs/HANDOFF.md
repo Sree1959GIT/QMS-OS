@@ -151,7 +151,7 @@ Each item says how it was verified.
     |---|---|
     | Loops, two changes at the same time included | `test_a_line_that_would_make_a_loop_is_refused`; `test_two_changes_that_are_each_fine_do_not_make_a_loop_together`; PostgreSQL: `test_two_moves_at_the_same_moment_cannot_make_a_loop` |
     | A second topmost position | `test_there_is_one_topmost_position`; PostgreSQL: `test_two_first_structures_at_the_same_moment_give_one` |
-    | Changing one's own position or line | `test_nobody_proposes_a_change_to_their_own_position_or_line`; `test_standing_in_or_a_later_term_counts_as_ones_own_position`; `test_the_approver_may_not_change_their_own_second_position` |
+    | Changing one's own position or line | `test_nobody_proposes_a_change_to_their_own_position_or_line`; `test_standing_in_or_a_later_term_counts_as_ones_own_position`; `test_the_approver_may_not_change_their_own_second_position`; closing a position under one's own: `test_an_org_admin_may_not_propose_closing_a_position_under_their_own`, `test_the_approver_may_not_close_a_position_under_their_own_second_position`, `test_closing_a_position_under_somebody_elses_still_works` |
     | Self-approval through a second position or as a deputy | `test_self_approval_through_another_position_or_as_deputy_is_refused`; `test_a_deputy_of_the_topmost_position_does_not_decide` |
     | Overlapping holders | `test_overlapping_holders_are_refused`; PostgreSQL: `test_two_holders_at_the_same_moment_give_one_holder` |
     | Expired deputies | `test_a_deputy_stops_counting_at_the_end_of_the_last_day` |
@@ -161,12 +161,16 @@ Each item says how it was verified.
     | Working days over a weekend and a holiday | `test_working_day_limits`; `test_steps_one_after_the_other_equal_one_long_step` |
     | The migration up and down | PostgreSQL: `test_organisation_structure_migration_upgrades_from_its_parent_and_refuses_downgrade`. As in every migration, the way down **refuses** and changes nothing (R-14, D-14) |
 
-  - Hand mutations (85, each applied alone in a copy of `apps/api` on D:; 81 on SQLite, 4 on PostgreSQL): **85 of 85
+  - Fixed after a review of pull request #94 (Admin, 2026-12-24): closing a position under one's own was not refused,
+    against R-158, point 2, although moving one away and adding one were. `_check` in `qms_os/structure/service.py` now
+    counts every position above the closed one, so it is refused (`own_line`) for the proposer and the approver.
+  - Hand mutations (88, each applied alone in a copy of `apps/api` on D:; 83 on SQLite, 5 on PostgreSQL): **88 of 88
     caught**, four of them only after a test was added or widened (a position taken from under one's own; a deputy at the
     top proposing under it; rows read before the lock; the access level of the propose route, which
     `tests/test_auth_routes.py` checks).
   - Not done: slice 14; the split of IT and quality powers (OC-3); a structure in the demo data; withdrawing a proposal.
-  - Gates (2026-12-24) on the slice's only code commit, `9eca566`; after it comes documentation only. CI run 51577395980,
+  - Gates (2026-12-24) on the slice's first commit, `9eca566`; after it come documentation and the fix above, whose own
+    test counts and checks are on pull request #94. CI run 51577395980,
     all ten checks `pass`: SQLite 1880 passed, 39 skipped (Python 3.12 and 3.11); PostgreSQL, the whole suite in its two
     parts, 887 passed and 1922 passed, 1 skipped; component tests 220; browser tests 19. Locally the same SQLite,
     component and browser counts, housekeeping 0 findings and gitleaks clean; on PostgreSQL only the marked tests ran
@@ -2474,6 +2478,12 @@ Each item says how it was verified.
 - **To decide in the slice that splits IT and quality powers (OC-3; Admin, 2026-12-24):** one org admin alone can make
   someone else Quality Manager (`MA`) or top management (`MD`) (`apps/api/qms_os/services/org.py:181-217`); whether that
   needs a second person, and who.
+- **Also to decide in that slice, called slice 13c (Admin, 2026-12-24):** one org admin alone can deactivate a person
+  above them (`apps/api/qms_os/services/org.py:220-235`); that position then counts as vacant, so an approval would skip
+  that person (OC-4 A). Whether that needs a second person, and who. A person whose sign-in account is active cannot be
+  deactivated until an account admin has disabled that account.
+- **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
+  by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2632,8 +2642,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 36. Done: pull request #93 merged (`e037dae`; documentation only: ADR 0012 and R-154 to R-157 Accepted, Admin,
    2026-12-24).
 37. Slice 13b (the organisation's structure): built, pull request #94; R-158 Accepted (Admin, 2026-12-24); the Admin
-   merges it. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of its
-   own. Neither is started.
+   merges it. After it, on the Admin's word: slice 14, and the split of IT and quality powers (OC-3) as a small slice of
+   its own, slice 13c. Neither is started; what each must decide is under *Open decisions*.
 
 ## Binding design decisions
 
