@@ -37,6 +37,7 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "org_position_holders_close_only", "org_position_deputies_no_delete", "org_position_deputies_close_only",
     "org_position_powers_no_delete", "org_position_powers_close_only", "org_structure_changes_no_delete",
     "org_structure_changes_decided",                                                       # R-158
+    "users_it_or_quality", "users_it_or_quality_new", "users_it_or_quality_change",        # R-159
 }
 # R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
 # Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
@@ -166,6 +167,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
         DOCUMENTS_IMMUTABLE_PG,
         EVIDENCE_IMMUTABLE_PG,
         ORG_STRUCTURE_IMMUTABLE_PG,
+        PEOPLE_SEPARATE_PG,
         SKILLS_IMMUTABLE_PG,
         VOICE_IMMUTABLE_PG,
         WORKFLOW_IMMUTABLE_PG,
@@ -178,7 +180,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
                 "d2a7c4e91f06_agent_channel_events.py": AGENT_CHANNEL_IMMUTABLE_PG,
                 "e5b19c3a7d42_skill_registry_and_role_profiles.py": SKILLS_IMMUTABLE_PG,
                 "a7e3c5d29f14_voice_events_and_transcripts.py": VOICE_IMMUTABLE_PG,
-                "f1a6c83d5b90_organisation_structure.py": ORG_STRUCTURE_IMMUTABLE_PG}
+                "f1a6c83d5b90_organisation_structure.py": ORG_STRUCTURE_IMMUTABLE_PG,
+                "c3d80b5f2e17_account_admin_or_quality_manager.py": PEOPLE_SEPARATE_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)

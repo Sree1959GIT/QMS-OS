@@ -94,7 +94,7 @@ def test_hints_name_the_admin_roles(h, engine):
     _make_org_admin(engine, h.uid("viewer"))
     viewer.login()
     assert viewer.get(SESSION).json()["hints"] == {"org_admin": True, "account_admin": False,
-                                                   "workflow_author": True, "position_holder": False}
+                                                   "workflow_author": False, "position_holder": False}
 
 
 def test_a_hint_never_replaces_the_server_check(h, engine):

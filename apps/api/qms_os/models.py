@@ -428,6 +428,24 @@ class PlatformPermission(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+# ---------- account admin and Quality Manager are two people (MVP-4 slice 13c; R-159) ----------
+# The same statements as migration c3d80b5f2e17 (PostgreSQL); SQLite test and demo databases get theirs here. They
+# refuse only a row that becomes both: one that was both before stays as it is, and can be changed in other fields.
+PEOPLE_SEPARATE_PG = (
+    "CREATE FUNCTION users_it_or_quality() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'one person cannot be both account admin and Quality Manager (R-159)'; END $$",
+    "CREATE TRIGGER users_it_or_quality_new BEFORE INSERT ON users FOR EACH ROW "
+    "WHEN (NEW.platform_role = 'account_admin' AND NEW.role = 'MA') EXECUTE FUNCTION users_it_or_quality()",
+    "CREATE TRIGGER users_it_or_quality_change BEFORE UPDATE ON users FOR EACH ROW "
+    "WHEN (NEW.platform_role = 'account_admin' AND NEW.role = 'MA' AND "
+    "NOT (OLD.platform_role = 'account_admin' AND OLD.role = 'MA')) EXECUTE FUNCTION users_it_or_quality()",
+)
+for _stmt in PEOPLE_SEPARATE_PG[1:]:
+    event.listen(User.__table__, "after_create", DDL(_stmt.replace(" FOR EACH ROW", "").replace(
+        "EXECUTE FUNCTION users_it_or_quality()", "BEGIN SELECT RAISE(ABORT, "
+        "'one person cannot be both account admin and Quality Manager (R-159)'); END")).execute_if(dialect="sqlite"))
+
+
 # ---------- grants (MVP-1 slice 3; R-31, R-43, R-44) ----------
 # Effective grants = role + project + resource classification. Time-limited delegation is declared here but always
 # empty (no write path; ``services/access.py`` ignores it, and a test asserts it). Mailbox scopes were declared empty

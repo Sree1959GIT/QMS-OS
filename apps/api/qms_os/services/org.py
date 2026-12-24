@@ -9,6 +9,11 @@ own person record (self-change of role, department or status would be granting o
 Deactivation rules (D4, slice documentation): a person cannot be deactivated while their login account is active
 (an account admin disables it first: two separate permissions); a department cannot be deactivated while it has
 active people or any project. A person cannot be deactivated while an agent is enrolled for them (revoke it first).
+
+What needs a second person (MVP-4 slice 13c; R-159): giving someone the role ``MA`` or ``MD``, naming a department head,
+and a reactivation that would bring one of these back. They are proposed as a change of the organisation's structure
+(``qms_os/structure``) and refused here (``needs_approval``, or ``no_structure`` while there is none), and the refusal
+is audited. Taking them away, and everything else, stays with one org admin.
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ from ..auth.service import locked_person
 from ..models import (
     AgentProfile,
     Department,
+    OrgStructure,
     Project,
     ProjectMember,
     RoleGrant,
@@ -35,6 +41,7 @@ from .common import AuditedRefusal, Forbidden, RuleViolation, get_or_404, log
 PERSONAL_FIELDS = ("name", "email")      # recorded as "changed" only (R-42)
 PERSON_FIELDS = ("name", "email", "role", "department_id", "trained_auditor", "classification")
 DEPARTMENT_FIELDS = ("name", "head_user_id", "classification")
+APPROVED_ROLES = (Role.MA.value, Role.MD.value)          # given only with a second person's approval (R-159)
 
 
 def department_row(d: Department) -> dict:
@@ -112,30 +119,51 @@ def _changes(before: dict, after: dict, fields: tuple[str, ...], personal: tuple
     return out
 
 
+def _needs_approval(s: Session, actor: User, what: str, entity: str, entity_id: int | None) -> AuditedRefusal:
+    """R-159: the direct route is closed. The message says why, also when nobody could approve yet."""
+    if s.get(OrgStructure, 1) is None:
+        reason, why = "no_structure", ("There is no structure yet, so nobody holds the topmost position: the operator "
+                                       "makes the first one on the host, and can set the first Quality Manager and "
+                                       "top management there.")
+    else:
+        reason, why = "needs_approval", "Propose it on Structure changes."
+    return AuditedRefusal(403, f"{what} needs the approval of the holder of the topmost position. {why}", actor=actor,
+                          action=f"org.{entity}.refused", entity=entity, entity_id=entity_id, reason=reason,
+                          public_reason=True)
+
+
+def _locked_department(s: Session, department_id: int) -> Department:
+    d = s.get(Department, department_id, with_for_update={"key_share": True}, populate_existing=True)
+    return d if d is not None else get_or_404(s, Department, department_id)
+
+
 # ---------- departments ----------
 
 def create_department(s: Session, actor: User, code, name, head_user_id=None) -> Department:
     code_v = _text(code, "code", 32)
     if s.scalar(select(Department.id).where(func.lower(Department.code) == code_v.lower())) is not None:
         raise RuleViolation("a department with that code already exists")
-    head = _active_person(s, head_user_id)
-    d = Department(code=code_v, name=_text(name, "name", 120), head_user_id=head, active=True)
+    if head_user_id is not None:
+        raise _needs_approval(s, actor, "Naming the head of a department", "department", None)
+    d = Department(code=code_v, name=_text(name, "name", 120), active=True)
     s.add(d)
     s.flush()
-    log(s, actor, "org.department.created", "department", d.id, code=d.code, name=d.name, head_user_id=head)
+    log(s, actor, "org.department.created", "department", d.id, code=d.code, name=d.name, head_user_id=None)
     return d
 
 
 def update_department(s: Session, actor: User, department_id: int, changes: dict) -> Department:
-    d = get_or_404(s, Department, department_id)
+    d = _locked_department(s, department_id)
     unknown = set(changes) - set(DEPARTMENT_FIELDS)
     if unknown:
         raise RuleViolation(f"cannot change {', '.join(sorted(unknown))}")
+    if changes.get("head_user_id", d.head_user_id) not in (None, d.head_user_id):
+        raise _needs_approval(s, actor, "Naming the head of a department", "department", d.id)
     before = {"name": d.name, "head_user_id": d.head_user_id, "classification": d.classification}
     if "name" in changes:
         d.name = _text(changes["name"], "name", 120)
     if "head_user_id" in changes:
-        d.head_user_id = _active_person(s, changes["head_user_id"])
+        d.head_user_id = changes["head_user_id"]
     if "classification" in changes:
         d.classification = _classification(changes["classification"])
     diff = _changes(before, {"name": d.name, "head_user_id": d.head_user_id, "classification": d.classification},
@@ -159,9 +187,11 @@ def deactivate_department(s: Session, actor: User, department_id: int) -> Depart
 
 
 def reactivate_department(s: Session, actor: User, department_id: int) -> Department:
-    d = get_or_404(s, Department, department_id)
+    d = _locked_department(s, department_id)
     if d.active:
         raise RuleViolation("the department is already active")
+    if d.head_user_id is not None:
+        raise _needs_approval(s, actor, "Reactivating a department that has a head", "department", d.id)
     d.active = True
     log(s, actor, "org.department.reactivated", "department", d.id)
     return d
@@ -169,19 +199,18 @@ def reactivate_department(s: Session, actor: User, department_id: int) -> Depart
 
 # ---------- people ----------
 
-def _active_person(s: Session, user_id) -> int | None:
-    if user_id is None:
-        return None
-    u = s.get(User, user_id) if isinstance(user_id, int) else None
-    if u is None or not u.active:
-        raise RuleViolation("head_user_id must name an active person")
-    return u.id
+def _role_needs_approval(s: Session, actor: User, role: str, person_id: int | None) -> None:
+    if role in APPROVED_ROLES:
+        raise _needs_approval(s, actor, "Making someone Quality Manager (MA) or top management (MD)", "person",
+                              person_id)
 
 
 def create_person(s: Session, actor: User, name, email, role, department_id=None, trained_auditor=False) -> User:
     if not isinstance(trained_auditor, bool):
         raise RuleViolation("trained_auditor must be true or false")
-    u = User(name=_text(name, "name", 120), email=_email(s, email), role=_role(role),
+    role_v = _role(role)
+    _role_needs_approval(s, actor, role_v, None)
+    u = User(name=_text(name, "name", 120), email=_email(s, email), role=role_v,
              department_id=_active_department(s, department_id), trained_auditor=trained_auditor, active=True)
     s.add(u)
     s.flush()
@@ -191,18 +220,22 @@ def create_person(s: Session, actor: User, name, email, role, department_id=None
 
 
 def update_person(s: Session, actor: User, person_id: int, changes: dict) -> User:
-    u = get_or_404(s, User, person_id)
-    _not_self(actor, u.id)
+    get_or_404(s, User, person_id)
+    _not_self(actor, person_id)
+    u = locked_person(s, person_id)          # an approval or an operator's grant for this person runs before or after
+    assert u is not None
     unknown = set(changes) - set(PERSON_FIELDS)
     if unknown:
         raise RuleViolation(f"cannot change {', '.join(sorted(unknown))}")
+    role = _role(changes["role"]) if "role" in changes else u.role
+    if role != u.role:
+        _role_needs_approval(s, actor, role, u.id)
     before = {f: getattr(u, f) for f in PERSON_FIELDS}
     if "name" in changes:
         u.name = _text(changes["name"], "name", 120)
     if "email" in changes:
         u.email = _email(s, changes["email"], exclude_id=u.id)
-    if "role" in changes:
-        u.role = _role(changes["role"])
+    u.role = role
     if "department_id" in changes:
         u.department_id = _active_department(s, changes["department_id"])
     if "trained_auditor" in changes:
@@ -236,10 +269,16 @@ def deactivate_person(s: Session, actor: User, person_id: int) -> User:
 
 
 def reactivate_person(s: Session, actor: User, person_id: int) -> User:
-    u = get_or_404(s, User, person_id)
-    _not_self(actor, u.id)
+    get_or_404(s, User, person_id)
+    _not_self(actor, person_id)
+    u = locked_person(s, person_id)
+    assert u is not None
     if u.active:
         raise RuleViolation("the person is already active")
+    if u.role in APPROVED_ROLES or s.scalar(select(Department.id).where(
+            Department.head_user_id == u.id, Department.active.is_(True)).limit(1)) is not None:
+        raise _needs_approval(s, actor, "Reactivating a person who would be Quality Manager, top management or head "
+                              "of a department again", "person", u.id)
     u.active = True
     log(s, actor, "org.person.reactivated", "person", u.id)
     return u

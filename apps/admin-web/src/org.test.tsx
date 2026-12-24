@@ -14,6 +14,7 @@ type Reply = { status: number; body: unknown };
 type Call = { method: string; path: string; body: unknown };
 const DEPARTMENTS = "/api/v1/org/departments";
 const PEOPLE = "/api/v1/org/people";
+const STRUCTURE = "/api/v1/org/structure";
 const STEP_UP_REQUIRED: Reply = { status: 401, body: { detail: "confirm with a current authenticator code to continue",
   reason: "step_up_required" } };
 const QA = { id: 1, code: "QA", name: "Quality", head_user_id: null, active: true, classification: "internal" };
@@ -34,7 +35,7 @@ function route(replies: Record<string, Reply[]>) {
   vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     calls.push({ method, path, body: init.body ? JSON.parse(init.body as string) : undefined });
-    const queue = replies[`${method} ${path}`];
+    const queue = replies[`${method} ${path}`] ?? (path === STRUCTURE ? [{ status: 200, body: { version: 1 } }] : undefined);
     if (!queue || queue.length === 0) {
       return new Response(JSON.stringify({ detail: "unexpected" }), { status: 500 });
     }
@@ -84,11 +85,37 @@ describe("Departments", () => {
     const form = screen.getByRole("form", { name: "Edit department QA" });
     fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Quality Assurance" } });
     fireEvent.change(within(form).getByLabelText("Classification"), { target: { value: "confidential" } });
-    fireEvent.change(within(form).getByLabelText("Head (person id)"), { target: { value: "3" } });
+    expect(within(form).queryByLabelText("Head")).toBeNull();                 // nobody to take away; naming is a proposal
     fireEvent.submit(form);
     await waitFor(() => expect(screen.queryByRole("form", { name: "Edit department QA" })).toBeNull());
     expect(f.calls.find((c) => c.method === "PATCH")?.body)
-      .toEqual({ name: "Quality Assurance", classification: "confidential", head_user_id: 3 });
+      .toEqual({ name: "Quality Assurance", classification: "confidential" });
+  });
+
+  it("only takes a head away; naming one is proposed (R-159)", async () => {
+    const f = route({ [`GET ${DEPARTMENTS}`]: [{ status: 200, body: [OPS] }],
+      [`PATCH ${DEPARTMENTS}/2`]: [{ status: 200, body: OPS }] });
+    render(<Departments />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit OPS" }));
+    const form = within(screen.getByRole("form", { name: "Edit department OPS" }));
+    const head = form.getByLabelText("Head");
+    expect(within(head).getAllByRole("option").map((o) => o.textContent)).toEqual(["(take away)", "person 3"]);
+    fireEvent.change(head, { target: { value: "" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(f.count("PATCH", `${DEPARTMENTS}/2`)).toBe(1));
+    expect(f.calls.find((c) => c.method === "PATCH")?.body)
+      .toEqual({ name: "Operations", classification: "public", head_user_id: null });
+    expect(screen.getByRole("note").textContent).toContain("Propose it on Structure changes.");
+  });
+
+  it("says why a reactivation is refused while there is no structure", async () => {
+    const detail = "There is no structure yet: the operator makes the first one";
+    route({ [`GET ${DEPARTMENTS}`]: [{ status: 200, body: [OPS] }], [`GET ${STRUCTURE}`]: [{ status: 200, body: { version: 0 } }],
+      [`POST ${DEPARTMENTS}/2/reactivate`]: [{ status: 403, body: { detail, reason: "no_structure" } }] });
+    render(<Departments />);
+    expect((await screen.findByRole("note")).textContent).toMatch(/There is no structure yet, so nobody can approve/);
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate OPS" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(`Refused by the server (no_structure, 403): ${detail}`);
   });
 
   it("deactivates and reactivates", async () => {
@@ -164,6 +191,29 @@ describe("People", () => {
     expect(f.calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "Fixture Auditor",
       email: "auditor@fixture-org.example", role: "AUDITOR", department_id: null, classification: "internal",
       trained_auditor: false });
+  });
+
+  it("offers neither MA nor MD, only keeps the one a person has (R-159)", async () => {
+    route({ [`GET ${PEOPLE}`]: [{ status: 200, body: [{ ...ANNA, role: "MA" }] }],
+      [`GET ${DEPARTMENTS}`]: [{ status: 200, body: [QA] }] });
+    render(<People />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Fixture Auditor" }));
+    const roles = (form: string) => within(within(screen.getByRole("form", { name: form })).getByLabelText("Role"))
+      .getAllByRole("option").map((o) => o.textContent);
+    expect(roles("New person")).toEqual(["AUDITOR", "AUDITEE", "VIEWER"]);
+    expect(roles("Edit person 3")).toEqual(["MA", "AUDITOR", "AUDITEE", "VIEWER"]);
+    expect(screen.getByRole("note").textContent).toContain("Propose it on Structure changes.");
+  });
+
+  it("says why it is refused while there is no structure, and shows the server's refusal", async () => {
+    const detail = "There is no structure yet: the operator makes the first one";
+    route({ [`GET ${PEOPLE}`]: [{ status: 200, body: [{ ...ANNA, role: "MD", active: false }] }],
+      [`GET ${DEPARTMENTS}`]: [{ status: 200, body: [QA] }], [`GET ${STRUCTURE}`]: [{ status: 200, body: { version: 0 } }],
+      [`POST ${PEOPLE}/3/reactivate`]: [{ status: 403, body: { detail, reason: "no_structure" } }] });
+    render(<People />);
+    expect((await screen.findByRole("note")).textContent).toMatch(/There is no structure yet.*the operator makes the first/);
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate Fixture Auditor" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(`Refused by the server (no_structure, 403): ${detail}`);
   });
 
   it("shows a refused deactivation with the server's detail", async () => {

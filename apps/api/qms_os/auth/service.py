@@ -14,6 +14,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..models import AccountAction, AuditEvent, AuthIdentity, AuthSession, RecoveryCode, User, UserCredential
+from ..rules.findings import Role
 from ..services.common import AuthFailure, Forbidden, Held, NotFound, RuleViolation, draft_notification
 from ..timeutil import utcnow
 from . import passwords as PW
@@ -590,6 +591,13 @@ def _role_event(s: Session, user: User, action: str, old: str, new: str) -> None
           old_platform_role=old, new_platform_role=new)
 
 
+def _not_quality_manager(user: User) -> None:
+    """R-159: whichever is given first. Giving the role checks it too (``structure``), and the database (trigger)."""
+    if user.role == Role.MA.value:
+        raise RuleViolation(f"{user.email} is the Quality Manager (MA); one person cannot be both account admin and "
+                            "Quality Manager (R-159)")
+
+
 def grant_account_admin(s: Session, email: str) -> User:
     from .permissions import holds_org_admin  # local import: permissions imports this module
 
@@ -599,6 +607,7 @@ def grant_account_admin(s: Session, email: str) -> User:
     if holds_org_admin(s, user.id):
         raise RuleViolation(f"{user.email} holds the org admin permission; one person cannot hold both account admin "
                             "and org admin (R-40)")
+    _not_quality_manager(user)
     old, user.platform_role = user.platform_role, ACCOUNT_ADMIN
     _role_event(s, user, "auth.account_admin.granted", old, ACCOUNT_ADMIN)
     return user
@@ -642,8 +651,11 @@ def bootstrap_admin(s: Session, ctx: AuthContext, *, email: str, name: str, pass
         user = User(name=name.strip(), email=email.strip(), role="VIEWER")
         s.add(user)
         s.flush()
+    else:
+        user = locked_person(s, user.id)     # the role below cannot change until this commits
     if s.get(UserCredential, user.id) is not None:
         raise RuleViolation("this person already has an account")
+    _not_quality_manager(user)
     check_password(user, password, ctx)
     secret = T.new_secret()
     step = T.accept(secret, confirm_code({"otpauth_uri": T.provisioning_uri(secret, user.email), "secret": secret}),

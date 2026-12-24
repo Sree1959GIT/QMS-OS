@@ -1,4 +1,5 @@
-"""Changes to the organisation's structure (MVP-4 slice 13b; ADR 0012 (1), OC-2 A; R-154, R-158).
+"""Changes to the organisation's structure (MVP-4 slices 13b and 13c; ADR 0012 (1), OC-2 A, OC-3 A; R-154, R-158,
+R-159).
 
 **Who changes it.** An org admin proposes one change; the holder of the topmost position, a different person, approves
 its exact digest or rejects it with a reason. A deputy of the topmost position does not decide, and an account admin
@@ -15,11 +16,20 @@ proposed and again when it is approved. The approver also sends the version of t
 (``stale_version``). Each applied change raises that version by one. A dated row is only ever closed; no row is edited
 otherwise or deleted (database triggers).
 
+**People (slice 13c, R-159).** Four more kinds of change take the same road: ``give_role`` (Quality Manager, ``MA``, or
+top management, ``MD``), ``name_head`` (the head of a department), and ``reactivate_person`` and
+``reactivate_department`` where one of these would come back. Each carries what it replaces or brings back, so the
+approver reads it and a record that has changed since is refused. The Quality Manager is never an account admin
+(``separate_roles``) and holds only positions directly under the topmost one, at least one of them now
+(``not_under_topmost``): checked when the role is given or comes back, when such a position moves and when the person
+gets a position. The direct routes in ``services/org.py`` are closed; taking a role or a department away stays there.
+
 **Refusals.** The form of a change, and whether a structure exists, are checked first (422, no reason code). Every
 other refusal has a reason code, rolls back and is audited as ``org.structure.refused``. Audit events carry ids, codes
 and digests, never a name, a title or the text of a reason (R-42).
 
-**It decides nothing else.** No connector, document, workflow, skill, complaint or CAPA rule reads the structure.
+**It decides nothing else.** No connector, document, workflow, skill, complaint or CAPA rule reads the structure: they
+read the role and the department's head, as before.
 """
 from __future__ import annotations
 
@@ -33,7 +43,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth.permissions import holds_org_admin
-from ..auth.service import ACCOUNT_ADMIN
+from ..auth.service import ACCOUNT_ADMIN, locked_person
 from ..models import (
     Department,
     Holiday,
@@ -46,6 +56,7 @@ from ..models import (
     OrgStructureChange,
     User,
 )
+from ..rules.findings import Role
 from ..services.common import AuditedRefusal, Forbidden, NotFound, RuleViolation, ServiceError, log
 from ..timeutil import utcnow
 from ..workflow.digest import _normalise, dumps
@@ -68,7 +79,14 @@ FIELDS: dict[str, frozenset[str]] = {
     "add_power": frozenset({"position_id", "action", "subject"}),
     "set_limits": frozenset({"step_limit_days", "use_limit_days", "working_week"}),
     "set_holidays": frozenset({"add", "remove"}),
+    "give_role": frozenset({"person_id", "role", "current_role"}),
+    "name_head": frozenset({"department_id", "person_id", "current_head_id"}),
+    "reactivate_person": frozenset({"person_id", "role", "department_ids"}),
+    "reactivate_department": frozenset({"department_id", "person_id"}),
 }
+PERSON_KINDS = ("give_role", "name_head", "reactivate_person", "reactivate_department")       # R-159
+GIVEN_ROLES = (Role.MA.value, Role.MD.value)
+MAX_HEADED = 60
 
 
 class Conflict(ServiceError):
@@ -134,6 +152,8 @@ def _fields(kind: Any, given: Any) -> dict:
     for name in ("position_id", "above_id", "person_id", "deputy_id"):
         if name in given:
             out[name] = _id(given[name], name)
+    if kind in PERSON_KINDS:
+        return out | _person_fields(kind, given)
     if "title" in given:
         out["title"] = text(given["title"], "title", TITLE_LIMIT)
         out["department_id"] = None if given["department_id"] is None else _id(given["department_id"], "department_id")
@@ -161,6 +181,28 @@ def _fields(kind: Any, given: Any) -> dict:
                 "working_week": week(given["working_week"])}
     if kind == "set_holidays":
         out |= holiday_lists(given["add"], given["remove"])
+    return out
+
+
+def _person_fields(kind: str, given: dict) -> dict:
+    out: dict[str, Any] = {}
+    if "department_id" in given:
+        out["department_id"] = _id(given["department_id"], "department_id")
+    if kind == "name_head":
+        out["current_head_id"] = None if given["current_head_id"] is None else _id(given["current_head_id"],
+                                                                                   "current_head_id")
+    if kind == "give_role" and given["role"] not in GIVEN_ROLES:
+        raise RuleViolation(f"role must be one of {', '.join(GIVEN_ROLES)}: an org admin gives any other role alone")
+    for name in ("role", "current_role"):
+        if name in given:
+            if given[name] not in [r.value for r in Role]:
+                raise RuleViolation(f"{name} must be one of {', '.join(r.value for r in Role)}")
+            out[name] = given[name]
+    if kind == "reactivate_person":
+        ids = given["department_ids"]
+        if not isinstance(ids, list) or len(ids) > MAX_HEADED:
+            raise RuleViolation(f"department_ids must be a list of at most {MAX_HEADED} ids")
+        out["department_ids"] = sorted({_id(i, "department_ids") for i in ids})
     return out
 
 
@@ -253,8 +295,74 @@ def _held_now(s: Session, position_id: int, at: datetime) -> OrgPositionHolder |
     return next((h for h in overlapping(s, OrgPositionHolder, position_id, at, None) if h.starts_at <= at), None)
 
 
+def quality_manager(s: Session, u: User, at: datetime) -> None:
+    """Whether this person can be Quality Manager (R-159): never an account admin, and in a position directly under the
+    topmost one, with no other position elsewhere."""
+    if u.platform_role == ACCOUNT_ADMIN:
+        raise Conflict("separate_roles", "one person cannot be both account admin and Quality Manager")
+    directly, elsewhere = R.placements(s, u.id, at)
+    if not directly or elsewhere:
+        raise Conflict("not_under_topmost", "the Quality Manager's position reports directly to the topmost position: "
+                                            "the person must hold one that does, and none that does not")
+
+
+def not_elsewhere(s: Session, person_id: int) -> None:
+    """A position that is not directly under the topmost one is never the Quality Manager's (R-159)."""
+    u = s.get(User, person_id, populate_existing=True)
+    if u is not None and u.active and u.role == Role.MA.value:
+        raise Conflict("not_under_topmost", "the Quality Manager's position reports directly to the topmost position")
+
+
+def headed(s: Session, person_id: int) -> list[int]:
+    return list(s.scalars(select(Department.id).where(Department.head_user_id == person_id, Department.active
+                                                      .is_(True)).order_by(Department.id)))
+
+
+def _locked(s: Session, person_id: int) -> User:
+    """The person, locked: a grant of account admin or a change by an org admin runs before or after this one."""
+    u = locked_person(s, person_id)
+    if u is None:
+        raise Conflict("conflict", "person_id names nobody", 422)
+    return u
+
+
+def _check_person(s: Session, kind: str, f: dict, at: datetime) -> Touched:
+    u = _locked(s, f["person_id"])
+    if kind == "reactivate_person":
+        if u.active:
+            raise Conflict("conflict", "the person is already active")
+        if (u.role, headed(s, u.id)) != (f["role"], f["department_ids"]):
+            raise Conflict("conflict", "the person's role or the departments they head have changed: read them again")
+        if u.role not in GIVEN_ROLES and not f["department_ids"]:
+            raise Conflict("conflict", "nothing here needs an approval: an org admin reactivates this person alone")
+        if u.role == Role.MA.value:
+            quality_manager(s, u, at)
+        return Touched(people=frozenset({u.id}))
+    if not u.active:
+        raise Conflict("conflict", "person_id must name an active person", 422)
+    if kind == "give_role":
+        if u.role != f["current_role"] or u.role == f["role"]:
+            raise Conflict("conflict", "the person's role has changed, or they already have this one: read it again")
+        if f["role"] == Role.MA.value:
+            quality_manager(s, u, at)
+        return Touched(people=frozenset({u.id}))
+    d = s.get(Department, f["department_id"], with_for_update={"key_share": True}, populate_existing=True)
+    if d is None:
+        raise Conflict("conflict", "department_id names no department", 422)
+    if kind == "name_head":
+        if not d.active:
+            raise Conflict("conflict", "the department is not active")
+        if d.head_user_id != f["current_head_id"] or d.head_user_id == u.id:
+            raise Conflict("conflict", "the department's head has changed, or it is this person already: read it again")
+    elif d.active or d.head_user_id != u.id:
+        raise Conflict("conflict", "the department is already active, or its head has changed: read it again")
+    return Touched(people=frozenset({u.id}))
+
+
 def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
     """Refuses a change the structure does not allow at ``at``; otherwise says what it touches."""
+    if kind in PERSON_KINDS:
+        return _check_person(s, kind, f, at)
     if kind in ("set_limits", "set_holidays"):
         if kind == "set_holidays":
             known = {h.isoformat() for h in s.scalars(select(Holiday.day).where(Holiday.removed_at.is_(None)))}
@@ -276,6 +384,9 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
             raise Conflict("loop", "a position cannot be under itself or under a position below it")
         if before[:1] == [up.id]:
             raise Conflict("conflict", "the position is already directly under that one")
+        if not up.topmost:
+            for h in overlapping(s, OrgPositionHolder, p.id, at, None):
+                not_elsewhere(s, h.person_id)
         return Touched(changed, frozenset({*before, *after}))
     elif kind == "close_position":
         if s.scalar(select(OrgReportingLine.id).where(OrgReportingLine.above_id == p.id,
@@ -292,6 +403,9 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
                   if not (f["replaces_current"] and current is not None and h.id == current.id)]
         if others:
             raise Conflict("overlap", "the position already has a holder in that period: one holder at a time")
+        top = R.topmost(s)
+        if top is None or R.above(s, p.id)[:1] != [top.id]:
+            not_elsewhere(s, u.id)
         return Touched(changed, people=frozenset({u.id}))
     elif kind == "add_deputy":
         u = person(s, f["person_id"])
@@ -364,6 +478,36 @@ def save_holidays(s: Session, f: dict, at: datetime) -> None:
         rows[d].removed_at = at
 
 
+def _apply_person(s: Session, kind: str, f: dict) -> None:
+    u = s.get(User, f["person_id"])
+    assert u is not None
+    if kind == "give_role":
+        u.role = f["role"]
+    elif kind == "reactivate_person":
+        u.active = True
+    else:
+        d = s.get(Department, f["department_id"])
+        assert d is not None
+        if kind == "name_head":
+            d.head_user_id = u.id
+        else:
+            d.active = True
+    s.flush()
+
+
+def _log_person(s: Session, user: User, c: OrgStructureChange, f: dict) -> None:
+    """The person's or the department's own history shows it too, under the names the direct route uses."""
+    if c.kind == "give_role":
+        log(s, user, "org.person.updated", "person", f["person_id"], role=f["role"], change_id=c.id)
+    elif c.kind == "reactivate_person":
+        log(s, user, "org.person.reactivated", "person", f["person_id"], change_id=c.id)
+    elif c.kind == "name_head":
+        log(s, user, "org.department.updated", "department", f["department_id"], head_user_id=f["person_id"],
+            change_id=c.id)
+    elif c.kind == "reactivate_department":
+        log(s, user, "org.department.reactivated", "department", f["department_id"], change_id=c.id)
+
+
 def _apply(s: Session, row: OrgStructure, kind: str, f: dict, at: datetime) -> int | None:
     """Writes the change; returns the position it changed. ``_check`` has just allowed it, under the lock."""
     if kind == "set_limits":
@@ -371,6 +515,9 @@ def _apply(s: Session, row: OrgStructure, kind: str, f: dict, at: datetime) -> i
         return None
     if kind == "set_holidays":
         save_holidays(s, f, at)
+        return None
+    if kind in PERSON_KINDS:
+        _apply_person(s, kind, f)
         return None
     if kind == "add_position":
         p = OrgPosition(title=f["title"], department_id=f["department_id"], topmost=False,
@@ -427,6 +574,12 @@ def _refused(c: Conflict, actor: User, attempted: str, entity: str, entity_id: i
     return r
 
 
+def _about(kind: str, f: dict) -> tuple[str, int | None]:
+    if kind not in PERSON_KINDS:
+        return POSITION, f.get("position_id")
+    return ("department", f["department_id"]) if "department_id" in f else ("person", f["person_id"])
+
+
 def _may_approve(s: Session, actor: User, at: datetime) -> None:
     top = R.topmost(s)
     held = R.holder(s, top.id, at) if top is not None else None
@@ -449,7 +602,7 @@ def propose(s: Session, actor: Any, kind: Any, fields: Any) -> OrgStructureChang
             raise Conflict("expired", "a holding or a deputy's term cannot start in the past", 422)
         _own(s, admin.id, _check(s, kind, f, at), at, approver=False)
     except Conflict as c:
-        raise _refused(c, admin, "propose", POSITION, f.get("position_id")) from None
+        raise _refused(c, admin, "propose", *_about(kind, f)) from None
     change = OrgStructureChange(kind=kind, position_id=f.get("position_id"), change_json=dumps(f),
                                 base_version=row.version, digest=_digest(kind, f, row.version), status=PROPOSED,
                                 proposed_by_id=admin.id, proposed_at=at)
@@ -500,6 +653,7 @@ def approve(s: Session, actor: Any, change_id: int, *, given_digest: str, expect
     except Conflict as e:
         raise _refused(e, user, "approve", ENTITY, c.id) from None
     c.position_id = _apply(s, row, c.kind, f, at)
+    _log_person(s, user, c, f)
     row.version += 1
     c.status, c.decided_by_id, c.decided_at = APPROVED, user.id, at
     s.flush()
@@ -657,11 +811,14 @@ def changes(s: Session, user: User) -> dict:
         raise Forbidden("only an org admin or the holder of the topmost position may read the changes")
     row = s.get(OrgStructure, 1)
     found = [change_row(s, c) for c in s.scalars(select(OrgStructureChange).order_by(OrgStructureChange.id.desc()))]
-    people = {i for c in found for i in (c["proposed_by_id"], c["decided_by_id"], c["fields"].get("person_id"))} | set(
+    people = {i for c in found for i in (c["proposed_by_id"], c["decided_by_id"], c["fields"].get("person_id"),
+                                         c["fields"].get("current_head_id"))} | set(
         s.scalars(select(OrgPositionDeputy.person_id).where(OrgPositionDeputy.id.in_(
             {c["fields"]["deputy_id"] for c in found if "deputy_id" in c["fields"]}))))
     return {"version": row.version if row is not None else 0, "changes": found,
             "people": _names(s, User, {i for i in people if i is not None}),
-            "departments": _names(s, Department, {c["fields"].get("department_id") for c in found} - {None}),
+            "departments": _names(s, Department, {i for c in found for i in (c["fields"].get("department_id"),
+                                                                             *c["fields"].get("department_ids", []))
+                                                  if i is not None}),
             "positions": {p.id: p.title for p in s.scalars(select(OrgPosition))},
             "deputies": {d.id: d.person_id for d in s.scalars(select(OrgPositionDeputy))}}

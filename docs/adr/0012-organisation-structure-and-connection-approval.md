@@ -303,6 +303,66 @@ Mode `test`, synthetic data only, not an MVP-4 exit item. It changes no connecto
 | Tests | Loops of one, two and many positions refused; two changes at once that would make a loop (PostgreSQL); one topmost; overlapping holders refused; dates at their first and last moment; working weeks other than Monday to Friday, and holidays, counted; no working week saved is refused; history unchanged; each part of OC-2's rule; every event present and without a name; no title in the code (scan); a position gives no read and no quality approval; screens; hand mutations of each refusal |
 | Reviews | `access-segregation` also lists vacant positions, people who hold several, and combinations that must never happen |
 
+## Changes for the slice that splits IT and quality powers (13c)
+
+**Decided by the Admin on 2026-12-24** (OC-3 A; R-159). This answers both points OC-3 left to this slice: (c) and (g) for
+who makes someone Quality Manager or top management, (j) for deactivating a person.
+
+- **(a)** Org admin permission alone no longer makes anyone an author or proposer of documents, workflows, skills or
+  role profiles; a quality role or being a department head still does, as today.
+- **(b)** Nobody is both IT admin (`account_admin`) and Quality Manager (`MA`), whichever is given first, the
+  first-admin route included, with a database backstop.
+- **(c)** Giving someone the Quality Manager or top management (`MD`) role is proposed by an org admin and approved by
+  the holder of the topmost position, as a new kind of structure change under the rules of R-158; the direct route is
+  closed.
+- **(d)** The Quality Manager's position reports directly to the topmost position, checked when the role is given, when
+  that position moves and when it gets a holder.
+- **(e)** Naming a department head needs the same approval as (c).
+- **(f)** One person may be both org admin and Quality Manager.
+- **(g)** The first Quality Manager and top management, and a topmost holder's own role, are set by the audited operator
+  command.
+- **(h)** One org admin may take these roles away alone; a reactivation that would bring one back needs the approval in
+  (c).
+- **(i)** When the operator adds a new topmost position, the Quality Manager's position moves directly under it in the
+  same step.
+- **(j)** Deactivating a person stays as it is: an active account must first be disabled by an account admin.
+
+Existing roles and heads stay valid. Connector approval, and who approves documents, workflows, skills, complaints and
+CAPAs, do not change.
+
+**Two questions found before building, answered by the Admin on 2026-12-24 (option A of each):**
+
+1. **Who writes a role profile.** Point (a) conflicted with R-150, which is Accepted: "an org admin who is not `MA` has to
+   write the profile, since an author cannot approve it". With one Quality Manager nobody could then have had a role
+   profile approved. **A:** a department head may write and read role profiles; a Quality Manager still approves, and
+   never their own; org admin permission alone no longer writes them. Not taken: **B**, org admins as the one exception
+   to (a); **C**, two people with role `MA`.
+2. **The topmost holder as head of a department.** Nobody approves a change that names themselves, so nobody could have
+   named the topmost holder head of a department. **A:** the operator command may name the topmost holder, and nobody
+   else, head of a department; audited, refusals included. Not taken: **B**, that they cannot be named any more.
+
+**Four readings, accepted by the Admin on 2026-12-24 as details:**
+
+- **Getting the Quality Manager role (d).** Once a structure exists, the person must already hold a position directly
+  under the topmost one, and every position they hold must be directly under it. So the topmost holder cannot be
+  Quality Manager.
+- **Reactivation (h)** includes a department that still has a head, because that brings the head's powers back.
+- **Before a structure exists** nobody can be named department head. The operator can still set the first Quality
+  Manager and top management.
+- **Existing data that breaks (b) or (d):** the migration changes nobody. The `access-segregation` review lists each
+  case, and the database refuses only new ones.
+
+**As built (2026-12-24).** What was chosen while building is in R-159, each point marked *detail*.
+
+| Area | Change |
+|---|---|
+| Data | Migration `c3d80b5f2e17`: one function and two triggers on `users` that refuse a row becoming both account admin and Quality Manager. No table, no column, no row changed |
+| API | No new route. `POST /api/v1/org/structure/changes` takes four more kinds: `give_role`, `name_head`, `reactivate_person`, `reactivate_department`. The people and departments routes refuse them (`needs_approval`, `no_structure`) |
+| Operator | `python -m qms_os.structure set-role EMAIL --role MA` (or `MD`) and `set-head EMAIL --department CODE`; `new-top` moves the Quality Manager's position |
+| Authors | Workflows, documents, skills and role profiles no longer look at the org admin permission. A department head writes and reads role profiles |
+| Screens | *Structure changes* (four more kinds; each change says whom or what it is about), *People* (does not offer the two roles) and *Departments* (only takes a head away); all three say why nothing can be approved while there is no structure |
+| Reviews | `access-segregation` lists a person who is both, and a Quality Manager whose position is not directly under the topmost one or who has none; `review-org` proposes a head as a change |
+
 ## Changes for slice 14
 
 In three pull requests: **14a** approval of connections, **14b** Gmail against the local fake, **14c** the live test

@@ -2,7 +2,7 @@
 
 Skill: `.claude/skills/review-org/SKILL.md`. Script: `python -m qms_superadmin review-org`
 (`apps/api/qms_superadmin/review_org.py`), run by `scripts\run-superadmin.bat review-org`. Decisions: R-30, R-48,
-R-38, R-46. Source: `docs/SPECIFICATION.md` journey 1 (line 176).
+R-38, R-46, R-159. Source: `docs/SPECIFICATION.md` journey 1 (line 176).
 
 ## Purpose
 
@@ -24,7 +24,8 @@ starts Claude Code, then invoke the skill (`/review-org`); its instructions run 
 
 ## Output
 
-Each finding proposes the org admin route that would make the change (`/api/v1/org/...`, fresh step-up). Exit codes:
+Each finding proposes the org admin route that would make the change (`/api/v1/org/...`, fresh step-up). A department
+head is proposed as a change of the structure and approved by the holder of the topmost position (R-159). Exit codes:
 0 nothing to report, 1 findings, 2 refused. Next: `access-segregation`.
 
 ## Boundary

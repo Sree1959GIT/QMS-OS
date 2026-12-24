@@ -2,7 +2,7 @@
 
 Skill: `.claude/skills/access-segregation/SKILL.md`. Script: `python -m qms_superadmin access-segregation`
 (`apps/api/qms_superadmin/access_segregation.py`), run by `scripts\run-superadmin.bat access-segregation`.
-Decisions: R-31, R-40, R-48, R-38, R-46, R-154, R-158. Source: `docs/SPECIFICATION.md` journey 1 (line 176) and line 53.
+Decisions: R-31, R-40, R-48, R-38, R-46, R-154, R-158, R-159. Source: `docs/SPECIFICATION.md` journey 1 (line 176) and line 53.
 
 ## Purpose
 
@@ -24,6 +24,10 @@ cannot disagree with the application. A person without an enrolled agent has no 
   positions; people who hold several; and what must never happen or would leave nobody to approve a change of the
   structure: a topmost position that may propose technical connections, an account admin holding it, or no org admin
   other than its holder.
+- The Quality Manager (`MA`; MVP-4 slice 13c, R-159): a person who is also account admin, which the database refuses
+  since migration `c3d80b5f2e17` but leaves alone where it was so before; and, if there is a structure, one who holds a
+  position that is not directly under the topmost one, or none that is. Nothing is changed for these people: a person
+  decides.
 
 ## How to run
 

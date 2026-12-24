@@ -48,11 +48,13 @@ def test_only_authors_create_guidelines(api, engine, who, allowed):
     assert r.status_code == (200 if allowed else 403)
 
 
-def test_an_org_admin_is_an_author(api, engine):
-    _make_org_admin(engine, api.users["viewer"])
+def test_an_org_admin_is_not_an_author(api, engine):
+    """R-159 (a): org admin permission alone; the Quality Manager who is also an org admin still writes (f)."""
     from workflow_support import dept_id
-    assert api.as_("viewer").post(f"{WF}/guidelines", {"title": "G", "department_id": dept_id(engine, "qa")}
-                                  ).status_code == 200
+    for who, status in (("viewer", 403), ("ma", 200)):
+        _make_org_admin(engine, api.users[who])
+        assert api.as_(who).post(f"{WF}/guidelines", {"title": "G", "department_id": dept_id(engine, "qa")}
+                                 ).status_code == status
 
 
 def test_non_human_principals_cannot_change_anything(api, engine):

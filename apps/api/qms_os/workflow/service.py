@@ -1,6 +1,7 @@
 """Guidelines, templates and versions with digest-bound baseline approval (MVP-1 slice 6; R-32, R-56 to R-59).
 
-Authors (R-57): org admins, the quality representative (QMS role ``MA``) and the active head of any active department.
+Authors (R-57, R-159): the quality representative (QMS role ``MA``) and the active head of any active department; org
+admin permission alone makes nobody an author.
 Qualified approvers (R-56; candidates until R-4 names owners): ``MA``, or the active head of the guideline's owning
 department. An approver must not have contributed to the version (created, edited, submitted or withdrawn it), must
 have no delegation row (declared and empty in MVP-1, so any row fails closed), is a human with a fresh step-up (the
@@ -22,7 +23,6 @@ from datetime import date
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..auth.permissions import holds_org_admin
 from ..models import (
     AuditEvent,
     Delegation,
@@ -82,13 +82,12 @@ def heads_departments(s: Session, user: User) -> list[int]:
 
 
 def is_author(s: Session, user: User) -> bool:
-    return user.active and (holds_org_admin(s, user.id) or user.role == Role.MA.value
-                            or bool(heads_departments(s, user)))
+    return user.active and (user.role == Role.MA.value or bool(heads_departments(s, user)))
 
 
 def require_author(s: Session, user: User) -> None:
     if not is_author(s, user):
-        raise Forbidden("requires an author: an org admin, the quality representative (MA) or a department head")
+        raise Forbidden("requires an author: the quality representative (MA) or a department head")
 
 
 def is_qualified_approver(s: Session, user: User, guideline: WorkflowGuideline) -> bool:

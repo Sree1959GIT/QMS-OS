@@ -352,7 +352,7 @@ def test_skill_registry_rows_refuse_changes_and_deletion_in_the_database(sk):
 # ---------- role profiles ----------
 
 def _approved_profile(sk, skill_ids: list[int], ceiling="internal", key="quality") -> dict:
-    r = sk.post("viewer", PROFILES, {"profile_key": key, "purpose": "Assist the quality representative (fixture).",
+    r = sk.post("hr_head", PROFILES, {"profile_key": key, "purpose": "Assist the quality representative (fixture).",
                                      "max_classification": ceiling, "skill_version_ids": skill_ids})
     assert r.status_code == 200, r.text
     p = r.json()
@@ -371,7 +371,7 @@ def test_a_role_profile_is_proposed_reviewed_and_approved_with_its_digest(sk):
                                             max_classification="internal", skill_versions=[
                                                 {"skill_key": "document-review-reminder", "version_no": 1,
                                                  "digest": v["digest"]}])
-    # the author is refused; only MA approves; reads by MA and org admins only
+    # the author is refused; only MA approves; reads by MA, org admins and department heads only (R-159)
     r = sk.post("ma", PROFILES, {"profile_key": "project", "purpose": "Assist a project manager (fixture).",
                                  "max_classification": "internal", "skill_version_ids": []})
     q = r.json()
@@ -390,14 +390,14 @@ def test_a_role_profile_is_proposed_reviewed_and_approved_with_its_digest(sk):
 def test_a_profile_lists_only_approved_unflagged_skills_no_wider_than_its_ceiling(sk):
     v = approved_skill(sk)                                            # allowed_data_class internal
     body = {"profile_key": "quality", "purpose": "Assist (fixture).", "skill_version_ids": [v["id"]]}
-    r = sk.post("viewer", PROFILES, {**body, "max_classification": "public"})
+    r = sk.post("hr_head", PROFILES, {**body, "max_classification": "public"})
     assert r.status_code == 422 and "only narrow" in r.json()["detail"]
     w = propose(sk, skill_key="not-yet-approved")
-    assert sk.post("viewer", PROFILES, {**body, "max_classification": "internal",
+    assert sk.post("hr_head", PROFILES, {**body, "max_classification": "internal",
                                         "skill_version_ids": [w["id"]]}).status_code == 422
-    pending = sk.post("viewer", PROFILES, {**body, "max_classification": "internal"}).json()
+    pending = sk.post("hr_head", PROFILES, {**body, "max_classification": "internal"}).json()
     _approve_new_fxd01_revision(sk)                                   # the listed skill is now flagged
-    assert sk.post("viewer", PROFILES, {**body, "max_classification": "internal"}).status_code == 422
+    assert sk.post("hr_head", PROFILES, {**body, "max_classification": "internal"}).status_code == 422
     assert sk.post("ma", f"{PROFILES}/{pending['id']}/review", {"digest": pending["digest"]}).status_code == 200
     r = sk.post("ma", f"{PROFILES}/{pending['id']}/approve", {"digest": pending["digest"]})
     assert r.status_code == 409
@@ -427,7 +427,7 @@ def test_a_profile_only_narrows_an_agents_ceiling(sk):
     assert sk.post("viewer", f"{url}/detach").status_code == 200
     equal = _approved_profile(sk, [], ceiling="internal", key="quality")
     assert sk.post("viewer", url, {"role_profile_id": equal["id"]}).status_code == 200
-    proposed = sk.post("viewer", PROFILES, {"profile_key": "project", "purpose": "x", "max_classification": "public",
+    proposed = sk.post("hr_head", PROFILES, {"profile_key": "project", "purpose": "x", "max_classification": "public",
                                             "skill_version_ids": []}).json()
     assert sk.post("viewer", f"{url}/detach").status_code == 200
     assert sk.post("viewer", url, {"role_profile_id": proposed["id"]}).status_code == 422

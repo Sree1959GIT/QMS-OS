@@ -92,6 +92,20 @@ def held_by(s: Session, person_id: int, at: datetime) -> set[int]:
         OrgPositionHolder.person_id == person_id, _in_force(OrgPositionHolder, at), User.active.is_(True))))
 
 
+def placements(s: Session, person_id: int, at: datetime) -> tuple[set[int], set[int]]:
+    """Where this person holds a position directly under the topmost one now, and which positions they hold, now or
+    from a later date on, that are not directly under it (the topmost itself included). For the Quality Manager
+    (R-159); whether the person record is active is not looked at."""
+    top = topmost(s)
+    directly = set(s.scalars(select(OrgReportingLine.position_id).where(
+        OrgReportingLine.above_id == (top.id if top is not None else None), OrgReportingLine.closed_at.is_(None))))
+    held = list(s.scalars(select(OrgPositionHolder).where(
+        OrgPositionHolder.person_id == person_id, or_(OrgPositionHolder.closed_at.is_(None),
+                                                      OrgPositionHolder.closed_at > at),
+        or_(OrgPositionHolder.ends_at.is_(None), OrgPositionHolder.ends_at > at))))
+    return ({h.position_id for h in held if h.starts_at <= at} & directly, {h.position_id for h in held} - directly)
+
+
 def concerns(s: Session, person_id: int, at: datetime) -> set[int]:
     """The positions this person holds or stands in for, now or from a later date on."""
     out: set[int] = set()

@@ -84,6 +84,7 @@ describe("the step-up dialog (App)", () => {
     const f = route({ "/api/v1/auth/session": [{ status: 200, body: SESSION }],
       [DEPARTMENTS]: [STEP_UP_REQUIRED, { status: 200, body: [{ id: 1, code: "QA", name: "Quality", head_user_id: null,
         active: true, classification: "internal" }] }],
+      "/api/v1/org/structure": [{ status: 200, body: { version: 1 } }],
       "/api/v1/auth/step-up": [{ status: 200, body: { step_up_fresh: true } }] });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Departments" }));

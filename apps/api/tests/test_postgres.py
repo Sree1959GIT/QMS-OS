@@ -235,9 +235,9 @@ def _reset_requested(h, slow_target_password=False):
     ``slow_target_password`` hashes the target's password with costly Argon2 parameters (verification ~0.3 s), so a
     sign-in spends that long inside its transaction after reading the credential."""
     first = h.bootstrap()
-    approvers = [h.onboard(first, "md"), h.onboard(first, "ma")]
+    approvers = [h.onboard(first, "md"), h.onboard(first, "hr_head")]
     with h.db() as s:
-        for local in ("md", "ma"):
+        for local in ("md", "hr_head"):
             s.get(User, h.uid(local)).platform_role = AS.ACCOUNT_ADMIN
         s.commit()
     if slow_target_password:
@@ -777,7 +777,7 @@ def test_two_concurrent_approvals_of_one_invitation_approve_exactly_once(engine)
     from qms_os.auth import cli
     h = TA.Harness(engine)
     first, second = _two_admin_records(h)
-    third = h.onboard(first, "ma", approver=second)
+    third = h.onboard(first, "hr_head", approver=second)
     assert cli.run_grant(h.app.state.sessionmaker, third.email, read_line=lambda _: third.email,
                          write=lambda _: None) == 0
     first.login()
@@ -2198,13 +2198,13 @@ def test_organisation_structure_migration_upgrades_from_its_parent_and_refuses_d
 
 # ---------- the organisation's structure (MVP-4 slice 13b; R-154, R-158): every write locks its one row ----------
 
-def _structure_race(engine, first, second) -> tuple[str, dict]:
+def _structure_race(engine, first, second, holds_d: str | None = None) -> tuple[str, dict]:
     """Two changes proposed beforehand and approved at the same moment by the topmost holder: the second waits for the
     first. ``first`` and ``second`` are ``(kind, fields)`` over the position and person ids; returns what became of the
-    second, and the ids."""
+    second, and the ids. ``holds_d`` holds position D from the start."""
     import test_structure as TS
 
-    from qms_os.models import ORG_ADMIN, OrgPosition, OrgPositionHolder, OrgStructure, PlatformPermission
+    from qms_os.models import ORG_ADMIN, Department, OrgPosition, OrgPositionHolder, OrgStructure, PlatformPermission
     from qms_os.structure import operator as OP
     from qms_os.structure import service as ST
 
@@ -2213,8 +2213,10 @@ def _structure_race(engine, first, second) -> tuple[str, dict]:
         load(s)
         ids = {u.email.split("@")[0]: u.id for u in s.scalars(select(User))}
         s.add(PlatformPermission(user_id=ids["viewer"], permission=ORG_ADMIN))
-        OP.first_structure(s, TS.DOCUMENT)
+        OP.first_structure(s, {"positions": [
+            {**p, "holder": TS.mail(holds_d)} if holds_d and p["key"] == "d" else p for p in TS.DOCUMENT["positions"]]})
         ids |= {p.title.split()[-1].lower(): p.id for p in s.scalars(select(OrgPosition))}
+        ids |= {f"dept_{d.code}": d.id for d in s.scalars(select(Department))}
         s.info["actor_kind"] = "human"
         changes = [ST.propose(s, s.get(User, ids["viewer"]), kind, fields(ids)) for kind, fields in (first, second)]
         wanted = [(c.id, c.digest) for c in changes]
@@ -2313,6 +2315,196 @@ def test_two_first_structures_at_the_same_moment_give_one(pg):
     with maker() as s:
         assert len(s.scalars(select(OrgPosition)).all()) == 4
 
+
+# ---------- who gets a role or heads a department (MVP-4 slice 13c; R-159) ----------
+
+def test_account_admin_or_quality_manager_migration_changes_nobody_and_refuses_only_new_ones(pg):
+    """Migration c3d80b5f2e17 (R-159), up from f1a6c83d5b90: a person who is both from before stays exactly as they
+    are, may still change in other fields and is refused once put right; nobody else becomes both; the downgrade
+    raises and changes nothing. The schema is rebuilt at head afterwards."""
+    person = ("insert into users (name, email, role, trained_auditor, platform_role) values ('Fixture', "
+              "'{}@fixture-org.example', '{}', false, '{}')")
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "f1a6c83d5b90")
+            for who, role, platform in (("a", "MA", "account_admin"), ("b", "MA", "none"),
+                                        ("c", "MD", "account_admin")):
+                conn.execute(text(person.format(who, role, platform)))
+            conn.execute(text("insert into departments (code, name, head_user_id) values ('qa', 'Fixture', 1)"))
+            people = conn.execute(text("select * from users order by id")).all()
+            heads = conn.execute(text("select * from departments")).all()
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "c3d80b5f2e17")
+            assert conn.execute(text("select * from users order by id")).all() == people
+            assert conn.execute(text("select * from departments")).all() == heads
+            conn.execute(text("update users set name = 'Fixture renamed' where id = 1"))
+            conn.execute(text("update users set role = 'AUDITEE' where id = 1"))
+        for sql in ("update users set role = 'MA' where id = 1", "update users set role = 'MA' where id = 3",
+                    "update users set platform_role = 'account_admin' where id = 2",
+                    person.format("d", "MA", "account_admin")):
+            with pytest.raises(DBAPIError, match="R-159"), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "f1a6c83d5b90")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "c3d80b5f2e17"
+            assert conn.scalar(text("select count(*) from users where role = 'MA'")) == 1
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+@pytest.mark.parametrize("first", ["quality_manager", "account_admin"])
+@pytest.mark.parametrize("route", ["grant", "first_admin"])
+def test_account_admin_and_quality_manager_at_the_same_moment_never_both_succeed(pg, first, route):
+    """Both orders, by the grant and by the first-admin route: the second waits for the person's row and is refused."""
+    from qms_os.services.common import RuleViolation
+    from qms_os.structure import service as ST
+
+    PG.empty_tables(pg)
+    h = TA.Harness(pg)
+    maker = make_sessionmaker(pg)
+    ids, (change_id, digest) = _role_proposal(maker, "hr_head", credential=route == "grant")
+    refusals: list[str] = []
+
+    def give_role(s):
+        ST.approve(s, s.get(User, ids["md"]), change_id, given_digest=digest, expected_version=1)
+
+    def become_admin(s):
+        email = "hr_head@fixture-org.example"
+        try:
+            if route == "grant":
+                AS.grant_account_admin(s, email)
+            else:
+                AS.bootstrap_admin(s, h.ctx, email=email, name="Fixture", password=TA.GOOD,
+                                   confirm_code=lambda setup: TA.T.code_at(setup["secret"], h.now()))
+        except RuleViolation as e:
+            s.rollback()
+            refusals.append(str(e))
+
+    acts = (give_role, become_admin) if first == "quality_manager" else (become_admin, give_role)
+    outcome = _connector_race(pg, maker, *acts)
+    assert (outcome, len(refusals)) == (("done", 1) if first == "quality_manager" else ("separate_roles", 0))
+    with maker() as s:
+        u = s.get(User, ids["hr_head"])
+        assert (u.role, u.platform_role) == (("MA", "none") if first == "quality_manager"
+                                             else ("AUDITEE", "account_admin"))
+
+
+def _role_proposal(maker, who: str, credential: bool) -> tuple[dict, tuple[int, str]]:
+    """The structure with ``who`` in position D, and a proposal to make them Quality Manager."""
+    import test_structure as TS
+
+    from qms_os.models import ORG_ADMIN, PlatformPermission, UserCredential
+    from qms_os.structure import operator as OP
+    from qms_os.structure import service as ST
+
+    with maker() as s:
+        load(s)
+        ids = {u.email.split("@")[0]: u.id for u in s.scalars(select(User))}
+        s.add(PlatformPermission(user_id=ids["viewer"], permission=ORG_ADMIN))
+        if credential:
+            s.add(UserCredential(user_id=ids[who], status="active", totp_enrolled_at=datetime.now(UTC)))
+        OP.first_structure(s, {"positions": [{**p, "holder": TS.mail(who)} if p["key"] == "d" else p
+                                             for p in TS.DOCUMENT["positions"]]})
+        s.info["actor_kind"] = "human"
+        c = ST.propose(s, s.get(User, ids["viewer"]), "give_role", {"person_id": ids[who], "role": "MA",
+                                                                    "current_role": "AUDITEE"})
+        out = ids, (c.id, c.digest)
+        s.commit()
+        return out
+
+
+def _give(who: str, role: str):
+    return "give_role", lambda i: {"person_id": i[who], "role": role, "current_role": "AUDITEE"}
+
+
+@pytest.mark.parametrize("role_first", [True, False])
+def test_the_role_and_a_move_at_the_same_moment_leave_the_position_under_the_topmost_one(pg, role_first):
+    from qms_os.models import OrgReportingLine
+
+    PG.empty_tables(pg)
+    acts = (_give("hr_head", "MA"), _move("d", "b"))
+    outcome, ids = _structure_race(pg, *(acts if role_first else acts[::-1]), holds_d="hr_head")
+    assert outcome == "not_under_topmost"
+    with make_sessionmaker(pg)() as s:
+        above = s.scalar(select(OrgReportingLine.above_id).where(OrgReportingLine.position_id == ids["d"],
+                                                                 OrgReportingLine.closed_at.is_(None)))
+        role = s.get(User, ids["hr_head"]).role
+    assert (above, role) == ((ids["t"], "MA") if role_first else (ids["b"], "AUDITEE"))
+
+
+def test_two_heads_for_one_department_at_the_same_moment_give_the_first(pg):
+    from qms_os.models import Department
+
+    def head(who: str):
+        return "name_head", lambda i: {"department_id": i["dept_qa"], "person_id": i[who],
+                                       "current_head_id": i["qa_head"]}
+    PG.empty_tables(pg)
+    outcome, ids = _structure_race(pg, head("eng_pm"), head("hr_head"))
+    assert outcome == "conflict"
+    with make_sessionmaker(pg)() as s:
+        assert s.scalar(select(Department.head_user_id).where(Department.code == "qa")) == ids["eng_pm"]
+
+
+# Who becomes an author, Quality Manager, top management or head of a department (MVP-4 slice 13c; R-159): the same
+# tests on PostgreSQL, against the migrated schema.
+from test_quality_roles import (  # noqa: E402,F401
+    test_a_deactivated_person_is_not_reactivated_by_their_own_proposal,
+    test_a_department_with_a_head_is_reactivated_with_an_approval,
+    test_a_former_topmost_holder_is_an_ordinary_person_to_the_operator,
+    test_a_head_is_proposed_and_approved,
+    test_a_head_that_changed_or_an_inactive_department_or_person_is_refused,
+    test_a_heads_role_profile_is_approved_by_the_one_quality_manager,
+    test_a_later_holding_by_the_quality_manager_also_keeps_the_position_there,
+    test_a_malformed_change_about_a_person_is_refused,
+    test_a_move_proposed_before_the_role_was_given_is_refused_when_approved,
+    test_a_new_topmost_position_also_takes_a_position_held_from_later_on,
+    test_a_new_topmost_position_takes_the_quality_managers_position_with_it,
+    test_a_person_who_was_both_stays_so_is_listed_and_can_be_put_right,
+    test_a_position_held_only_from_later_on_is_not_enough,
+    test_a_position_that_moved_or_ended_before_the_approval_is_seen,
+    test_a_proposer_who_lost_the_permission_and_a_record_that_changed_are_refused,
+    test_a_quality_manager_comes_back_only_to_a_position_under_the_topmost_one,
+    test_a_quality_manager_who_is_also_a_head_is_refused_on_their_own_profile,
+    test_a_quality_manager_who_stood_elsewhere_before_the_rule_is_put_right_by_a_move,
+    test_a_reactivation_that_brings_a_role_or_a_department_back_is_approved,
+    test_a_refusal_about_a_person_is_audited_with_ids_only,
+    test_a_rejected_role_changes_nobody,
+    test_a_role_is_proposed_by_an_org_admin_and_approved_by_the_topmost_holder,
+    test_account_admin_given_between_proposal_and_approval_is_seen,
+    test_an_account_admin_never_becomes_quality_manager,
+    test_an_inactive_person_gets_no_first_role,
+    test_an_inactive_person_gets_nothing_from_the_operator,
+    test_anybody_else_is_reactivated_by_one_org_admin,
+    test_nobody_proposes_or_approves_a_change_about_themselves,
+    test_one_org_admin_takes_a_role_or_a_department_away_alone,
+    test_one_person_may_be_org_admin_and_quality_manager,
+    test_only_the_active_head_of_an_active_department_writes_or_reads_a_profile,
+    test_org_admin_permission_alone_writes_nothing,
+    test_other_roles_and_other_fields_stay_with_one_org_admin,
+    test_the_database_refuses_a_person_who_becomes_both,
+    test_the_direct_routes_give_neither_role,
+    test_the_direct_routes_name_no_head,
+    test_the_first_admin_route_refuses_the_quality_manager,
+    test_the_first_structure_puts_the_quality_manager_directly_under_the_top,
+    test_the_operator_names_only_the_topmost_holder_head,
+    test_the_operator_refuses_it_before_there_is_a_structure,
+    test_the_operator_sets_the_first_ones_before_there_is_a_structure,
+    test_the_organisation_review_names_the_way_to_a_head,
+    test_the_quality_manager_gets_only_positions_directly_under_the_topmost_one,
+    test_the_quality_manager_never_becomes_account_admin,
+    test_the_quality_managers_position_does_not_move_from_under_the_topmost_one,
+    test_the_review_lists_a_quality_manager_who_stands_elsewhere,
+    test_the_role_needs_a_position_directly_under_the_topmost_one,
+    test_the_rule_is_for_the_quality_manager_only,
+    test_the_topmost_holders_own_role_is_the_operators,
+    test_with_a_structure_the_first_quality_manager_stands_under_the_topmost_one,
+    test_without_a_structure_the_operator_names_no_head,
+    test_without_a_structure_the_refusal_says_why,
+)
 
 # The organisation's structure (MVP-4 slice 13b; R-154, R-158): the DB-backed tests on PostgreSQL (who proposes and who
 # approves, loops, one holder at a time, dates, the triggers, the operator's commands, the reads and the audit events).

@@ -116,8 +116,8 @@ def test_department_create_update_deactivate_reactivate_each_audited(api, oa, en
     d = oa.post(f"{ORG}/departments", {"code": "lab", "name": "Laboratory (fixture)"})
     assert d.status_code == 200 and d.json()["active"] is True
     did = d.json()["id"]
-    r = oa.patch(f"{ORG}/departments/{did}", {"name": "Test Laboratory (fixture)", "head_user_id": api.users["eng_pm"]})
-    assert r.status_code == 200 and r.json()["head_user_id"] == api.users["eng_pm"]
+    r = oa.patch(f"{ORG}/departments/{did}", {"name": "Test Laboratory (fixture)", "classification": "public"})
+    assert r.status_code == 200 and r.json()["classification"] == "public"
     assert oa.post(f"{ORG}/departments/{did}/deactivate").json()["active"] is False
     assert oa.post(f"{ORG}/departments/{did}/reactivate").json()["active"] is True
     actions = [e.action for e in _events(engine, "org.department.")]
@@ -125,7 +125,7 @@ def test_department_create_update_deactivate_reactivate_each_audited(api, oa, en
                        "org.department.reactivated"]
     updated = _events(engine, "org.department.updated")[0]
     assert updated.actor_id == api.users["viewer"] and updated.detail == {
-        "name": "Test Laboratory (fixture)", "head_user_id": api.users["eng_pm"]}
+        "name": "Test Laboratory (fixture)", "classification": "public"}
 
 
 def test_department_deactivation_refused_with_active_people_or_projects(api, oa, engine):

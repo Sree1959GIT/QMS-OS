@@ -1,9 +1,11 @@
 // People (MVP-1 slice 10c): list, create, update, deactivate and reactivate through /api/v1/org/people
 // (services/org.py; slice 2 rules: no change to one's own record, no deactivation while a login account or an agent
-// is active). Org admin with a fresh step-up only (R-30, R-41): the server decides every action.
+// is active). Org admin with a fresh step-up only (R-30, R-41): the server decides every action. The roles MA and MD are
+// not offered here: a second person approves them (MVP-4 slice 13c, R-159).
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { get, patch, post } from "./api";
+import { ApprovalNote, structureVersion } from "./ApprovalNote";
 import type { Department } from "./Departments";
 import { ErrorMessage, LEVELS, plain, ROLES, Select, useRows } from "./ui";
 
@@ -12,7 +14,10 @@ export type Person = { id: number; name: string; email: string; role: string; de
 
 const PATH = "/api/v1/org/people";
 
-type Data = { people: Person[]; departments: Department[] };
+type Data = { people: Person[]; departments: Department[]; version: number };
+
+/** The roles one org admin gives alone, and the one the person has. */
+const rolesFor = (current: string) => plain(ROLES.filter((r) => r === current || (r !== "MA" && r !== "MD")));
 
 function departmentOptions(departments: Department[]) {
   return departments.filter((d) => d.active).map((d) => ({ value: String(d.id), text: `${d.code} ${d.name}` }));
@@ -37,7 +42,7 @@ function EditPerson({ p, departments, onSave, onCancel }: { p: Person; departmen
     <form aria-label={`Edit person ${p.id}`} onSubmit={submit}>
       <label>Name<input value={name} required onChange={(e) => setName(e.target.value)} /></label>
       <label>Email<input type="email" value={email} required onChange={(e) => setEmail(e.target.value)} /></label>
-      <Select label="Role" value={role} options={plain(ROLES)} onChange={setRole} />
+      <Select label="Role" value={role} options={rolesFor(p.role)} onChange={setRole} />
       <Select label="Department" value={department} options={departmentOptions(departments)} onChange={setDepartment}
         allowNone="(none)" />
       <Select label="Classification" value={classification} options={plain(LEVELS)} onChange={setClassification} />
@@ -53,7 +58,7 @@ export function People() {
   const load = useCallback(async (): Promise<Data> => {
     const people = await get<Person[]>(PATH);
     const departments = await get<Department[]>("/api/v1/org/departments");
-    return { people, departments };
+    return { people, departments, version: await structureVersion() };
   }, []);
   const { rows, error, busy, reload, act } = useRows(load);
   const [name, setName] = useState("");
@@ -86,6 +91,7 @@ export function People() {
       <h2>People</h2>
       <button type="button" onClick={() => void reload()}>Refresh</button>
       <ErrorMessage error={error} />
+      {rows && <ApprovalNote version={rows.version} />}
       {rows && (
         <table>
           <thead>
@@ -117,7 +123,7 @@ export function People() {
         <h3>New person</h3>
         <label>Name<input value={name} required onChange={(e) => setName(e.target.value)} /></label>
         <label>Email<input type="email" value={email} required onChange={(e) => setEmail(e.target.value)} /></label>
-        <Select label="Role" value={role} options={plain(ROLES)} onChange={setRole} />
+        <Select label="Role" value={role} options={rolesFor("")} onChange={setRole} />
         <Select label="Department" value={department} options={departmentOptions(rows?.departments ?? [])}
           onChange={setDepartment} allowNone="(none)" />
         <button type="submit" disabled={busy}>Create person</button>

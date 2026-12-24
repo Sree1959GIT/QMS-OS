@@ -13,7 +13,14 @@ function open(page: Page, title: string) {
 }
 
 test("workflow grants: add and revoke a grant, guidelines show their classification, the preview shows the workflow "
-  + "kind; own role refused generically", async ({ page, request }) => {
+  + "kind; own role refused generically", async ({ browser, page, request }) => {
+  // org admin permission alone makes nobody an author (R-159): the quality representative writes the guideline
+  const quality = await browser.newContext();
+  const author = await quality.newPage();
+  await signIn(author, await bootstrap(request, "MA"));
+  const t = await template(author, "E2E classified template");
+  await quality.close();
+
   const violations = await watchCsp(page);
   await signIn(page, await bootstrap(request));
 
@@ -50,8 +57,7 @@ test("workflow grants: add and revoke a grant, guidelines show their classificat
   await expect(result.getByRole("row").filter({ hasText: /^workflow/ })).toBeVisible();
   await expect(result.getByText("workflow: up to internal (all)")).toBeVisible();
 
-  // the bootstrap org admin (an author) creates a guideline, raises it to confidential above its own grant (internal)
-  const t = await template(page, "E2E classified template");
+  // the org admin raises the guideline to confidential, above their own grant (internal)
   const g = (await call(page, "GET", `${WF}/templates/${t}`)).body.guideline_id as number;
   await page.getByRole("navigation", { name: "Organisation" }).getByRole("button", { name: "Workflow grants" })
     .click();

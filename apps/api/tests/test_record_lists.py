@@ -46,7 +46,8 @@ DOCS_BY_CEILING = {"public": {"FXD-05"},
                    "confidential": {f"FXD-0{n}" for n in range(1, 8)}}
 SKILLS_BY_CEILING = {"public": {"policy"}, "internal": {"review", "pending", "policy"},
                      "confidential": {"review", "pending", "policy", "cost"}}
-PROFILE_STEWARDS = {"ma", "viewer"}                  # MA, and VIEWER as an org admin (R-101)
+# MA, VIEWER as an org admin (R-101), and the department heads (R-159)
+PROFILE_READERS = {"ma", "viewer", "qa_head", "pur_head", "it_head", "hr_head", "mkt_head", "eng_head"}
 # a draft revision is read only by its contributors, the document's authors and its qualified approvers (R-93):
 # for FXD-01 rev C (authored by the quality head), MA and the quality head; the other heads are authors only of
 # their own department's documents
@@ -60,8 +61,8 @@ def rl(sk, sim):  # noqa: F811
     the first skill version, one proposed with none)."""
     review = approved_skill(sk)
     approved_profile = _approved_profile(sk, [review["id"]])
-    r = sk.post("viewer", PROFILES, {"profile_key": "project", "purpose": "Assist a project manager (fixture).",
-                                     "max_classification": "public", "skill_version_ids": []})
+    r = sk.post("hr_head", PROFILES, {"profile_key": "project", "purpose": "Assist a project manager (fixture).",
+                                      "max_classification": "public", "skill_version_ids": []})
     assert r.status_code == 200, r.text
     proposed_profile = r.json()
     pending = propose(sk, skill_key="review-pending", title="Review pending (fixture)")
@@ -124,7 +125,7 @@ def test_the_skill_version_list_leaves_out_every_row_the_viewer_may_not_read_and
 
 @pytest.mark.parametrize("who", sorted(CEILING))
 def test_the_role_profile_list_leaves_out_every_row_the_viewer_may_not_read_and_its_single_read_is_404(rl, who):
-    expected = sorted(rl.profile.values()) if who in PROFILE_STEWARDS else []
+    expected = sorted(rl.profile.values()) if who in PROFILE_READERS else []
     listed = rl.get(who, PROFILES)
     assert listed.status_code == 200 and isinstance(listed.json(), list)
     assert _ids(listed.json()) == expected                       # anyone else: an empty list, not a refusal

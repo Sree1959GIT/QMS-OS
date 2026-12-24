@@ -975,7 +975,8 @@ def test_the_segregation_review_reports_the_structure(org, engine, pos):
     def findings() -> list[str]:
         with make_sessionmaker(engine)() as s:
             out = access_segregation.review(s)
-        return [line for line in out if "position" in line and line.startswith("- ")]
+        return [line for line in out if "position" in line and line.startswith("- ")
+                and "Quality Manager" not in line]                            # those: tests/test_quality_roles.py
     assert findings() == [f"- position {pos['d']} is vacant -> propose a holder (POST /api/v1/org/structure/changes; "
                           "the operator for the topmost position)"]
     u = org.users

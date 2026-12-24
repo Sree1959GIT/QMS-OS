@@ -12,6 +12,8 @@ from qms_os.auth.permissions import org_admin_ids
 from qms_os.auth.service import ACCOUNT_ADMIN
 from qms_os.models import AgentProfile, Department, User
 
+CHANGES = "POST /api/v1/org/structure/changes, kind name_head; approved by the topmost holder, R-159"
+
 
 def review(s: Session) -> list[str]:
     depts = list(s.scalars(select(Department).order_by(Department.id)))
@@ -31,11 +33,10 @@ def review(s: Session) -> list[str]:
             continue
         head = by_id.get(d.head_user_id) if d.head_user_id else None
         if head is None:
-            findings.append(f"department {d.id} ({d.code}) has no head -> propose PATCH /api/v1/org/departments/{d.id} "
-                            "with head_user_id")
+            findings.append(f"department {d.id} ({d.code}) has no head -> propose one ({CHANGES})")
         elif not head.active:
             findings.append(f"department {d.id} ({d.code}) is headed by inactive person {head.id} -> propose a new "
-                            f"head (PATCH /api/v1/org/departments/{d.id})")
+                            f"head ({CHANGES})")
         elif head.department_id != d.id:
             findings.append(f"department {d.id} ({d.code}) is headed by person {head.id}, who belongs to another "
                             "department -> confirm or correct")

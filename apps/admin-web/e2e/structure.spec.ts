@@ -3,9 +3,10 @@
 // change with its full digest and approves exactly it. The proposer is offered no approval; a loop is refused with its
 // code; the limits and the working week are saved the same way; the org admin ends the holding at once. Every request
 // carries what the screen showed, each is on the screens' list, nothing is in web storage and the CSP is not violated.
+// The head of a department is named the same way, and not on the department's own route (MVP-4 slice 13c; R-159).
 import { expect, test } from "@playwright/test";
 
-import { done, HEX64, open, person, press, refused, setUpOk } from "./people";
+import { done, HEX64, open, person, press, refused, setUp, setUpOk } from "./people";
 
 const PATH = "/api/v1/org/structure";
 const [TOP, A] = ["Top position (fixture)", "Position A (fixture)"];
@@ -16,6 +17,15 @@ test("a change to the structure is proposed by one person and approved by the ho
   const boss = await person(browser, request, "MD", true);
   const admin = await person(browser, request, "VIEWER");
   await expect(boss.page.getByRole("navigation", { name: "Organisation" })).toHaveCount(0);
+
+  // a department without a head: the org admin names nobody on its own route
+  const unit = `Unit ${admin.account.email.slice(4, 12)}`;
+  const made = await setUpOk<{ id: number }>(admin, "POST", "/api/v1/org/departments", { code: `u${unit.slice(5)}`,
+    name: unit });
+  const people = await setUpOk<{ id: number; name: string; email: string }[]>(admin, "GET", "/api/v1/org/people");
+  const head = people.find((p) => p.email === "eng_pm@fixture-org.example");
+  const direct = await setUp(admin, "PATCH", `/api/v1/org/departments/${String(made.id)}`, { head_user_id: head?.id });
+  expect([direct.status, direct.body.reason]).toEqual([403, "needs_approval"]);
 
   // the org admin adds a position and a holder for it
   await open(admin, "Structure", "Structure changes");
@@ -84,5 +94,23 @@ test("a change to the structure is proposed by one person and approved by the ho
     position.getByRole("table", { name: "Holders" }).getByRole("cell", { name: "ended" }));
   await expect(structure).toContainText(`Vacant: ${A}; Position B (fixture).`);
   expect((await setUpOk<{ version: number }>(admin, "GET", PATH)).version).toBe(5);
+
+  // the head of the new department: proposed by the org admin, approved by the holder at the top
+  await open(admin, "Structure", "Structure changes");
+  await form.getByRole("combobox", { name: "Change", exact: true }).selectOption("name_head");
+  await form.getByRole("combobox", { name: "Department", exact: true }).selectOption({ label: unit });
+  await form.getByRole("combobox", { name: "Person" }).selectOption(String(head?.id));
+  await expect(form).toContainText("Head now: nobody.");
+  const named = await press(admin, form.getByRole("button", { name: "Propose" }), status);
+  expect(named.at(-1)?.body).toEqual({ kind: "name_head", fields: { department_id: made.id, person_id: head?.id,
+    current_head_id: null } });
+  await open(boss, "Structure", "Structure");
+  await open(boss, "Structure", "Structure changes");
+  await inbox.getByRole("button", { name: /^Open change \d+$/ }).first().click();
+  await expect(change).toContainText(`${unit} (${String(made.id)})`);
+  await expect(change).toContainText(`${head?.name ?? "?"} (${String(head?.id)})`);
+  await press(boss, change.getByRole("button", { name: "Approve" }), inbox.getByRole("status"));
+  const units = await setUpOk<{ id: number; head_user_id: number | null }[]>(admin, "GET", "/api/v1/org/departments");
+  expect(units.find((d) => d.id === made.id)?.head_user_id).toBe(head?.id);
   await done(boss, admin);
 });

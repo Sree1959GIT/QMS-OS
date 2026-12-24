@@ -1,8 +1,10 @@
 // Departments (MVP-1 slice 10c): list, create, update, deactivate and reactivate through /api/v1/org/departments
-// (services/org.py; slice 2 rules). Org admin with a fresh step-up only (R-30, R-41): the server decides every action.
+// (services/org.py; slice 2 rules). Org admin with a fresh step-up only (R-30, R-41): the server decides every action. A
+// head is only taken away here: naming one needs a second person's approval (MVP-4 slice 13c, R-159).
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { get, patch, post } from "./api";
+import { ApprovalNote, structureVersion } from "./ApprovalNote";
 import { ErrorMessage, LEVELS, plain, Select, useRows } from "./ui";
 
 export type Department = { id: number; code: string; name: string; head_user_id: number | null; active: boolean;
@@ -18,15 +20,15 @@ function EditDepartment({ d, onSave, onCancel }: { d: Department;
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    onSave({ name, classification, head_user_id: head === "" ? null : Number(head) });
+    onSave({ name, classification, ...(d.head_user_id !== null && head === "" ? { head_user_id: null } : {}) });
   }
 
   return (
     <form aria-label={`Edit department ${d.code}`} onSubmit={submit}>
       <label>Name<input value={name} required onChange={(e) => setName(e.target.value)} /></label>
       <Select label="Classification" value={classification} options={plain(LEVELS)} onChange={setClassification} />
-      <label>Head (person id)<input value={head} inputMode="numeric" onChange={(e) => setHead(e.target.value)} />
-      </label>
+      {d.head_user_id !== null && <Select label="Head" value={head} onChange={setHead} allowNone="(take away)"
+        options={[{ value: String(d.head_user_id), text: `person ${d.head_user_id}` }]} />}
       <button type="submit">Save</button>
       <button type="button" onClick={onCancel}>Cancel</button>
     </form>
@@ -34,7 +36,10 @@ function EditDepartment({ d, onSave, onCancel }: { d: Department;
 }
 
 export function Departments() {
-  const load = useCallback(() => get<Department[]>(PATH), []);
+  const load = useCallback(async () => {
+    const departments = await get<Department[]>(PATH);
+    return { departments, version: await structureVersion() };
+  }, []);
   const { rows, error, busy, reload, act } = useRows(load);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
@@ -61,11 +66,12 @@ export function Departments() {
       <h2>Departments</h2>
       <button type="button" onClick={() => void reload()}>Refresh</button>
       <ErrorMessage error={error} />
+      {rows && <ApprovalNote version={rows.version} />}
       {rows && (
         <table>
           <thead><tr><th>Code</th><th>Name</th><th>Head</th><th>Classification</th><th>Status</th><th /></tr></thead>
           <tbody>
-            {rows.map((d) => (
+            {rows.departments.map((d) => (
               <tr key={d.id}>
                 <td>{d.code}</td><td>{d.name}</td><td>{d.head_user_id ?? "—"}</td><td>{d.classification}</td>
                 <td>{d.active ? "active" : "inactive"}</td>

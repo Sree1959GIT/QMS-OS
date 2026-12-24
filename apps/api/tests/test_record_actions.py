@@ -23,7 +23,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.routing import APIRoute
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_answers import ax  # noqa: F401  (the fixture corpus, ingested; see test_answers.py)
 from test_org_admin import _make_org_admin
 from test_simulator import sim  # noqa: F401  (the app and client over the ingested corpus)
@@ -36,6 +36,7 @@ from qms_os.models import (
     AgentRoleProfile,
     AuditEvent,
     Delegation,
+    Department,
     DocumentObsoletion,
     DocumentRevision,
     SkillVersion,
@@ -116,12 +117,11 @@ def ra(sk, engine):  # noqa: F811
     - review a skill version: proposed by MA; the quality head (process owner) reviews; MA is refused;
     - approve a skill version: proposed by MA, reviewed by the quality head, who approves; ``own``: one proposed by
       the quality head and reviewed by MA, which the quality head may not approve;
-    - review a role profile: proposed by VIEWER (an org admin); MA reviews; VIEWER is refused;
-    - approve a role profile: proposed by VIEWER, reviewed by MA, who approves; ``own``: one proposed by MA and
-      reviewed by VIEWER, which MA may not approve.
+    - review a role profile: proposed by a department head (R-159); MA reviews; ``own``: one proposed by MA;
+    - approve a role profile: proposed by a department head, reviewed by MA, who approves; ``own``: one proposed by
+      MA and reviewed by VIEWER (an org admin), which MA may not approve.
 
-    The quality auditor is made an org admin too: an author of every document (so they read the draft) and a reader
-    of role profiles, but not a qualified approver of either."""
+    The quality auditor is made an org admin too: a reader of role profiles, but not a qualified approver."""
     _make_org_admin(engine, sk.users["qa_auditor"])
     rev_id, rev_digest = _submitted_revision(sk, "E")
     obs = _ok(sk.post("qa_head", f"{DOCS}/{sk.doc['FXD-05']}/obsoletion", {"reason": "Withdrawn (fixture)"}))
@@ -130,9 +130,10 @@ def ra(sk, engine):  # noqa: F811
     _ok(sk.post("qa_head", f"{SKILLS}/{to_approve['id']}/review", {"digest": to_approve["digest"]}))
     own_skill = propose(sk, who="qa_head", skill_key="owner-authored")       # the process owner is the author
     _ok(sk.post("ma", f"{SKILLS}/{own_skill['id']}/review", {"digest": own_skill["digest"]}))
-    profile_to_review = _profile(sk, "viewer", "project", "public")
-    profile_to_approve = _profile(sk, "viewer", "quality", "internal")
+    profile_to_review = _profile(sk, "hr_head", "project", "public")
+    profile_to_approve = _profile(sk, "hr_head", "quality", "internal")
     _ok(sk.post("ma", f"{PROFILES}/{profile_to_approve['id']}/review", {"digest": profile_to_approve["digest"]}))
+    own_to_review = _profile(sk, "ma", "project", "public")
     own_profile = _profile(sk, "ma", "quality", "internal")
     _ok(sk.post("viewer", f"{PROFILES}/{own_profile['id']}/review", {"digest": own_profile["digest"]}))
 
@@ -155,7 +156,7 @@ def ra(sk, engine):  # noqa: F811
                                            "qa_head"),
               "skill_review": skill("skill_review", to_review, "ma", "review"),
               "skill_approve": skill("skill_approve", own_skill, "qa_head", "approve"),
-              "profile_review": profile("profile_review", profile_to_review, "viewer", "review"),
+              "profile_review": profile("profile_review", own_to_review, "ma", "review"),
               "profile_approve": profile("profile_approve", own_profile, "ma", "approve")}
     return sk
 
@@ -231,14 +232,17 @@ def test_the_authors_own_action_is_refused_self_with_the_reason_in_the_body(ra, 
     assert "self-approval" in body["detail"] or "author" in body["detail"]
 
 
-# who may read the record but is not qualified for the action (profile review has none: only MA and org admins
-# read a profile, and both may review it, R-101)
-NOT_QUALIFIED = {"revision_approve": "qa_auditor", "obsoletion_approve": "eng_head", "skill_review": "eng_head",
-                 "skill_approve": "ma", "profile_approve": "qa_auditor"}
+# who may read the record but is not qualified for the action (a draft: its writer, once no longer the head)
+NOT_QUALIFIED = {"revision_approve": "qa_head", "profile_review": "eng_head", "obsoletion_approve": "eng_head",
+                 "skill_review": "eng_head", "skill_approve": "ma", "profile_approve": "qa_auditor"}
 
 
 @pytest.mark.parametrize("action", sorted(NOT_QUALIFIED))
 def test_a_person_who_is_not_qualified_is_refused_not_qualified_with_the_reason_in_the_body(ra, action):
+    if action == "revision_approve":
+        with ra.session() as s:
+            s.execute(update(Department).where(Department.code == "qa").values(head_user_id=None))
+            s.commit()
     _refused(ra, ra.targets[action], NOT_QUALIFIED[action], 403, "not_qualified")
 
 
@@ -276,13 +280,13 @@ def test_a_resubmitted_revision_refuses_the_digest_shown_before(ra):
 
 # ---------- what stays as it was ----------
 
-# a draft of another department's document; skill versions from an internal source; profiles (MA and org admins)
+# a draft of another department's document; skill versions from an internal source; profiles (MA, org admins and heads)
 UNREADABLE = {"revision_approve": ("eng_head", f"{DOCS}/revisions/{MISSING}/approve"),
               "obsoletion_approve": ("viewer", None),
               "skill_review": ("viewer", f"{SKILLS}/{MISSING}/review"),
               "skill_approve": ("viewer", f"{SKILLS}/{MISSING}/approve"),
-              "profile_review": ("eng_head", f"{PROFILES}/{MISSING}/review"),
-              "profile_approve": ("eng_head", f"{PROFILES}/{MISSING}/approve")}
+              "profile_review": ("eng_pm", f"{PROFILES}/{MISSING}/review"),
+              "profile_approve": ("eng_pm", f"{PROFILES}/{MISSING}/approve")}
 
 
 @pytest.mark.parametrize("action", sorted(UNREADABLE))

@@ -1,4 +1,5 @@
-"""Commands for the organisation's structure, run on the host by the operator (MVP-4 slice 13b; R-154, R-158).
+"""Commands for the organisation's structure, run on the host by the operator (MVP-4 slices 13b and 13c; R-154, R-158,
+R-159).
 
     python -m qms_os.structure first-structure --file PATH     # a JSON file kept outside Git; see below
     python -m qms_os.structure show                            # the topmost position, by id
@@ -8,7 +9,9 @@
     python -m qms_os.structure end-top-deputy EMAIL
     python -m qms_os.structure top-details --title T [--department CODE] [--step-limit-days N]
     python -m qms_os.structure top-power on|off                # may it approve technical connections
-    python -m qms_os.structure new-top --title T --holder EMAIL
+    python -m qms_os.structure new-top --title T --holder EMAIL     # moves the Quality Manager directly under it
+    python -m qms_os.structure set-role EMAIL --role MA|MD     # the first one, or the topmost holder's own role
+    python -m qms_os.structure set-head EMAIL --department CODE     # the topmost holder only
 
 Everything else is proposed by an org admin and approved by the holder of the topmost position in the application. Each
 command asks for the word ``yes`` and writes an audit event (actor kind ``operator``, channel ``cli``), refusals
@@ -43,6 +46,7 @@ from ..services.common import RuleViolation, ServiceError
 from ..timeutil import utcnow
 from . import operator as OP
 from . import rules as R
+from . import service as S
 
 MAX_FILE_BYTES = 1_000_000
 
@@ -127,6 +131,13 @@ def _parser() -> argparse.ArgumentParser:
     t.add_argument("--step-limit-days", type=int)
     sub.add_parser("top-power", help="may the topmost position approve technical connections").add_argument(
         "state", choices=("on", "off"))
+    r = sub.add_parser("set-role", help="the first Quality Manager (MA) or top management (MD), or the "
+                                        "topmost holder's own role")
+    r.add_argument("email")
+    r.add_argument("--role", required=True, choices=S.GIVEN_ROLES)
+    h = sub.add_parser("set-head", help="the holder of the topmost position becomes the head of this department")
+    h.add_argument("email")
+    h.add_argument("--department", required=True)
     n = sub.add_parser("new-top", help="a new topmost position above the present one")
     n.add_argument("--title", required=True)
     n.add_argument("--holder", required=True)
@@ -151,5 +162,7 @@ def main(argv: list[str] | None = None, *, maker: Any = None, read_line: Callabl
         "top-details": lambda s: OP.set_details(s, a.title, a.department, a.step_limit_days),
         "top-power": lambda s: OP.set_approval_power(s, a.state == "on"),
         "new-top": lambda s: OP.new_topmost(s, a.title, a.holder),
+        "set-role": lambda s: OP.set_role(s, a.email, a.role),
+        "set-head": lambda s: OP.set_head(s, a.email, a.department),
     }
     return run(maker, a.cmd, actions[a.cmd], read_line=read_line, write=write)
