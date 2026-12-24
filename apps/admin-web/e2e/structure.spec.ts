@@ -71,19 +71,22 @@ test("a change to the structure is proposed by one person and approved by the ho
   // the time limits and a working week from Sunday to Thursday
   await open(admin, "Structure", "Time limits and holidays");
   const limits = admin.page.getByRole("region", { name: "Time limits and holidays" });
-  await expect(limits).toContainText("No time limits and no working week are set.");
+  await expect(limits).toContainText("No time limits, working week or time zone are set.");
   const week = limits.getByRole("form", { name: "Propose time limits" });
   await expect(week.getByRole("button", { name: "Propose limits" })).toBeDisabled();
   for (const d of ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"]) await week.getByLabel(d).check();
+  await expect(week.getByRole("button", { name: "Propose limits" })).toBeDisabled();
+  await week.getByRole("combobox", { name: "Time zone" }).selectOption("Europe/Paris");
   const asked = await press(admin, week.getByRole("button", { name: "Propose limits" }), limits.getByRole("status"));
   expect(asked.at(-1)).toEqual({ path: `${PATH}/changes`, body: { kind: "set_limits", fields: { step_limit_days: 3,
-    use_limit_days: 7, working_week: "1111001" } } });
+    use_limit_days: 7, working_week: "1111001", time_zone: "Europe/Paris" } } });
   await open(boss, "Structure", "Structure changes");
   await inbox.getByRole("button", { name: /^Open change \d+$/ }).first().click();
   await expect(change).toContainText("Monday, Tuesday, Wednesday, Thursday, Sunday");
   await press(boss, change.getByRole("button", { name: "Approve" }), inbox.getByRole("status"));
   await limits.getByRole("button", { name: "Refresh" }).click();
   await expect(limits).toContainText("Each approving step: 3 working days.");
+  await expect(limits).toContainText("Time zone: Europe/Paris.");
 
   // one org admin ends a holding at once
   await open(admin, "Structure", "Structure");

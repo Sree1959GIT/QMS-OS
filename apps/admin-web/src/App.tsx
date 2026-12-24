@@ -11,6 +11,7 @@ import { type ApiError, loadSession, type SessionInfo, setStepUpHandler, signOut
 import { Access } from "./Access";
 import { Agents } from "./Agents";
 import { Approvals } from "./Approvals";
+import { Connectors, WaitingForMe } from "./Connections";
 import { Departments } from "./Departments";
 import { Drafts } from "./Drafts";
 import { Grants } from "./Grants";
@@ -48,6 +49,12 @@ const STRUCTURE_SCREENS = {
   structureChanges: { title: "Structure changes", view: StructureChanges },
   structureLimits: { title: "Time limits and holidays", view: StructureLimits },
 };
+// technical connections (MVP-4 slice 14a; R-160): the IT admin's connectors, and what waits for a person who holds or
+// stands in for a position
+const CONNECTION_SCREENS = {
+  connectors: { title: "Connectors", view: Connectors, hint: "account_admin" },
+  waitingForMe: { title: "Waiting for me", view: WaitingForMe, hint: "connection_approver" },
+} as const;
 // the workflow screens (slice steps 10e and 10f, guidelines in commit F); `author` hides the button from people who
 // are not authors (a hint)
 const WORKFLOW_SCREENS = {
@@ -70,8 +77,9 @@ const MESSAGE_SCREENS = {
   myMailboxScopes: { title: "My mailbox scopes", view: MyMailboxScopes },
 };
 type Screen = keyof typeof SCREENS | keyof typeof WORKFLOW_SCREENS | keyof typeof RECORD_SCREENS
-  | keyof typeof MESSAGE_SCREENS | keyof typeof STRUCTURE_SCREENS;
-const ALL_SCREENS = { ...SCREENS, ...STRUCTURE_SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS, ...MESSAGE_SCREENS };
+  | keyof typeof MESSAGE_SCREENS | keyof typeof STRUCTURE_SCREENS | keyof typeof CONNECTION_SCREENS;
+const ALL_SCREENS = { ...SCREENS, ...STRUCTURE_SCREENS, ...CONNECTION_SCREENS, ...WORKFLOW_SCREENS, ...RECORD_SCREENS,
+  ...MESSAGE_SCREENS };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -137,6 +145,17 @@ export function App() {
                   {STRUCTURE_SCREENS[key].title}
                 </button>
               ))}
+            </nav>
+          )}
+          {(state.session.hints.account_admin || state.session.hints.connection_approver) && (
+            <nav aria-label="Technical connections">
+              {(Object.keys(CONNECTION_SCREENS) as (keyof typeof CONNECTION_SCREENS)[])
+                .filter((key) => state.session.hints[CONNECTION_SCREENS[key].hint])
+                .map((key) => (
+                  <button key={key} type="button" aria-pressed={screen === key} onClick={() => setScreen(key)}>
+                    {CONNECTION_SCREENS[key].title}
+                  </button>
+                ))}
             </nav>
           )}
           <nav aria-label="Workflow">

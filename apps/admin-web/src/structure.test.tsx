@@ -344,7 +344,7 @@ describe("reviewing a change", () => {
 });
 
 describe("time limits and holidays", () => {
-  it("assumes nothing, offers the suggestions and needs a working day", async () => {
+  it("assumes nothing, offers the suggestions and needs a working day and a time zone", async () => {
     const calls = api({}, { [`POST ${BASE}/changes`]: ok(CHANGE) });
     render(<StructureLimits />);
     expect(await screen.findByText(/Nothing is assumed in their place/)).toBeTruthy();
@@ -352,10 +352,13 @@ describe("time limits and holidays", () => {
     const send = f.getByRole("button", { name: "Propose limits" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     for (const d of ["Sunday", "Monday"]) fireEvent.click(f.getByLabelText(d));
+    expect(send.disabled).toBe(true);
+    expect((f.getByLabelText("Time zone") as HTMLSelectElement).value).toBe("");
+    type(f.getByLabelText("Time zone"), "Europe/Paris");
     fireEvent.click(send);
     await screen.findByRole("status");
     expect(posts(calls)[0]?.body).toEqual({ kind: "set_limits", fields: { step_limit_days: 3, use_limit_days: 7,
-      working_week: "1000001" } });
+      working_week: "1000001", time_zone: "Europe/Paris" } });
     expect(unlisted(calls)).toEqual([]);
   });
 
@@ -377,10 +380,12 @@ describe("time limits and holidays", () => {
   });
 
   it("shows the saved limits to a holder without a form", async () => {
-    api({ all: false, may_propose: false, limits: { step_limit_days: 2, use_limit_days: 9, working_week: "1111100" } });
+    api({ all: false, may_propose: false, limits: { step_limit_days: 2, use_limit_days: 9, working_week: "1111100",
+      time_zone: null } });
     render(<StructureLimits />);
     expect(await screen.findByText(/2 working days.*9 calendar days.*Monday, Tuesday, Wednesday, Thursday, Friday/))
       .toBeTruthy();
+    expect(screen.getByText(/Time zone: not set: no date can be given/)).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
   });
 });

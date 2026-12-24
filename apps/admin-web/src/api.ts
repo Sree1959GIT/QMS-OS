@@ -10,7 +10,7 @@
 // refusals the same way, so their codes are listed too (slice 12, R-152).
 
 export type Hints = { org_admin: boolean; account_admin: boolean; workflow_author: boolean;
-  position_holder: boolean };
+  position_holder: boolean; connection_approver: boolean };
 
 export type SessionInfo = {
   user: { id: number; name: string; email: string; role: string };
@@ -28,7 +28,10 @@ export const REFUSALS = ["self", "not_qualified", "delegation", "digest_mismatch
   "own_line", "names_self", "not_topmost_holder", "it_admin", "topmost", "loop", "overlap", "conflict",
   "position_closed", "expired", "proposer_not_allowed",
   // who gets a role or heads a department (MVP-4 slice 13c, R-159)
-  "needs_approval", "no_structure", "separate_roles", "not_under_topmost"];
+  "needs_approval", "no_structure", "separate_roles", "not_under_topmost",
+  // approval of technical connections up the reporting line (MVP-4 slice 14a, R-160)
+  "quality_role", "no_right_to_propose", "no_approver", "limits_not_set", "not_your_turn", "reports_to_proposer",
+  "lapsed", "void", "paused"];
 
 export function isRefusal(error: ApiError | null): boolean {
   return Boolean(error?.reason && REFUSALS.includes(error.reason));
