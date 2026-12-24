@@ -107,8 +107,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice13c` from `82c6648`: MVP-4 slice 13c, splitting IT and quality powers. The Admin's
-  decisions are recorded (R-159, Proposed; ADR 0012); **nothing is built**: it waits for two answers (*Open decisions*).
+  progress: branch `feat/mvp4-slice13c` from `82c6648`: MVP-4 slice 13c, splitting IT and quality powers, **built, not
+  merged** (R-159, Proposed; ADR 0012); results under *Verified state*. The pull request waits for the Admin.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -137,6 +137,54 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
+- **MVP-4 slice 13c (2026-12-24): built on `feat/mvp4-slice13c` from `82c6648`, not merged; R-159 Proposed; mode `test`, synthetic data only; not an exit item.** Splitting IT and
+  quality powers (OC-3 A; the Admin's points (a) to (j), two answers and four accepted details; what was chosen while
+  building is marked *detail* in R-159).
+  - Built: four more kinds of change in `qms_os/structure/service.py` (`give_role`, `name_head`, `reactivate_person`,
+    `reactivate_department`); the direct routes for them closed in `qms_os/services/org.py`; `set-role` and `set-head`
+    for the operator, and `new-top` moving the Quality Manager's position (`qms_os/structure/operator.py`, `cli.py`);
+    the author rules without the org admin permission (`workflow`, `documents`, `skills`); migration `c3d80b5f2e17` (one
+    function, two triggers on `users`; no row changed); *People*, *Departments* and *Structure changes*; findings in
+    `access-segregation` and `review-org`. No new route.
+  - Existing data: roles and heads stay as they are. A person who is both account admin and Quality Manager, or a
+    Quality Manager whose position is not directly under the topmost one, is listed by `access-segregation` and changed
+    by nobody silently.
+  - What the Admin asked to be tested (`tests/test_quality_roles.py`, on SQLite and, imported by
+    `tests/test_postgres.py`, on PostgreSQL; the concurrent ones and the migration only in `tests/test_postgres.py`):
+
+    | Asked | Tests |
+    |---|---|
+    | Every old direct route | `test_the_direct_routes_give_neither_role`; `test_the_direct_routes_name_no_head`; `test_a_reactivation_that_brings_a_role_or_a_department_back_is_approved`; `test_a_department_with_a_head_is_reactivated_with_an_approval` |
+    | An org admin naming themselves or another person head | `test_the_direct_routes_name_no_head`; `test_nobody_proposes_or_approves_a_change_about_themselves`; `test_a_head_is_proposed_and_approved` |
+    | IT admin and Quality Manager, both orders, also at the same time | `test_the_quality_manager_never_becomes_account_admin`; `test_the_first_admin_route_refuses_the_quality_manager`; `test_an_account_admin_never_becomes_quality_manager`; `test_the_database_refuses_a_person_who_becomes_both`; PostgreSQL: `test_account_admin_and_quality_manager_at_the_same_moment_never_both_succeed` |
+    | Proposer or approver acting on themselves | `test_nobody_proposes_or_approves_a_change_about_themselves`; `test_a_deactivated_person_is_not_reactivated_by_their_own_proposal` |
+    | Moving the Quality Manager's position | `test_the_quality_managers_position_does_not_move_from_under_the_topmost_one`; `test_a_move_proposed_before_the_role_was_given_is_refused_when_approved`; PostgreSQL: `test_the_role_and_a_move_at_the_same_moment_leave_the_position_under_the_topmost_one` |
+    | No structure yet | `test_without_a_structure_the_refusal_says_why`; `test_the_operator_sets_the_first_ones_before_there_is_a_structure`; `test_without_a_structure_the_operator_names_no_head`; screens: `org.test.tsx`, `structure.test.tsx` |
+    | Removal | `test_one_org_admin_takes_a_role_or_a_department_away_alone` |
+    | Reactivation | `test_a_reactivation_that_brings_a_role_or_a_department_back_is_approved`; `test_a_quality_manager_comes_back_only_to_a_position_under_the_topmost_one`; `test_anybody_else_is_reactivated_by_one_org_admin` |
+    | A new topmost position | `test_a_new_topmost_position_takes_the_quality_managers_position_with_it`; `test_a_new_topmost_position_also_takes_a_position_held_from_later_on` |
+    | A head's profile approved by the single Quality Manager; heads unable to approve | `test_a_heads_role_profile_is_approved_by_the_one_quality_manager` |
+    | A Quality Manager who is also a head, on their own profile | `test_a_quality_manager_who_is_also_a_head_is_refused_on_their_own_profile` |
+    | An org admin without a quality role | `test_org_admin_permission_alone_writes_nothing` |
+    | The operator naming anyone but the topmost holder head | `test_the_operator_names_only_the_topmost_holder_head` |
+    | Existing data | `test_a_person_who_was_both_stays_so_is_listed_and_can_be_put_right`; PostgreSQL: `test_account_admin_or_quality_manager_migration_changes_nobody_and_refuses_only_new_ones` |
+
+  - Existing tests changed because they relied on the old rules: an org admin as author (`test_role_pack.py`,
+    `test_skills.py`, `test_record_actions.py`, `test_record_lists.py`, `test_workflow_versions.py`, `test_ui_session.py`,
+    three browser tests), a head named directly (`test_org_admin.py`), and the fixture's Quality Manager as account
+    admin (`test_connectors.py`, three tests in `test_postgres.py`).
+  - Hand mutations (77, each applied alone in a copy of `apps/api` on D:; 70 on SQLite, 7 on PostgreSQL): **76
+    caught**, three of them only after a test was added or widened (the operator's own check before a structure exists;
+    moving a wrongly placed Quality Manager under the topmost position; an inactive person's first role). One is
+    equivalent: without the rule against naming oneself, a reactivation still cannot name its proposer or approver, who
+    are active.
+  - Local checks (2026-12-24): SQLite 1951 passed, 39 skipped; PostgreSQL, the marked tests: 968 passed, 1 skipped, 3
+    failed, the three old tests named above; after the correction they and this slice's tests passed (93). The whole
+    suite on PostgreSQL ran only in CI. Component tests 231; browser tests 19; ruff, mypy, eslint, tsc, build, bundle and
+    licence checks pass; housekeeping 0 findings; gitleaks clean. CI's results are on the pull request.
+  - Not done: slice 14; a structure in the demo data; withdrawing a proposal. Ending the Quality Manager's holding or
+    closing their position is not refused, only listed (R-159, detail 3). Two operator commands run at the same moment
+    before a structure exists do not wait for each other, so both could give the same role.
 - **MVP-4 slice 13b (2026-12-24): merged as `82c6648` (pull request #94); R-158 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** The organisation's structure
   (ADR 0012 (1), *Changes for the organisation slice (13b)*; R-154).
   - Built: `qms_os/structure/` (`rules.py`: who is above, who holds or stands in, what a position may do, working-day
@@ -2480,12 +2528,9 @@ Each item says how it was verified.
   deputy's term.
 - **Slice 13c (OC-3 A), decided by the Admin on 2026-12-24:** ten points, (a) to (j), in R-159 (Proposed) and ADR 0012.
   They answer both points OC-3 left open: who makes someone Quality Manager or top management, and deactivating a person
-  above oneself, which stays as it is. **Two answers are needed before it is built** (options in ADR 0012, *Changes for
-  the slice that splits IT and quality powers (13c)*):
-  1. Who writes a role profile. Point (a) conflicts with R-150 (Accepted), which needs an org admin to write it; with one
-     Quality Manager no role profile could be approved. Recommended: a department head may propose one too.
-  2. Whether the operator command may name the topmost holder head of a department, since nobody could approve that.
-     Recommended: yes, for the topmost holder only.
+  above oneself, which stays as it is. The two questions found before building are answered (option A of each,
+  2026-12-24): a department head writes role profiles, and the operator may name the topmost holder head of a
+  department. Open: whether the Admin accepts R-159 with the details chosen while building.
 - **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set
   by the organisation instead of UTC (R-158, point 5): a UTC day starts at 05:30 in India.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2647,8 +2692,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24).
 37. Done: pull request #94 merged (`82c6648`; MVP-4 slice 13b, the organisation's structure; R-158 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-38. Slice 13c (splitting IT and quality powers): decisions recorded on `feat/mvp4-slice13c` (R-159); building it waits for
-   the two answers under *Open decisions*. After it, on the Admin's word: slice 14.
+38. Slice 13c (splitting IT and quality powers): built on `feat/mvp4-slice13c`, R-159 Proposed; its pull request waits for
+   the Admin. After it, on the Admin's word: slice 14.
 
 ## Binding design decisions
 

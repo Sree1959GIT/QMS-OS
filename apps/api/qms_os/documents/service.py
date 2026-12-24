@@ -1,12 +1,12 @@
 """Documents, revisions, digest-bound revision approval and obsoletion (MVP-2 slices 1 and 2; ADR 0009 (b); R-85,
 R-86, R-87, R-93). Synthetic fixtures only.
 
-Authors (R-57's rule, per department): an org admin, the quality representative (``MA``) or the active head of the
-document's owning department. Qualified approvers (R-56; candidates until R-4 names owners): ``MA`` or the active head
-of the owning department, who did not contribute to the revision (created, edited, submitted or withdrew it), has no
-delegation row and has a fresh step-up (the route's access level), confirming the digest. The digest must equal the
-stored one and a fresh recomputation. Refusals roll back and record ``document.revision.approval_refused`` with
-``not_qualified``, ``self``, ``delegation`` or ``digest_mismatch``.
+Authors (R-57's rule, per department; R-159): the quality representative (``MA``) or the active head of the document's
+owning department, never by org admin permission alone. Qualified approvers (R-56; candidates until R-4 names owners):
+``MA`` or the active head of the owning department, who did not contribute to the revision (created, edited, submitted
+or withdrew it), has no delegation row and has a fresh step-up (the route's access level), confirming the digest. The
+digest must equal the stored one and a fresh recomputation. Refusals roll back and record
+``document.revision.approval_refused`` with ``not_qualified``, ``self``, ``delegation`` or ``digest_mismatch``.
 
 Approving a revision marks the document's earlier approved revision ``superseded`` (``superseded_by_revision_id``
 set) in the same transaction, and flags the skill versions sourced from it for review (R-92; they are not changed).
@@ -33,7 +33,6 @@ from datetime import date
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ..auth.permissions import holds_org_admin
 from ..models import (
     AuditEvent,
     Delegation,
@@ -78,7 +77,7 @@ def is_process_owner(s: Session, user: User, doc: Document) -> bool:
 def is_author(s: Session, user: User, doc_or_dept_id: Document | int) -> bool:
     if not user.active:
         return False
-    if holds_org_admin(s, user.id) or user.role == Role.MA.value:
+    if user.role == Role.MA.value:
         return True
     dept_id = doc_or_dept_id.owning_department_id if isinstance(doc_or_dept_id, Document) else doc_or_dept_id
     d = s.get(Department, dept_id)
@@ -252,7 +251,7 @@ def create_document(s: Session, actor: User, *, doc_ref, title, owning_departmen
     if dept is None or not dept.active:
         raise RuleViolation("owning_department_id must name an active department")
     if not is_author(s, actor, dept.id):
-        raise Forbidden("requires an author: an org admin, the quality representative (MA) or the head of the "
+        raise Forbidden("requires an author: the quality representative (MA) or the head of the "
                         "owning department")
     ref = _text(doc_ref, "doc_ref", 64)
     if s.scalar(select(Document.id).where(Document.doc_ref == ref)) is not None:

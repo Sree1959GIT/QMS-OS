@@ -5,8 +5,8 @@ in ``tests/test_skills.py``). These records are separate from Claude Code projec
 
 **Skill versions** (R-92; the choices ADR 0009 (f) leaves open are R-101):
 
-- *propose*: an author for the source document's department (R-57's author rule: an org admin, ``MA`` or the
-  department head) who can read the source revision. Every manifest field is required. The source revision must be
+- *propose*: an author for the source document's department (R-57's author rule: ``MA`` or the department
+  head; R-159) who can read the source revision. Every manifest field is required. The source revision must be
   ``approved`` (in effect or approved for a later date) and its document active; ``process_owner`` must be the
   source document's process owner (the owning department's active head until R-4 names owners). The digest is
   computed over the canonical manifest (``digest.py``).
@@ -19,16 +19,17 @@ in ``tests/test_skills.py``). These records are separate from Claude Code projec
 - *flag*: when a source revision is superseded or made obsolete (``documents/service.py``), each proposed, reviewed or
   approved version citing it gets a ``skill_review_flags`` row and an audit event; the version is not changed.
 
-**Role profiles** (R-101): proposed by ``MA`` or an org admin, with a ceiling and approved, unflagged skill versions
-whose ``allowed_data_class`` is at or below that ceiling; reviewed by ``MA`` or an org admin who is not the author;
+**Role profiles** (R-101, R-159): proposed by ``MA`` or an active head of an active department, with a ceiling
+and approved, unflagged skill versions whose ``allowed_data_class`` is at or below that ceiling; reviewed by ``MA``
+or an org admin who is not the author;
 approved by ``MA`` who is not the author, with no delegation row and a fresh step-up, confirming the digest (the listed
 skill versions must still be approved and unflagged). **Attachment** (org admin, ``/api/v1/org``): an approved profile
 to an active agent of another person, refused when the profile's ceiling is wider than the agent's (it can only
 narrow; ``agent_access`` keeps using the agent's own ceiling). One active attachment per agent; detaching is final.
 
 Reads: a skill version is read by whoever can read its source revision (``documents/service.py``); a role profile by
-``MA`` and org admins. Anything else is the same 404 as a missing record (R-44). The lists (MVP-3 slice 7; R-112 A,
-R-122) apply each single read's own check to every row and leave the others out, with no count.
+``MA``, org admins and department heads (R-159). Anything else is the same 404 as a missing record (R-44). The lists
+(MVP-3 slice 7; R-112 A, R-122) apply each single read's own check to every row and leave the others out, with no count.
 """
 from __future__ import annotations
 
@@ -46,6 +47,7 @@ from ..models import (
     AgentRoleProfile,
     AgentRoleProfileApproval,
     AgentRoleProfileSkill,
+    Department,
     Document,
     DocumentRevision,
     Skill,
@@ -198,7 +200,7 @@ def propose_version(s: Session, actor: User, *, skill_key, title, today: date, *
     key = _text(skill_key, "skill_key", 64)
     manifest, doc, r, owner = _manifest(s, actor, body, today)
     if not D.is_author(s, actor, doc):
-        raise Forbidden("requires an author for the source document's department: an org admin, the quality "
+        raise Forbidden("requires an author for the source document's department: the quality "
                         "representative (MA) or the head of the owning department")
     skill = s.scalar(select(Skill).where(Skill.skill_key == key).with_for_update())
     if skill is None:
@@ -321,12 +323,22 @@ def flag_source_revision(s: Session, actor: User | None, revision_id: int, reaso
 
 # ---------- role profiles ----------
 
-def _profile_steward(s: Session, user: User) -> bool:
+def _heads_a_department(s: Session, user: User) -> bool:
+    return s.scalar(select(Department.id).where(Department.head_user_id == user.id, Department.active.is_(True))
+                    .limit(1)) is not None
+
+
+def _profile_writer(s: Session, user: User) -> bool:
+    """R-159: org admin permission alone writes no profile. A head writes and reads one; only ``MA`` approves."""
+    return user.active and (user.role == Role.MA.value or _heads_a_department(s, user))
+
+
+def _profile_reviewer(s: Session, user: User) -> bool:
     return user.active and (user.role == Role.MA.value or holds_org_admin(s, user.id))
 
 
 def can_read_profile(s: Session, user: User, p: AgentRoleProfile) -> bool:
-    return _profile_steward(s, user)
+    return _profile_reviewer(s, user) or _profile_writer(s, user)
 
 
 def require_profile(s: Session, user: User, profile_id: int) -> AgentRoleProfile:
@@ -338,7 +350,8 @@ def require_profile(s: Session, user: User, profile_id: int) -> AgentRoleProfile
 
 def readable_profiles(s: Session, user: User) -> list[AgentRoleProfile]:
     """The list read (MVP-3 slice 7; R-112 A, R-122): every role profile passing the single read's own check
-    (``can_read_profile``), by id; for anyone but ``MA`` and org admins an empty list, not a refusal (R-44)."""
+    (``can_read_profile``), by id; for anyone but ``MA``, org admins and department heads an empty list,
+    not a refusal (R-44)."""
     return [p for p in s.scalars(select(AgentRoleProfile).order_by(AgentRoleProfile.id))
             if can_read_profile(s, user, p)]
 
@@ -381,8 +394,8 @@ def _usable_skill(s: Session, v: SkillVersion) -> bool:
 
 def propose_profile(s: Session, actor: User, *, profile_key, purpose, max_classification,
                     skill_version_ids) -> AgentRoleProfile:
-    if not _profile_steward(s, actor):
-        raise Forbidden("requires the quality representative (MA) or an org admin")
+    if not _profile_writer(s, actor):
+        raise Forbidden("requires the quality representative (MA) or a department head")
     if profile_key not in PROFILE_KEYS:
         raise RuleViolation(f"profile_key must be one of {', '.join(PROFILE_KEYS)}")
     ceiling = _class(max_classification, "max_classification")
@@ -434,7 +447,7 @@ def review_profile(s: Session, actor: User, profile_id: int, *, digest: str) -> 
     if p.status != "proposed":
         raise Conflict("only a proposed role profile can be reviewed")
     action = "agent_role_profile.review_refused"
-    if not _profile_steward(s, actor):
+    if not _profile_reviewer(s, actor):
         raise _refuse_profile(403, "only the quality representative (MA) or an org admin may review a role profile",
                               actor, p, "not_qualified", action)
     if actor.id == p.created_by_id:

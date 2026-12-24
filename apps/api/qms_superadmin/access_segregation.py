@@ -1,6 +1,7 @@
 """access-segregation (journey 1; R-31, R-40, R-48): what each person and each enrolled agent can read, from the same
 functions that decide the reads (``qms_os.services.access``), and the separations that must hold. With a structure
-(MVP-4 slice 13b; ADR 0012, R-158) also its vacant positions, the people who hold several, and what must never happen.
+(MVP-4 slices 13b and 13c; ADR 0012, R-158, R-159) also its vacant positions, where the Quality Manager
+stands, the people who hold several, and what must never happen.
 
 Findings only. Deterministic: sorted by id, no timestamps. A person without an enrolled agent has no agent access.
 """
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from qms_os.auth.permissions import org_admin_ids
 from qms_os.auth.service import ACCOUNT_ADMIN
 from qms_os.models import AgentProfile, OrgPosition, ProjectMember, User
+from qms_os.rules.findings import Role
 from qms_os.services import access as ACC
 from qms_os.structure import rules as SR
 from qms_os.timeutil import utcnow
@@ -39,6 +41,15 @@ def _structure(s: Session, org_admins: set[int]) -> tuple[list[str], list[str]]:
     if SR.has_power(s, top.id, SR.PROPOSE, SR.TECHNICAL_CONNECTION, at):
         findings.append(f"the topmost position {top.id} may propose technical connections; this must never happen "
                         "(R-155)")
+    for u in s.scalars(select(User).where(User.role == Role.MA.value, User.active.is_(True)).order_by(User.id)):
+        directly, elsewhere = SR.placements(s, u.id, at)
+        findings += [f"person {u.id} is Quality Manager (MA) but holds position {i}, which is not directly under the "
+                     f"topmost position {top.id} (R-159) -> move the position, end the holding, or take the role away"
+                     for i in sorted(elsewhere)]
+        if not directly and not elsewhere:
+            findings.append(f"person {u.id} is Quality Manager (MA) and holds no position directly under the topmost "
+                            f"position {top.id} (R-159) -> propose them as holder of one (POST "
+                            "/api/v1/org/structure/changes)")
     boss = s.get(User, held[top.id]) if top.id in held else None
     if boss is not None and boss.platform_role == ACCOUNT_ADMIN:
         findings.append(f"person {boss.id} holds the topmost position and account admin, so nobody can approve a "
@@ -67,6 +78,9 @@ def review(s: Session) -> list[str]:
                             "empty in MVP-1 (R-31)")
         if u.platform_role == ACCOUNT_ADMIN and u.id in org_admins:
             findings.append(f"person {u.id} holds both account admin and org admin; this must never happen (R-40)")
+        if u.platform_role == ACCOUNT_ADMIN and u.role == Role.MA.value:
+            findings.append(f"person {u.id} is both account admin and Quality Manager (MA) from before the rule "
+                            "(R-159) -> the operator revokes account admin, or an org admin gives them another role")
     for m in s.scalars(select(ProjectMember).where(ProjectMember.removed_at.is_(None)).order_by(ProjectMember.id)):
         member = s.get(User, m.user_id)
         if member is not None and not member.active:

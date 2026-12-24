@@ -62,7 +62,9 @@ from qms_os.services import mailbox as MB
 from qms_os.skills import pack as P
 from qms_os.vault import service as V
 
-AUTHOR, MA, ADMIN = "ma", "ma", "viewer"           # skills are written by MA; profiles by an org admin (``viewer``)
+AUTHOR, MA, ADMIN = "ma", "ma", "viewer"           # skills are written by MA; ``viewer`` is an org admin
+WRITER = "hr_head"                                   # profiles are written by a department head (R-159)
+HEADS = {"qa_head", "pur_head", "it_head", "hr_head", "mkt_head", "eng_head"}
 OWNER = {"FXD-11": "mkt_head", "FXD-12": "qa_head", "FXD-13": "qa_head", "FXD-14": "qa_head"}
 READER = "qa_auditor"                                # reads up to internal
 
@@ -113,7 +115,7 @@ def approve_skills(pk) -> dict[str, dict]:
     return out
 
 
-def propose_profile(pk, profile: P.PackProfile, versions: dict[str, dict], who=ADMIN) -> dict:
+def propose_profile(pk, profile: P.PackProfile, versions: dict[str, dict], who=WRITER) -> dict:
     return done(pk.post(who, PROFILES, P.profile_body(profile, {k: v["id"] for k, v in versions.items()})))
 
 
@@ -160,7 +162,7 @@ def test_the_two_profiles_and_their_skill_versions_are_proposed_reviewed_and_app
         p = pk.get(MA, f"{PROFILES}/{profiles[profile.key]['id']}").json()
         assert (p["profile_key"], p["status"], p["version_no"]) == (profile.key, "approved", 1)
         assert (p["created_by_id"], p["reviewed_by_id"], p["approved_by_id"]) == (
-            pk.users[ADMIN], pk.users[MA], pk.users[MA])
+            pk.users[WRITER], pk.users[MA], pk.users[MA])
         assert p["skill_version_ids"] == sorted(versions[k.key]["id"] for k in profile.skills)
         assert p["purpose"] == profile.purpose and p["max_classification"] == "internal"
     with pk.session() as s:                                        # one digest-bound approval for each, no other
@@ -209,14 +211,15 @@ def test_only_its_process_owner_approves_a_pack_skill(pk):
 
 
 def test_only_ma_approves_a_pack_profile(pk):
-    """R-101 kept (R-150): the process owners who approve the skills do not approve a profile; only ``MA`` does."""
+    """R-101 kept (R-150): the process owners who approve the skills do not approve a profile, nor does any other
+    head (R-159); only ``MA`` does."""
     versions = approve_skills(pk)
     for profile in P.PROFILES:
         p = propose_profile(pk, profile, versions)
         done(step(pk, MA, PROFILES, p, "review"))
         for who in sorted(set(pk.users) - {MA}):                   # both process owners, MD and the org admin included
             r = step(pk, who, PROFILES, p, "approve")
-            assert r.status_code == (403 if who == ADMIN else 404), (who, r.text)
+            assert r.status_code == (403 if who in {ADMIN, *HEADS} else 404), (who, r.text)
         assert refusals(pk, "agent_role_profile.approval_refused")[-1] == "not_qualified"
         assert pk.get(MA, f"{PROFILES}/{p['id']}").json()["status"] == "reviewed"
         assert done(step(pk, MA, PROFILES, p, "approve"))["approved_by_id"] == pk.users[MA]
@@ -237,7 +240,7 @@ def test_the_author_of_a_pack_profile_is_refused(pk):
 
 def test_a_pack_profile_takes_only_approved_skill_versions(pk):
     proposed = {k.key: propose_skill(pk, k)["id"] for k in P.PROFILES[0].skills}
-    assert pk.post(ADMIN, PROFILES, P.profile_body(P.PROFILES[0], proposed)).status_code == 422
+    assert pk.post(WRITER, PROFILES, P.profile_body(P.PROFILES[0], proposed)).status_code == 422
 
 
 # ---------- exit: each skill cites a synthetic procedure revision ----------
@@ -507,9 +510,9 @@ def test_the_pack_is_data_and_imports_nothing_that_decides_runs_or_sends():
 
 def test_complaint_intake_is_the_only_new_profile_name(pk):
     body = {"purpose": "Assist (fixture).", "max_classification": "internal", "skill_version_ids": []}
-    assert done(pk.post(ADMIN, PROFILES, {**body, "profile_key": "complaint_intake"}))["version_no"] == 1
+    assert done(pk.post(WRITER, PROFILES, {**body, "profile_key": "complaint_intake"}))["version_no"] == 1
     for other in ("complaint-intake", "Complaint_intake", "quality_appointe", "sales", ""):
-        assert pk.post(ADMIN, PROFILES, {**body, "profile_key": other}).status_code == 422, other
+        assert pk.post(WRITER, PROFILES, {**body, "profile_key": other}).status_code == 422, other
     insert = ("insert into agent_role_profiles (profile_key, version_no, status, purpose, max_classification, digest, "
               "created_by_id, created_at) values (:k, 9, 'proposed', 'x', 'internal', :d, :u, current_timestamp)")
     row = {"d": "a" * 64, "u": pk.users[ADMIN]}

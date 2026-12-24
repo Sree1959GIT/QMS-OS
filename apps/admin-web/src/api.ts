@@ -26,7 +26,9 @@ export const REFUSALS = ["self", "not_qualified", "delegation", "digest_mismatch
   "skill_not_approved", "stale_version", "wrong_state", "not_verified", "capa_open",
   // changes to the organisation's structure (MVP-4 slice 13b, R-158)
   "own_line", "names_self", "not_topmost_holder", "it_admin", "topmost", "loop", "overlap", "conflict",
-  "position_closed", "expired", "proposer_not_allowed"];
+  "position_closed", "expired", "proposer_not_allowed",
+  // who gets a role or heads a department (MVP-4 slice 13c, R-159)
+  "needs_approval", "no_structure", "separate_roles", "not_under_topmost"];
 
 export function isRefusal(error: ApiError | null): boolean {
   return Boolean(error?.reason && REFUSALS.includes(error.reason));

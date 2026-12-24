@@ -4,7 +4,7 @@
 // server loads (apps/api/tests/e2e_server.py, load_records) and what the tests propose through the API from a
 // signed-in page. Synthetic accounts from the test-only bootstrap, each in a browser context of its own: quality
 // representatives (QMS role MA), one of them with a declared delegation, and an auditor (AUDITOR); all are org admins,
-// so all may read drafts and role profiles. On each record the screen shows the full digest the person confirms and
+// so all may read role profiles; only MA reads the drafts (R-159). On each record the screen shows the full digest the person confirms and
 // sends exactly that digest to the existing step-up route; every refusal is the server's (`self`, `not_qualified`,
 // `delegation`, `digest_mismatch`) and is shown as refused with its code, and the record does not change; an approval
 // after the step-up window opens exactly one dialog and is sent once more, with the same digest.
@@ -110,7 +110,7 @@ async function documentId(page: Page, ref: string): Promise<number> {
   return (docs.find((d) => d.doc_ref === ref) as { id: number }).id;
 }
 
-test("documents: self, not_qualified, delegation and digest_mismatch refused by the server and shown as refused; "
+test("documents: self, delegation and digest_mismatch refused by the server and shown as refused; "
   + "the approval after the step-up window: one dialog, one retry with the digest shown", async ({ browser,
   request }) => {
   test.setTimeout(240_000);
@@ -135,12 +135,13 @@ test("documents: self, not_qualified, delegation and digest_mismatch refused by 
   expect(await press(author, form, refused(article, "self", 403))).toBe(d1);
   await unchanged(d1);
 
-  // an auditor (an org admin, so an author who reads the draft) is not a qualified approver
+  // an auditor, org admin or not, is no author: the draft is not theirs to read, and so not to approve (R-159)
   const auditor = await person(browser, request, "AUDITOR");
   article = await openRecord(auditor.page, "Documents", "Open document FXD-01", /^Document \d+$/);
-  form = article.getByRole("form", { name });
-  await expect(form.getByLabel(`Digest to confirm (${name})`)).toHaveText(d1);
-  expect(await press(auditor, form, refused(article, "not_qualified", 403))).toBe(d1);
+  await expect(article).toContainText("FXD-01");
+  await expect(article.getByRole("form", { name })).toHaveCount(0);
+  expect((await call(auditor.page, "GET", revision)).status).toBe(404);
+  expect((await call(auditor.page, "POST", `${revision}/approve`, { digest: d1 })).status).toBe(404);
   await unchanged(d1);
 
   // a quality representative with a delegation

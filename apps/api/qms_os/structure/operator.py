@@ -1,5 +1,7 @@
-"""What only the operator on the host may do (MVP-4 slice 13b; ADR 0012, OC-2 A; R-39, R-154, R-158): make the first
-structure, and change the topmost position itself. Run by ``python -m qms_os.structure``; there is no API route.
+"""What only the operator on the host may do (MVP-4 slices 13b and 13c; ADR 0012, OC-2 A, OC-3 A; R-39, R-154, R-158,
+R-159): make the first structure, change the topmost position itself, set the first Quality Manager and top management,
+and give the holder of the topmost position their own role or a department to head. Run by
+``python -m qms_os.structure``; there is no API route.
 
 The same rules hold as for a proposed change (form, dates, one holder at a time, one topmost position, no loops); the
 rule about one's own line does not, because the operator is not a person in the structure. Whoever has this access to
@@ -14,7 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth.service import find_user
+from ..auth.service import ACCOUNT_ADMIN, find_user, locked_person
 from ..models import (
     Department,
     Holiday,
@@ -24,6 +26,7 @@ from ..models import (
     OrgStructure,
     User,
 )
+from ..rules.findings import Role
 from ..services.common import RuleViolation, log
 from ..timeutil import utcnow
 from . import rules as R
@@ -54,9 +57,13 @@ def _own_limit(value: Any) -> int | None:
     return None if value is None else S.days(value, "step_limit_days")
 
 
-def _log(s: Session, action: str, position_id: int | None, **detail: Any) -> None:
+def _log_as(s: Session, action: str, entity: str, entity_id: int | None, **detail: Any) -> None:
     s.info["actor_kind"], s.info["channel"] = "operator", "cli"
-    log(s, None, f"org.structure.{action}", S.POSITION, position_id, **detail)
+    log(s, None, action, entity, entity_id, **detail)
+
+
+def _log(s: Session, action: str, position_id: int | None, **detail: Any) -> None:
+    _log_as(s, f"org.structure.{action}", S.POSITION, position_id, **detail)
 
 
 # ---------- the first structure ----------
@@ -112,6 +119,7 @@ def first_structure(s: Session, document: Any) -> OrgStructure:
     s.add(structure)
     s.flush()                                 # a second first structure at the same time fails here, on the key
     ids: dict[str, int] = {}
+    topmost_key = next(r["key"] for r in _order(rows) if r["above"] is None)
     for r in _order(rows):
         top = r["above"] is None
         p = OrgPosition(title=S.text(r["title"], "title", S.TITLE_LIMIT), department_id=_department(s, r["department"]),
@@ -122,7 +130,10 @@ def first_structure(s: Session, document: Any) -> OrgStructure:
         if not top:
             S.set_line(s, p.id, ids[r["above"]], at)
         if r["holder"] is not None:
-            S.add_holding(s, p.id, _person(s, r["holder"]).id, at, None)
+            u = _person(s, r["holder"])
+            if r["above"] != topmost_key:
+                S.not_elsewhere(s, u.id)
+            S.add_holding(s, p.id, u.id, at, None)
         for action, kind in _powers(r, top):
             s.add(OrgPositionPower(position_id=p.id, action=action, kind=kind, starts_at=at))
     if document.get("holidays"):
@@ -156,6 +167,7 @@ def set_holder(s: Session, email: str) -> User:
     current = S._held_now(s, top.id, at)
     if current is not None and current.person_id == u.id:
         raise RuleViolation("that person already holds the topmost position")
+    S.not_elsewhere(s, u.id)
     if current is not None:
         current.closed_at = at
         s.flush()
@@ -226,9 +238,11 @@ def set_approval_power(s: Session, on: bool) -> None:
 
 
 def new_topmost(s: Session, title: str, email: str) -> OrgPosition:
-    """A new topmost position with its holder; the old one now reports to it, and is an ordinary position from here."""
+    """A new topmost position with its holder; the old one now reports to it, and is an ordinary position from here. The
+    Quality Manager's position moves directly under the new one in the same step (R-159)."""
     row, old, at = _top(s)
     u = _person(s, email)
+    S.not_elsewhere(s, u.id)
     proposes = s.scalar(select(OrgPositionPower.id).where(
         OrgPositionPower.position_id == old.id, OrgPositionPower.action == R.PROPOSE,
         OrgPositionPower.closed_at.is_(None)))
@@ -239,6 +253,71 @@ def new_topmost(s: Session, title: str, email: str) -> OrgPosition:
     s.add(top)
     s.flush()
     S.set_line(s, old.id, top.id, at)
+    moved = sorted({p for m in s.scalars(select(User).where(User.role == Role.MA.value, User.active.is_(True)))
+                    for p in R.placements(s, m.id, at)[1]})
+    for p in moved:
+        S.set_line(s, p, top.id, at)
     S.add_holding(s, top.id, u.id, at, None)
-    _done(s, row, top.id, "new_topmost", old_position_id=old.id, person_id=u.id)
+    _done(s, row, top.id, "new_topmost", old_position_id=old.id, person_id=u.id, moved_position_ids=moved)
     return top
+
+
+# ---------- roles and a department for people nobody can approve (MVP-4 slice 13c; R-159 (g)) ----------
+
+def _holds_top(s: Session, person_id: int) -> bool:
+    top = R.topmost(s)
+    held = R.holder(s, top.id, utcnow()) if top is not None else None
+    return held is not None and held.person_id == person_id
+
+
+def _locked_person(s: Session, email: str) -> User:
+    found = find_user(s, email)
+    u = locked_person(s, found.id) if found is not None else None
+    if u is None or not u.active:
+        raise RuleViolation("that is not the e-mail address of an active person")
+    return u
+
+
+def set_role(s: Session, email: str, role: str) -> User:
+    """The first Quality Manager or top management, or the topmost holder's own role. Anybody else's role is proposed
+    and approved. Works before there is a structure; with one, the same rules hold as for a proposed change."""
+    if role not in S.GIVEN_ROLES:
+        raise RuleViolation(f"role must be one of {', '.join(S.GIVEN_ROLES)}")
+    structure = s.get(OrgStructure, 1)
+    if structure is not None:
+        S.lock(s)
+    u = _locked_person(s, email)
+    if u.role == role:
+        raise RuleViolation("that person already has this role")
+    if not _holds_top(s, u.id) and s.scalar(select(User.id).where(User.role == role, User.active.is_(True))
+                                            .limit(1)) is not None:
+        raise RuleViolation("somebody active already has this role, and this person does not hold the topmost "
+                            "position: an org admin proposes it in the application")
+    if role == Role.MA.value:
+        if structure is not None:
+            S.quality_manager(s, u, utcnow())
+        elif u.platform_role == ACCOUNT_ADMIN:
+            raise RuleViolation("one person cannot be both account admin and Quality Manager")
+    old, u.role = u.role, role
+    s.flush()
+    _log_as(s, "org.person.role_set", "person", u.id, old_role=old, role=role)
+    return u
+
+
+def set_head(s: Session, email: str, code: str) -> Department:
+    """The holder of the topmost position, and nobody else, becomes the head of this department."""
+    S.lock(s)
+    u = _locked_person(s, email)
+    if not _holds_top(s, u.id):
+        raise RuleViolation("only the holder of the topmost position gets a department this way: for anybody else an "
+                            "org admin proposes it in the application")
+    d = s.scalar(select(Department).where(Department.code == code).with_for_update(key_share=True)
+                 .execution_options(populate_existing=True))
+    if d is None or not d.active:
+        raise RuleViolation("department must be the code of an active department")
+    if d.head_user_id == u.id:
+        raise RuleViolation("that person already heads this department")
+    old, d.head_user_id = d.head_user_id, u.id
+    s.flush()
+    _log_as(s, "org.department.head_set", "department", d.id, old_head_user_id=old, head_user_id=u.id)
+    return d

@@ -352,6 +352,17 @@ CAPAs, do not change.
 - **Existing data that breaks (b) or (d):** the migration changes nobody. The `access-segregation` review lists each
   case, and the database refuses only new ones.
 
+**As built (2026-12-24).** What was chosen while building is in R-159, each point marked *detail*.
+
+| Area | Change |
+|---|---|
+| Data | Migration `c3d80b5f2e17`: one function and two triggers on `users` that refuse a row becoming both account admin and Quality Manager. No table, no column, no row changed |
+| API | No new route. `POST /api/v1/org/structure/changes` takes four more kinds: `give_role`, `name_head`, `reactivate_person`, `reactivate_department`. The people and departments routes refuse them (`needs_approval`, `no_structure`) |
+| Operator | `python -m qms_os.structure set-role EMAIL --role MA` (or `MD`) and `set-head EMAIL --department CODE`; `new-top` moves the Quality Manager's position |
+| Authors | Workflows, documents, skills and role profiles no longer look at the org admin permission. A department head writes and reads role profiles |
+| Screens | *Structure changes* (four more kinds; each change says whom or what it is about), *People* (does not offer the two roles) and *Departments* (only takes a head away); all three say why nothing can be approved while there is no structure |
+| Reviews | `access-segregation` lists a person who is both, and a Quality Manager whose position is not directly under the topmost one or who has none; `review-org` proposes a head as a change |
+
 ## Changes for slice 14
 
 In three pull requests: **14a** approval of connections, **14b** Gmail against the local fake, **14c** the live test

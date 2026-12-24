@@ -35,8 +35,12 @@ const CHANGE = { id: 6, kind: "add_holder", fields: { position_id: 3, person_id:
 const CHANGES = { version: 5, changes: [CHANGE], people: { "9": "Fixture Admin", "12": "Fixture Two",
   "15": "Fixture Five" }, departments: { "4": "Quality (fixture)" }, positions: { "1": "Position T", "2": "Position B",
   "3": "Position C" }, deputies: { "7": 15 } };
-const PEOPLE = [{ id: 12, name: "Fixture Two", active: true }, { id: 13, name: "Fixture Gone", active: false }];
-const DEPARTMENTS = [{ id: 4, name: "Quality (fixture)", active: true }];
+const PEOPLE = [{ id: 12, name: "Fixture Two", active: true, role: "AUDITEE" },
+  { id: 13, name: "Fixture Gone", active: false, role: "MD" }, { id: 14, name: "Fixture Left", active: false, role: "VIEWER" },
+  { id: 15, name: "Fixture Five", active: false, role: "AUDITEE" }];
+const DEPARTMENTS = [{ id: 4, name: "Quality (fixture)", active: true, head_user_id: 15 },
+  { id: 5, name: "Sales (fixture)", active: false, head_user_id: 12 },
+  { id: 6, name: "Old (fixture)", active: false, head_user_id: null }];
 
 function api(overview: object = {}, more: Record<string, Reply[]> = {}): Call[] {
   return stubApi({ [`GET ${BASE}`]: ok({ ...OVERVIEW, ...overview }), [`GET ${BASE}/changes`]: ok(CHANGES),
@@ -200,7 +204,60 @@ describe("proposing a change", () => {
       subject: "technical_connection" } });
   });
 
-  it.each([["loop", 409], ["own_line", 403], ["names_self", 403]])("shows the refusal %s", async (reason, status) => {
+  it("gives a role, saying which one it replaces and what the position must be", async () => {
+    const { f, send } = await form("give_role");
+    expect(f.queryByLabelText("Position")).toBeNull();
+    await f.findByRole("option", { name: "Fixture Two" });
+    expect(f.queryByRole("option", { name: "Fixture Gone" })).toBeNull();
+    expect(f.getByText(/position reports directly to the topmost one/)).toBeTruthy();
+    expect((f.getByRole("button", { name: "Propose" }) as HTMLButtonElement).disabled).toBe(true);
+    type(f.getByLabelText("Person"), "12");
+    type(f.getByLabelText("Role"), "MD");
+    expect(f.queryByText(/position reports directly to the topmost one/)).toBeNull();
+    expect(f.getByText("Role now: AUDITEE.")).toBeTruthy();
+    expect(await send()).toEqual({ kind: "give_role", fields: { person_id: 12, role: "MD", current_role: "AUDITEE" } });
+  });
+
+  it("names the head of a department, saying who it is now", async () => {
+    const { f, send } = await form("name_head");
+    await f.findByRole("option", { name: "Quality (fixture)" });
+    expect(f.queryByRole("option", { name: "Sales (fixture)" })).toBeNull();
+    type(f.getByLabelText("Person"), "12");
+    expect((f.getByRole("button", { name: "Propose" }) as HTMLButtonElement).disabled).toBe(true);
+    type(f.getByLabelText("Department"), "4");
+    expect(f.getByText("Head now: Fixture Five.")).toBeTruthy();
+    expect(await send()).toEqual({ kind: "name_head", fields: { department_id: 4, person_id: 12, current_head_id: 15 } });
+  });
+
+  it("reactivates only what would bring a role or a department back, and says what", async () => {
+    let { f, send } = await form("reactivate_person");
+    await f.findByRole("option", { name: "Fixture Gone" });
+    expect(within(f.getByLabelText("Person")).getAllByRole("option").map((o) => o.textContent))
+      .toEqual(["(choose)", "Fixture Gone", "Fixture Five"]);
+    type(f.getByLabelText("Person"), "13");
+    expect(f.getByText("Comes back with: top management (MD).")).toBeTruthy();
+    type(f.getByLabelText("Person"), "15");
+    expect(f.getByText("Comes back with: AUDITEE, head of Quality (fixture).")).toBeTruthy();
+    expect(await send()).toEqual({ kind: "reactivate_person", fields: { person_id: 15, role: "AUDITEE",
+      department_ids: [4] } });
+    cleanup();
+    ({ f, send } = await form("reactivate_department"));
+    await f.findByRole("option", { name: "Sales (fixture)" });
+    expect(within(f.getByLabelText("Department")).getAllByRole("option")).toHaveLength(2);
+    type(f.getByLabelText("Department"), "5");
+    expect(await send()).toEqual({ kind: "reactivate_department", fields: { department_id: 5, person_id: 12 } });
+  });
+
+  it("says why nobody can be given a role while there is no structure", async () => {
+    api({ version: 0, positions: [] }, { [`GET ${BASE}/changes`]: ok({ ...CHANGES, version: 0, changes: [] }) });
+    render(<StructureChanges />);
+    expect((await screen.findByText(/No structure yet/)).textContent)
+      .toMatch(/nobody can approve who becomes Quality Manager, top management or head of a department/);
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it.each([["loop", 409], ["own_line", 403], ["names_self", 403], ["not_under_topmost", 409],
+    ["separate_roles", 409]])("shows the refusal %s", async (reason, status) => {
     const { f, send } = await form("close_position", {
       [`POST ${BASE}/changes`]: refusal(status, "the server's own words", reason) });
     type(f.getByLabelText("Position"), "3");
@@ -259,6 +316,16 @@ describe("reviewing a change", () => {
     expect(calls.map((c) => c.path)).toEqual([BASE]);
   });
 
+  it("says in the list whom or which department a change is about", async () => {
+    const other = (id: number, fields: object) => ({ ...CHANGE, id, kind: "name_head", position_id: null, fields });
+    api({}, { [`GET ${BASE}/changes`]: ok({ ...CHANGES, changes: [CHANGE, other(7, { department_id: 4, person_id: 12 }),
+      other(8, { person_id: 12, role: "MA" })] }) });
+    render(<StructureChanges />);
+    const rows = within(await screen.findByRole("table", { name: "Changes" })).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[2]?.textContent))
+      .toEqual(["Position C", "Quality (fixture)", "Fixture Two"]);
+  });
+
   it("names every kind of field", () => {
     const line = (fields: Record<string, unknown>) => fieldLines({ fields }, CHANGES).map((l) => l.join(": "));
     expect(line({ working_week: "1111001", step_limit_days: 3 })).toEqual([
@@ -268,6 +335,11 @@ describe("reviewing a change", () => {
     expect(line({ deputy_id: 7, department_id: 4, step_limit_days: null, subject: "technical_connection" })).toEqual([
       "deputy: Fixture Five (15)", "department: Quality (fixture) (4)", "step limit days: the organisation's",
       "subject: technical connection"]);
+    expect(line({ role: "MA", current_role: "AUDITEE", current_head_id: 12, department_ids: [4] })).toEqual([
+      "role: Quality Manager (MA)", "role until then: AUDITEE", "head until then: Fixture Two (12)",
+      "head again of: Quality (fixture) (4)"]);
+    expect(line({ current_head_id: null, department_ids: [] })).toEqual([
+      "head until then: none", "head again of: no department"]);
   });
 });
 

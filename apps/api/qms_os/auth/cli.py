@@ -17,7 +17,7 @@ active account; there is no API route for this. Revoking the last active account
 an audit event (actor kind "operator", channel "cli"). They need only the database named by QMS_DATABASE_URL.
 
 ``grant-org-admin`` and ``revoke-org-admin`` do the same for the org admin permission (R-30, R-39); one person cannot
-hold both account admin and org admin (R-40).
+hold both account admin and org admin (R-40), or be both account admin and Quality Manager (``MA``; R-159).
 
 ``demo-account`` (demo mode only, SQLite only) gives an existing fixture person (an address under
 ``fixture-org.example``) who has no account a sign-in, asking for the password and a confirming authenticator code as

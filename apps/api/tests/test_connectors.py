@@ -43,7 +43,7 @@ from qms_os.providers.simulated import SimulatedProvider
 from qms_os.services.common import Forbidden
 from qms_os.timeutil import utcnow
 
-ADMINS = ("it_head", "qa_head", "ma")          # three synthetic account admins; the role is not a QMS role
+ADMINS = ("it_head", "qa_head", "hr_head")          # three synthetic account admins; the role is not a QMS role
 A, B, C = ADMINS
 STALE = {"X-Test-Step-Up": "stale"}
 BASE = "/api/v1/admin/connectors/mail"

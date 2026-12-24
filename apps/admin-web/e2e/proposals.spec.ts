@@ -1,6 +1,6 @@
 // The proposal form and validator results (MVP-1 slice step 10e; R-33, R-60, R-62, R-74 to R-77) in Chromium against
-// the production build on one origin, signed in through the test-only bootstrap (an org admin is an author, R-57):
-// request, questions, answers, draft, the validator's errors with their codes, a submission refused while they remain,
+// the production build on one origin, signed in through the test-only bootstrap (as MA, an author; org admin permission
+// alone is not enough, R-159): request, questions, answers, draft, the validator's errors with their codes, a submission refused while they remain,
 // the fix, and the submission accepted.
 import { expect, test } from "@playwright/test";
 
@@ -11,7 +11,7 @@ import { openWorkflow, REQUEST, template } from "./workflow";
 test("proposal form: request, questions, answers, draft, validator errors with codes, submit refused until fixed",
   async ({ page, request }) => {
     const violations = await watchCsp(page);
-    await signIn(page, await bootstrap(request));
+    await signIn(page, await bootstrap(request, "MA"));
     await template(page, "E2E audit template");
 
     await openWorkflow(page, "Proposals");

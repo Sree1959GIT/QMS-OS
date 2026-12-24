@@ -2,7 +2,8 @@
 // change; the holder of the topmost position reads it in full with its digest, and approves or rejects it. This screen
 // decides nothing: the server checks the digest, the version of the structure, the person and the whole structure
 // again, and its refusal is shown with its code. Time limits and holidays are proposed on their own screen and
-// reviewed here.
+// reviewed here. Who becomes Quality Manager, top management or head of a department is such a change too, and so is a
+// reactivation that would bring one of these back (MVP-4 slice 13c; OC-3 A; R-159).
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { get, post } from "./api";
@@ -24,7 +25,12 @@ type Changes = { version: number; changes: Change[]; people: Names; departments:
 const KINDS: Record<string, string> = { add_holder: "Give a position a holder", add_deputy: "Add a deputy",
   end_deputy: "End a deputy's term", add_position: "Add a position", update_position: "Change a position's details",
   move_position: "Move a position", close_position: "Close a position", add_power: "Give a position a power",
-  set_limits: "Set the time limits and working week", set_holidays: "Set the holidays" };
+  set_limits: "Set the time limits and working week", set_holidays: "Set the holidays",
+  give_role: "Make somebody Quality Manager or top management", name_head: "Name the head of a department",
+  reactivate_person: "Reactivate a person with their role or department",
+  reactivate_department: "Reactivate a department with its head" };
+const GIVEN: Record<string, string> = { MA: "Quality Manager (MA)", MD: "top management (MD)" };
+const role = (r: unknown) => GIVEN[String(r)] ?? String(r);
 const ON_THIS_FORM = Object.keys(KINDS).filter((k) => k !== "set_limits" && k !== "set_holidays");
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -41,6 +47,12 @@ export function fieldLines(c: Pick<Change, "fields">, n: Changes): [string, stri
     if (key === "remove") return ["holidays to remove", (value as string[]).join("; ") || "none"];
     if (key === "working_week") return ["working week", weekdays(value as string)];
     if (key === "replaces_current") return ["replaces the current holder", value ? "yes" : "no"];
+    if (key === "role") return ["role", role(value)];
+    if (key === "current_role") return ["role until then", role(value)];
+    if (key === "current_head_id") return ["head until then", value === null ? "none" : named(n.people, value)];
+    if (key === "department_ids") {
+      return ["head again of", (value as number[]).map((id) => named(n.departments, id)).join("; ") || "no department"];
+    }
     if (value === null) {
       return [words(key), { starts_on: "when approved", ends_on: "no end", step_limit_days: "the organisation's",
         department_id: "none" }[key] ?? "none"];
@@ -53,12 +65,18 @@ export function fieldLines(c: Pick<Change, "fields">, n: Changes): [string, stri
   });
 }
 
+/** What a change is about: its position, or else its department or person. */
+function about(c: Change, n: Changes): string {
+  if (c.position_id !== null) return n.positions[String(c.position_id)] ?? "";
+  return n.departments[String(c.fields.department_id)] ?? n.people[String(c.fields.person_id)] ?? "";
+}
+
 function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: boolean; act: Act;
   onDone: (message: string) => void }) {
   const load = useCallback(async () => ({ people: await get<Person[]>("/api/v1/org/people"),
     departments: await get<Department[]>("/api/v1/org/departments") }), []);
   const { rows, error, reload } = useRows(load);
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void reload(); }, [reload, overview]);         // a change names what the lists show now
   const [kind, setKind] = useState("add_holder");
   const [position, setPosition] = useState("");
   const [above, setAbove] = useState("");
@@ -71,10 +89,21 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
   const [replaces, setReplaces] = useState(false);
   const [action, setAction] = useState("approve");
   const [deputy, setDeputy] = useState("");
+  const [given, setGiven] = useState("MA");
   const [detail, setDetail] = useState<Detail | null>(null);
 
   const chosen = overview.positions.find((p) => String(p.id) === position);
   const has = (...kinds: string[]) => kinds.includes(kind);
+  const people = rows?.people ?? [];
+  const departments = rows?.departments ?? [];
+  const nameOf = (id: number | null) => people.find((p) => p.id === id)?.name ?? "nobody";
+  const person = people.find((p) => String(p.id) === who);
+  const unit = departments.find((d) => String(d.id) === department);
+  const headed = (id: number) => departments.filter((d) => d.active && d.head_user_id === id);
+  const aboutPeople = has("give_role", "name_head", "reactivate_person", "reactivate_department");
+  const persons = people.filter((p) => has("reactivate_person")
+    ? !p.active && (p.role in GIVEN || headed(p.id).length > 0) : p.active);
+  const units = departments.filter((d) => has("reactivate_department") ? !d.active && d.head_user_id !== null : d.active);
   const options = (withTop: boolean) => overview.positions.filter((p) => withTop || !p.topmost)
     .map((p) => ({ value: String(p.id), text: `${"– ".repeat(p.depth)}${p.title}` }));
 
@@ -91,6 +120,7 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
   function chooseKind(k: string) {
     setKind(k);
     setPosition("");
+    setWho("");
     setAbove("");
     setTitle("");
     setDepartment("");
@@ -116,6 +146,11 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
       case "add_holder": return { position_id, ...dates, replaces_current: replaces };
       case "add_deputy": return { position_id, ...dates };
       case "end_deputy": return { position_id, deputy_id: Number(deputy) };
+      case "give_role": return { person_id: Number(who), role: given, current_role: person?.role };
+      case "name_head": return { department_id, person_id: Number(who), current_head_id: unit?.head_user_id ?? null };
+      case "reactivate_person": return { person_id: Number(who), role: person?.role,
+        department_ids: headed(Number(who)).map((d) => d.id) };
+      case "reactivate_department": return { department_id, person_id: unit?.head_user_id };
       case "add_power": return { position_id, action, subject: "technical_connection" };
       default: return { position_id };
     }
@@ -132,8 +167,10 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
     }
   }
   const terms = detail?.deputies.filter((d) => d.state !== "ended") ?? [];
-  const missing = (!has("add_position") && position === "") || (has("add_position", "move_position") && above === "")
-    || (has("add_holder", "add_deputy") && who === "") || (has("end_deputy") && deputy === "");
+  const missing = (!has("add_position") && !aboutPeople && position === "")
+    || (has("add_position", "move_position") && above === "")
+    || (has("add_holder", "add_deputy", "give_role", "name_head", "reactivate_person") && who === "")
+    || (has("name_head", "reactivate_department") && department === "") || (has("end_deputy") && deputy === "");
   return (
     <form aria-label="Propose a change" onSubmit={(e) => void submit(e)}>
       <h3>Propose a change</h3>
@@ -141,7 +178,7 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
       <ErrorMessage error={error} />
       <Select label="Change" value={kind} onChange={chooseKind}
         options={ON_THIS_FORM.map((k) => ({ value: k, text: KINDS[k] as string }))} />
-      {!has("add_position") && <Select label="Position" value={position} allowNone="(choose)"
+      {!has("add_position") && !aboutPeople && <Select label="Position" value={position} allowNone="(choose)"
         onChange={choosePosition} options={options(false)} />}
       {has("add_position", "move_position") && <Select label="Reports to" value={above} allowNone="(choose)"
         onChange={setAbove} options={options(true)} />}
@@ -171,6 +208,18 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
           </label>
         </>
       )}
+      {has("name_head", "reactivate_department") && <Select label="Department" value={department} allowNone="(choose)"
+        onChange={setDepartment} options={units.map((d) => ({ value: String(d.id), text: d.name }))} />}
+      {has("give_role", "name_head", "reactivate_person") && <Select label="Person" value={who} allowNone="(choose)"
+        onChange={setWho} options={persons.map((p) => ({ value: String(p.id), text: p.name }))} />}
+      {has("give_role") && <Select label="Role" value={given} onChange={setGiven}
+        options={Object.entries(GIVEN).map(([value, text]) => ({ value, text }))} />}
+      {has("give_role") && person && <p>Role now: {role(person.role)}.</p>}
+      {has("give_role") && given === "MA" && <p>The Quality Manager&apos;s position reports directly to the topmost one:
+        give the person that position first.</p>}
+      {has("name_head", "reactivate_department") && unit && <p>Head now: {nameOf(unit.head_user_id)}.</p>}
+      {has("reactivate_person") && person && <p>Comes back with: {[role(person.role),
+        ...headed(person.id).map((d) => `head of ${d.name}`)].join(", ")}.</p>}
       {has("end_deputy") && <Select label="Deputy" value={deputy} allowNone="(choose)" onChange={setDeputy}
         options={terms.map((d) => ({ value: String(d.id), text: `${d.name}, until ${String(d.ends_at)}` }))} />}
       {has("add_power") && <Select label="May" value={action} onChange={setAction} options={[
@@ -239,15 +288,17 @@ export function StructureChanges() {
       {message && <p role="status">{message}</p>}
       {rows && !rows.data && <p>Only an org admin and the holder of the topmost position see the changes.</p>}
       {rows?.data && rows.overview.version === 0 && (
-        <p>No structure yet: the operator makes the first one on the host.</p>)}
+        <p>No structure yet: the operator makes the first one on the host. Until then nobody holds the topmost position,
+          so nobody can approve who becomes Quality Manager, top management or head of a department, and the server
+          refuses it. The operator can set the first Quality Manager and top management.</p>)}
       {rows?.data && rows.data.changes.length > 0 && (
         <table aria-label="Changes">
-          <thead><tr><th>Id</th><th>Change</th><th>Position</th><th>State</th><th>Proposed</th><th /></tr></thead>
+          <thead><tr><th>Id</th><th>Change</th><th>About</th><th>State</th><th>Proposed</th><th /></tr></thead>
           <tbody>
             {rows.data.changes.map((c) => (
               <tr key={c.id}>
                 <td>{c.id}</td><td>{KINDS[c.kind] ?? c.kind}</td>
-                <td>{c.position_id === null ? "" : rows.data?.positions[String(c.position_id)]}</td>
+                <td>{rows.data && about(c, rows.data)}</td>
                 <td>{c.status}</td><td>{c.proposed_at}</td>
                 <td><button type="button" aria-label={`Open change ${String(c.id)}`} onClick={() => setOpenId(c.id)}>
                   Open</button></td>
