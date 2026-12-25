@@ -165,7 +165,7 @@ def test_the_claims_register_scans_the_mvp3_exit_document():
 
 
 def test_the_claims_register_scans_the_mvp4_exit_document():
-    """R-162 (Proposed; MVP-4 slice 17): MVP4-EXIT.md is a claim source like MVP3-EXIT.md; its WeKnora, Hermes,
+    """R-162 (MVP-4 slice 17): MVP4-EXIT.md is a claim source like MVP3-EXIT.md; its WeKnora, Hermes,
     Hindsight and Telegram statements are restatements of C-100, C-104, C-106 and C-110, so those rows cite it."""
     from qms_superadmin import claims_register
     tree = ast.parse((PKG / "claims_register.py").read_text(encoding="utf-8"))

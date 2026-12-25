@@ -2,8 +2,8 @@
 
 - Status: **Accepted** (Admin, 2026-12-24, via pull request #93), with R-154 to R-157 in `docs/DECISIONS.md`. Proposed
   by Claude Code on 2026-12-23, at the Admin's direction. The Admin answered OC-1 to OC-7 below with option A of each
-  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b, 13c and 14a are built and merged; slice
-  14b is built, not merged (R-161, Accepted, Admin, 2026-12-25). Each slice starts only on the Admin's word.
+  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b, 13c, 14a and 14b are built and merged
+  (14b: pull request #97, `fc00768`; R-161, Accepted, Admin, 2026-12-25). Each slice starts only on the Admin's word.
 - **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them,
   that is until its pull request is merged. **That was on 2026-12-25** (pull request #96, `941ad13`).
 - Related: `docs/DECISIONS.md` R-3, R-25, R-30, R-31, R-39 to R-42, R-56, R-57, R-101, R-127, R-128, R-130, R-131,

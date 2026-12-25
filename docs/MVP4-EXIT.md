@@ -2,10 +2,11 @@
 
 Slice 17 of the *MVP-4 plan* in `docs/ROADMAP.md` (documentation; ADR 0011, *Slices*, row 17). This file gives the
 evidence for each MVP-4 exit criterion, scope item and case, marks each **met**, **not met** or **accepted gap**, and
-lists what is not verified and what is still owed by the Admin. **It does not declare the MVP-4 exit; the Admin
-decides** (as for MVP-0, R-29; MVP-1, R-82; MVP-2, R-103; MVP-3, R-124). The declaration is only proposed, as **R-162
-(Proposed, Claude Code, 2026-12-25)**; it changes on the Admin's word, not by merging this file. The grouping of open
-items below is Claude Code's proposal.
+lists what is not verified and what is still owed by the Admin. **The Admin decides the MVP-4 exit** (as for MVP-0,
+R-29; MVP-1, R-82; MVP-2, R-103; MVP-3, R-124). **Decided in R-162 (Accepted, Admin, 2026-12-25, via pull request #98),
+option B:** the mutation tests of the memory bank check, missing until then, are added in the same pull request, and
+MVP-4 is declared met when the Admin merges it with all ten checks passed. The grouping of open items below is Claude
+Code's proposal.
 
 Scope and exit are quoted from `docs/SPECIFICATION.md`, line 166: "Read-only fixture mail then one authorized live
 provider; Hindsight isolated banks and knowledge/vault sync; Laya router with rules fallback; CAPA/customer complaint
@@ -14,12 +15,12 @@ remain drafts until human review."
 
 How the marks are used here:
 - **Met**: a test in this repository shows the row as R-125 A and ADR 0011 read it, and it passed on the baseline, on
-  SQLite and on PostgreSQL (one test runs on PostgreSQL only; the row says so).
+  SQLite and on PostgreSQL (one test runs on PostgreSQL only; the row says so). The three mutation tests of 2f were
+  added on this branch, after the baseline; their row names their own runs.
 - **Accepted gap**: a part of the specification's wording that an Accepted decision leaves out of MVP-4 on purpose; the
-  decision is named. Whether the gap is acceptable for the declaration is the Admin's call in R-162.
-- **Not met**: the test or evidence named does not exist or did not pass. **One row has this mark:** ADR 0011 asks for
-  mutation tests of the memory bank check, and the repository has none (*Exit criteria*, 2f). They were done by hand on
-  the baseline instead, and every one was caught.
+  decision is named. The Admin accepted these gaps for the declaration with R-162.
+- **Not met**: the test or evidence named does not exist or did not pass. No row has this mark. Part 2f had it until its
+  tests were added on this branch.
 
 **Slices 12 to 16 are not exit items (R-125, R-130, R-131, R-132, R-138, R-139).** They are listed under *Not exit
 items, in the plan*, and nothing in *Exit criteria* rests on them. Slices 14c (the live mailbox), 15 (WeKnora) and 16
@@ -31,8 +32,9 @@ items, in the plan*, and nothing in *Exit criteria* rests on them. Slices 14c (t
   06:22:25 UTC), read with `git fetch` and `gh pr view 97`. The code of the exit items is in pull requests #69 to #84
   (slices 1 to 11; table in *Pull requests and CI runs*). This branch, `docs/mvp4-exit`, starts at that commit. It adds
   this file and R-162, and changes one read-only script and its test: the claims register scans this file
-  (`qms_superadmin/claims_register.py`), as R-124 did for `docs/MVP3-EXIT.md`. All suites below ran at the baseline,
-  before any of these changes.
+  (`qms_superadmin/claims_register.py`), as R-124 did for `docs/MVP3-EXIT.md`. It also adds three mutation tests of the
+  memory bank check (2f). **The product code (`apps/api/qms_os`, `apps/admin-web`) is unchanged since the baseline.** The
+  whole suites below ran at the baseline, before any of these changes.
 - **Mode:** synthetic fixtures only (`.example` addresses, invented messages, people and procedures). The mail provider
   of the exit items, the speech adapters and the sender are `simulated`; the memory store, the vault export, the Telegram
   adapter (against a local fake Bot API on 127.0.0.1) and the admin web screens are `test`. Nothing is `live`. No mail
@@ -40,7 +42,8 @@ items, in the plan*, and nothing in *Exit criteria* rests on them. Slices 14c (t
 - **Local runs** (Windows 11, Python 3.12.7, pytest 9.1.1, ruff 0.16.10, mypy 2.4.0, SQLite 3.45.3, PostgreSQL 17.11 in
   the local container, Node 24.13.1, pnpm 10.34.6, Vitest 5.0.3, Playwright 1.63.0 with Chromium;
   `QMS_TEMP_ROOT=D:\QMS-OS-TEMP`): see *Local results*. **Every test named in this file was looked up by name in the
-  result files (JUnit XML) of the two whole-suite runs**, not only in the summary lines.
+  result files (JUnit XML) of the two whole-suite runs**, not only in the summary lines; the three mutation tests of 2f,
+  added later, in those of the memory runs on this branch.
 - **CI:** read with the authenticated `gh` CLI (`gh run view --json jobs` for job conclusions; `gh run view --log
   --job` for the summary line of each test job). CI runs pytest with `-q`, so its logs give pass and skip counts, not a
   list per test; results per test are from the local runs (as R-102, R-124).
@@ -120,7 +123,7 @@ the table after it shows the parts one by one.
 | Criterion (line 166) | Mark | In short |
 |---|---|---|
 | 1. "duplicate mail/update replay safe" | **Met**, as R-125 A reads it, on the `simulated` provider and sender | All seven parts met. The restart is of the API process only |
-| 2. "memory cross-bank denied" | **Met**, as R-125 A reads it, on the QMS-owned `test` store; **one part ADR 0011 adds is not met** (2f) | Five parts met; no mutation test is in the repository. Whether 2f holds the exit back is the Admin's decision (R-162) |
+| 2. "memory cross-bank denied" | **Met**, as R-125 A and ADR 0011 read it, on the QMS-owned `test` store | All six parts met; the mutation tests (2f) were added on this branch, after the baseline (R-162) |
 | 3. "external messages remain drafts until human review" | **Met**, as R-125 A reads it, with the `simulated` sender only | All six parts met. Nothing leaves the host |
 
 ### 1. "duplicate mail/update replay safe"
@@ -144,7 +147,8 @@ the table after it shows the parts one by one.
 | 2c. The bank id is derived on the server, whatever the request names | **Met** | K1 | `test_memory.py::test_the_bank_id_is_derived_on_the_server`, `test_the_store_is_handed_only_bank_ids_the_server_derived`, `test_an_agent_uses_only_its_persons_bank_capped_at_its_ceiling` | #77 | One tenant only (`local`); a second tenant is not tested because there is none (R-148) |
 | 2d. No agent or channel reaches a memory route | **Met** | K1 | `test_memory.py::test_no_agent_or_channel_principal_uses_a_memory_route`, `test_no_answer_retrieval_channel_or_routing_module_imports_memory` | #77 | No agent runtime exists (R-137); agents are records and calls inside tests |
 | 2e. The shared lessons bank is written only after a human review | **Met** | K4 | `test_memory.py::test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review`, `test_a_lesson_is_decided_once_by_a_reviewer_who_is_not_its_proposer_with_its_exact_digest`, `test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review` | #77 | The reviewer role (`MA`) is interim, to revisit before real use (R-148; owner R-4) |
-| 2f. "mutation tests remove the check and are caught" (ADR 0011, *Exit criteria*) | **Not met as a test in the repository** | K1, K4 | None: `test_memory.py` holds no test that removes the check. **Shown by hand instead, on the baseline (2026-12-25):** 37 changes, each made alone in its own copy of `apps/api` on D:, SQLite, `test_memory.py` run each time; **37 of 37 caught**, and the unchanged copy passed. The five that remove a bank check: any named bank taken as the caller's (caught by the K1 test); the store reading an item without its bank (K1); the store adding an item without its bank (`test_the_store_is_handed_only_bank_ids_the_server_derived`); the shared bank writable directly (K4); a lesson approved without a fresh step-up (`test_no_agent_or_channel_principal_uses_a_memory_route`) | #77 (37 of 37 by hand there too, R-148) | The hand changes are not in CI, so a later change that weakens these tests would not be noticed by itself. MVP-3 has such tests in its repository; slices 5 and 8 (R-145, R-148) were accepted with hand mutations, as pull requests #73 and #77 state. **The Admin decides** whether that is enough (R-162) or a committed test comes first |
+| 2f. "mutation tests remove the check and are caught" (ADR 0011, *Exit criteria*) | **Met** (tests added on this branch) | K1, K4 | `test_memory.py::test_mutation_letting_any_named_bank_through_is_caught_by_k1` (`_bank` accepts any bank named), `test_mutation_letting_the_shared_bank_be_written_directly_is_caught_by_k4` (`_bank` lets the shared bank be written), `test_mutation_the_store_ignoring_the_bank_is_caught_by_k1` (`ReferenceStore.item` ignores the bank). Each removes one check, runs the K1 or K4 test and requires it to fail at that check's own assertion, with what was let through asserted too. **Added after the baseline `fc00768`, product code unchanged.** Passed locally on SQLite (`44 passed`) and PostgreSQL (`69 passed`, each of the three twice), and in CI run 51801840033 on `74477ba`, the commit that adds them (all ten jobs `success`); see *Local results*. With the mutation neutralised, or replaced by a crash, all three fail (checked by hand). **Extra evidence, by hand on the baseline (2026-12-25):** 37 changes, each made alone in its own copy of `apps/api` on D:, SQLite, `test_memory.py` run each time; **37 of 37 caught**, and the unchanged copy passed | This branch (pull request #98); #77 (37 of 37 by hand there too, R-148) | The three tests cover the bank checks. The other hand changes, such as a lesson approved without a fresh step-up, are not repeated by CI |
+
 
 ### 3. "external messages remain drafts until human review"
 
@@ -165,12 +169,12 @@ One row per row of ADR 0011's *Scope* table.
 |---|---|---|---|
 | Read-only fixture mail | **Met (`simulated`; R-126 A to R-129 A)** | `test_mail.py` (#69): `test_parsing_the_same_original_twice_gives_identical_results`, `test_html_parts_are_kept_and_never_rendered`, `test_a_non_example_address_or_message_id_is_refused_as_not_synthetic`; `test_mailbox_scopes.py` (#70): `test_a_scope_reads_nothing_until_both_the_grant_with_step_up_and_the_owners_opt_in_with_step_up`, `test_no_route_searches_or_lists_across_mailboxes`; `test_mail_sync.py` (#71): `test_the_simulated_provider_opens_no_network_connection`; `test_mail_proposals.py` (#72): `test_each_proposal_cites_its_original_and_a_span_of_its_new_text` | Eight invented messages; no real mail was read. Proposals come from fixed rules, no model (R-129) |
 | "then one authorized live provider" | **Accepted gap: open item, not claimed (R-131)** | None. Slice 14b reads only a local fake and is no evidence for this row | **No live mailbox was connected.** Slice 14c waits for the Admin (*Still owed by the Admin*) |
-| Hindsight isolated banks | **Met for bank isolation with the QMS-owned memory service (`test`; R-132 A); Hindsight itself an accepted gap** | *Exit criteria*, 2a to 2e; K1 to K4 below | **Hindsight is not installed and was not run.** Its bank separation is not verified (C-106) |
+| Hindsight isolated banks | **Met for bank isolation with the QMS-owned memory service (`test`; R-132 A); Hindsight itself an accepted gap** | *Exit criteria*, 2a to 2f; K1 to K4 below | **Hindsight is not installed and was not run.** Its bank separation is not verified (C-106) |
 | Knowledge and vault sync | **Met as a one-way derived export (`test`; R-133 A); WeKnora's wiki an accepted gap (R-139)** | `test_vault.py` (#80): `test_a_vault_holds_a_note_for_each_approved_revision_its_agent_may_read_and_no_other`, `test_each_note_carries_its_revision_id_sha256_classification_and_the_derived_label`, `test_rebuilding_gives_identical_bytes`, `test_a_hand_edited_note_comes_back_as_a_proposal_only`, `test_a_superseded_revisions_note_is_marked_superseded_on_the_next_export`, `test_nothing_reads_a_vault_but_its_own_routes` | Export starts by hand only. One operating system account can open every vault folder, and a file has no signed author (R-149) |
 | Laya router with rules fallback | **Met for the rules router only (`test`; R-134 A); Laya an accepted gap** | `test_routing.py` (#73): `test_each_fixture_request_gets_the_expected_typed_route`, `test_a_request_the_rules_do_not_match_goes_to_retrieval_or_a_human`, `test_a_request_a_gate_refuses_never_reaches_the_router`, `test_the_gates_run_in_their_order_and_the_first_refusal_decides` | **Laya is not installed;** the *Scope statement* in `docs/DECISIONS.md` stands. **No route, command or channel calls the router yet** (`test_nothing_outside_the_routing_package_calls_the_router_yet`; R-145) |
 | CAPA and customer complaint end to end | **Met, synthetic (`test`; R-135 A)** | `test_complaint_journey.py` (#84): `test_m8_a_complaint_by_mail_goes_from_proposal_to_closure_with_every_step_traced`, `test_the_verifier_is_neither_the_executor_nor_the_approver`, `test_no_complaint_exists_until_a_person_accepts_a_proposal_into_one`; `test_complaints.py` (#74): `test_every_transition_records_actor_authority_time_digests_and_versions`, `test_owner_approver_and_verifier_must_be_three_people_each_refused_as_self`, `test_closure_before_independent_verification_is_refused_from_every_other_state`, `test_a_complaint_closes_only_when_every_capa_it_raised_is_closed` | Role names are candidates until R-4; real use needs named owners and closure authority (R-135). The two actions of slice 11 (accept a proposal into a complaint, write a linked reply) have no screen |
 | Limited role pack | **Met as governed records (`test`; R-137 A)** | `test_role_pack.py` (#82): `test_the_pack_is_the_two_profiles_and_the_generic_skills_of_r137`, `test_the_two_profiles_and_their_skill_versions_are_proposed_reviewed_and_approved`, `test_each_skill_cites_a_synthetic_procedure_revision`, `test_no_access_decision_reads_the_pack` | **Accepted gap:** nothing installs, loads or runs a skill, and a profile enforces nothing (R-137, R-150). Hermes skills and its gateway are not verified (C-104) |
-| Exit: duplicate mail and update replay safe; memory cross-bank denied; external messages remain drafts until human review | **Met as R-125 A reads it; part 2f not met** | *Exit criteria* above | See there |
+| Exit: duplicate mail and update replay safe; memory cross-bank denied; external messages remain drafts until human review | **Met as R-125 A reads it** | *Exit criteria* above | See there |
 | Mail-specific acceptance: denied with no snippet; prompt injection authorises nothing; cursor expiry reconciles | **Met (`simulated`)** | M7, M6 and M3 below | — |
 | Admin web screens for the new records | **Not an exit item (R-138); on `main`, not used as evidence** | `test_mvp4_screens.py`, `apps/admin-web/src/drafts.test.tsx`, `mailboxScopes.test.tsx`, `workItems.test.tsx` and `apps/admin-web/e2e/drafts.spec.ts`, `mailboxScopes.spec.ts`, `complaints.spec.ts` (#88) | Browser tests in Chromium and on SQLite only; no paging or search (R-152) |
 | WeKnora spike | **Not an exit item (R-139); not started** | None | WeKnora's retrieval and ACL features are not verified after MVP-4 either (C-100) |
@@ -228,7 +232,17 @@ the command's own summary, except the SQLite total, which adds up the 77 result 
 | Browser tests | `pnpm e2e` | `20 passed (6.5m)` |
 | Housekeeping | `python -m qms_superadmin housekeeping` | At the baseline: 3 findings, all the same kind: `docs/HANDOFF.md` and `docs/ROADMAP.md` (twice) still named `941ad13` as `main`, because pull request #97 had just merged. This branch corrects them; see below |
 
-**On this branch, after the changes:** `scripts\run-lint.bat` passes with the same three results; the 19 test files that read `docs/` or the scripts, `tests/test_superadmin.py` with its new test included: 437 passed, 1 skipped, on SQLite; housekeeping: 0 findings; gitleaks 8.30.1 on `docs` and on `apps/api`: no leaks found. The whole suites were not run again locally; the pull request's CI runs them.
+**On this branch, after the changes** (the whole suites were not run again locally; the pull request's CI runs them):
+
+| Gate | Result |
+|---|---|
+| `tests/test_memory.py` on SQLite, the three mutation tests of 2f included | `44 passed` |
+| The memory tests on PostgreSQL: `scripts\run-pg-tests.bat full`, limited to `tests/test_memory.py` and the same tests in `tests/test_postgres.py` | `69 passed, 1229 deselected`; each of the three mutation tests passed twice |
+| The 19 test files that read `docs/` or the scripts, and `tests/test_memory.py`, on SQLite | 481 passed, 1 skipped (`tests/test_postgres.py`, which needs PostgreSQL) |
+| `scripts\run-lint.bat` | the same three results as at the baseline |
+| Housekeeping | 0 findings |
+| gitleaks 8.30.1 on `docs` and on `apps/api` | no leaks found |
+| CI run 51801840033 (#219) on `74477ba`, the commit with the mutation tests | all ten jobs `success`: `test` 2,285 passed, 39 skipped; `test-py311` 2,285 passed, 39 skipped; `postgres-tests` 1,254 passed; `postgres-suite` 2,327 passed, 1 skipped |
 
 ### Local and CI results side by side
 
@@ -246,12 +260,11 @@ decisions*), `docs/UPSTREAMS.md` (*Claims register*), `docs/DECISIONS.md`, ADR 0
 
 ### Blocks the MVP-4 exit
 
-**None for the exit as R-125 A words it:** its three criteria have tests that passed on the baseline on SQLite and
-PostgreSQL. **One point can block it, and only the Admin can settle it:** ADR 0011's wording of criterion 2 also asks
-for mutation tests, and none is in the repository (2f). If the hand mutations are not enough, the declaration waits for
-a small slice that adds such a test.
+**None.** The three criteria have tests that passed on SQLite and PostgreSQL: all on the baseline, except the mutation
+tests of 2f, which passed on this branch. 2f was the one open point; the Admin decided it with option B of R-162
+(2026-12-25), and the tests are in this pull request.
 
-Items the Admin may also want to treat as blocking (Claude Code does not decide this):
+Named to the Admin with the evidence as possible further blocks; none was made a condition of the declaration (R-162):
 - No live mail provider, although the specification names one ("then one authorized live provider").
 - Hindsight and Laya, both named by the specification, are not installed.
 - The restart evidence is of the API process, not of the host.
@@ -293,7 +306,7 @@ Items the Admin may also want to treat as blocking (Claude Code does not decide 
 
 | Before | Owed by the Admin | Decision |
 |---|---|---|
-| The MVP-4 declaration | Decide R-162, including whether 2f must be a committed test first | R-162 |
+| The MVP-4 declaration | Decided (R-162, option B); it takes effect when the Admin merges pull request #98 with all ten checks passed | R-162 |
 | Slice 14c, the live mailbox | The app registration and consent; a dedicated synthetic test mailbox; where the token is stored; the provider's terms read; the real hosts it may reach; authorisation of the exact mailbox and scopes; for real use, two real account admins | R-131, R-130, R-157 |
 | Slice 15, the WeKnora spike | The AGPL-3.0 judgement (ParadeDB, EbookLib); approval of the exact image list, after Claude Code re-pins WeKnora | R-139, R-16 |
 | Slice 16, the Hindsight evaluation | Authorised image pulls and an embedding model; Ollama cloud features off if Ollama is used | R-132, R-25, R-27 |
@@ -309,6 +322,10 @@ Items the Admin may also want to treat as blocking (Claude Code does not decide 
 
 - A small slice for the screens of slice 11's two actions (Admin, 2026-12-17: not part of slice 12).
 - Connecting the rules router to a channel (R-145).
+- A committed mutation test for the order of the gates before the router. ADR 0011's slice 5 asks for "mutation tests
+  reorder the gates and are caught"; that was done by hand only (R-145, pull request #73: 35 of 35 caught, four of them
+  reordering the gates). The committed test `test_routing.py::test_the_gates_run_in_their_order_and_the_first_refusal_decides`
+  checks the order itself, but no committed test changes it and requires a failure.
 - Whether marking a person as a trained auditor needs an approval (Admin, 2026-12-24: to decide later).
 - Microsoft Graph as a second mail provider (R-157: a later slice).
 - For slice 14c: the 5,000-message limit of a first sync, the `.example` limits for one test mailbox, and the approved
