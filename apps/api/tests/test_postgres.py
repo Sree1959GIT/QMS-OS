@@ -2222,7 +2222,8 @@ from test_mailbox_scopes import (  # noqa: E402,F401
 
 # Memory banks (MVP-4 slice 8; R-132 A, R-148): the DB-backed tests on PostgreSQL (K1 to K4, another bank refused
 # with no content, the shared bank written only after a review, excluded classes, correction, expiry and restore
-# keeping every version, the formal answer, the record and the CHECK and unique constraints).
+# keeping every version, the formal answer, the record and the CHECK and unique constraints; the mutations of the bank
+# check caught by K1 and K4).
 from test_memory import (  # noqa: E402,F401
     mbx,
     test_a_formal_answer_never_cites_memory,
@@ -2240,6 +2241,9 @@ from test_memory import (  # noqa: E402,F401
     test_k3_a_raw_mail_body_is_refused_by_rule,
     test_k3_an_unverified_transcript_is_refused_and_a_confirmed_one_is_kept,
     test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review,
+    test_mutation_letting_any_named_bank_through_is_caught_by_k1,
+    test_mutation_letting_the_shared_bank_be_written_directly_is_caught_by_k4,
+    test_mutation_the_store_ignoring_the_bank_is_caught_by_k1,
     test_no_agent_or_channel_principal_uses_a_memory_route,
     test_only_the_person_corrects_expires_or_restores,
     test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review,

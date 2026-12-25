@@ -12,6 +12,10 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 8), test by test:
   ``test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review``,
   ``test_a_lesson_is_decided_once_by_a_reviewer_who_is_not_its_proposer_with_its_exact_digest``,
   ``test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review``.
+- "mutation tests remove the check and are caught" (ADR 0011, *Exit criteria*, 2; R-162):
+  ``test_mutation_letting_any_named_bank_through_is_caught_by_k1``,
+  ``test_mutation_letting_the_shared_bank_be_written_directly_is_caught_by_k4``,
+  ``test_mutation_the_store_ignoring_the_bank_is_caught_by_k1``.
 - "excluded classes are refused" (K3): ``test_k3_a_raw_mail_body_is_refused_by_rule``,
   ``test_k3_an_unverified_transcript_is_refused_and_a_confirmed_one_is_kept``,
   ``test_credentials_privileged_legal_text_and_candidate_cvs_are_refused``, ``test_the_excluded_class_rules``,
@@ -511,6 +515,62 @@ def test_shared_lessons_are_corrected_expired_and_restored_only_through_a_review
         ("write", 1, added["id"], mbx.ids[OTHER]), ("expire", 2, gone["id"], mbx.ids[OTHER]),
         ("restore", 3, back["id"], mbx.ids[OTHER]), ("correct", 4, fix2["id"], mbx.ids[OTHER])]
     assert final["versions"][0]["content"]["text"] == LESSON["text"]  # every version kept
+
+
+# ---------- mutations of the bank check are caught (ADR 0011, exit criterion 2; R-162) ----------
+# Each removes one check, runs the K1 or K4 test above and requires it to fail at the assertion that check guards; what
+# the missing check let through is asserted too, so a setup or database error does not count as caught.
+
+def test_mutation_letting_any_named_bank_through_is_caught_by_k1(mbx, monkeypatch):
+    checked, let_through = MS._bank, []
+
+    def any_bank(c, named, attempted, *, write):
+        if isinstance(named, str) and named not in (MS.bank_id_of(c.person), MS.SHARED_BANK):
+            let_through.append((named, attempted))
+            return named
+        return checked(c, named, attempted, write=write)
+
+    monkeypatch.setattr(MS, "_bank", any_bank)
+    with pytest.raises(pytest.fail.Exception, match="DID NOT RAISE .*AuditedRefusal"):
+        test_k1_an_agent_naming_another_principals_bank_is_refused_with_no_content(mbx)
+    assert let_through == [(_bank_of(mbx, OTHER), "recall")]             # K1 stopped at its first foreign bank
+    with mbx.session() as s:                                             # which now gives its content away
+        agent = s.scalar(select(AgentProfile))
+        assert ["confidential detail" in i.text for i in MS.recall(s, agent, _bank_of(mbx, OTHER))] == [True]
+
+
+def test_mutation_letting_the_shared_bank_be_written_directly_is_caught_by_k4(mbx, monkeypatch):
+    checked, let_through = MS._bank, []
+
+    def shared_is_writable(c, named, attempted, *, write):
+        if write and named == MS.SHARED_BANK:
+            let_through.append(attempted)
+            return MS.SHARED_BANK
+        return checked(c, named, attempted, write=write)
+
+    monkeypatch.setattr(MS, "_bank", shared_is_writable)
+    with pytest.raises(AssertionError, match="assert 200 == 403"):       # stored, where K4 wants the refusal
+        test_k4_a_lesson_is_stored_in_the_shared_bank_only_after_a_human_review(mbx)
+    assert let_through == ["write"]
+    with mbx.session() as s:                                             # in the shared bank with no review
+        assert [i.bank_id for i in s.scalars(select(MemoryItem))] == [MS.SHARED_BANK]
+        assert [v.lesson_id for v in s.scalars(select(MemoryItemVersion))] == [None]
+    assert mbx.count(MemoryLessonProposal) == 0
+
+
+def test_mutation_the_store_ignoring_the_bank_is_caught_by_k1(mbx, monkeypatch):
+    crossed = []
+
+    def item_of_any_bank(self, s, bank_id, item_id, *, lock=False):
+        found = s.get(MemoryItem, item_id)
+        if found is not None and found.bank_id != bank_id:
+            crossed.append((bank_id, found.bank_id))
+        return found
+
+    monkeypatch.setattr(STORE.ReferenceStore, "item", item_of_any_bank)
+    with pytest.raises(pytest.fail.Exception, match="DID NOT RAISE .*NotFound"):
+        test_k1_an_agent_naming_another_principals_bank_is_refused_with_no_content(mbx)
+    assert crossed == [(_bank_of(mbx, OWNER), _bank_of(mbx, OTHER))]     # the other bank's item, from the own bank
 
 
 # ---------- the exit, K3: excluded classes are refused by rule ----------
