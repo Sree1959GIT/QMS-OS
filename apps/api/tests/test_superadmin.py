@@ -163,6 +163,27 @@ def test_the_claims_register_scans_the_mvp3_exit_document():
         assert any(claim in r for r in cited), claim
     assert len(cited) == 4
 
+
+def test_the_claims_register_scans_the_mvp4_exit_document():
+    """R-162 (Proposed; MVP-4 slice 17): MVP4-EXIT.md is a claim source like MVP3-EXIT.md; its WeKnora, Hermes,
+    Hindsight and Telegram statements are restatements of C-100, C-104, C-106 and C-110, so those rows cite it."""
+    from qms_superadmin import claims_register
+    tree = ast.parse((PKG / "claims_register.py").read_text(encoding="utf-8"))
+    files = next(n.value for n in ast.walk(tree)
+                 if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "FILES" for t in n.targets))
+    assert "MVP4-EXIT.md" in {v.value for v in files.values}
+    lines, _ = claims_register.build(REPO / "docs")
+    assert "`MVP4-EXIT.md`" in " ".join(lines[:9])
+    rows = {line.split(" | ")[0]: line for line in lines if line.startswith("| C-")}
+    cited = [r for r in rows.values() if "`MVP4-EXIT.md:" in r]
+    for claim in ("WeKnora model defaults; retrieval and ACL features",
+                  "Hermes skills, `skills.write_approval`, Telegram gateway",
+                  "Hindsight embedding defaults, Hermes plugin, `bank_id_template`",
+                  "Telegram Bot API terms; voice notes as files; outbound-only polling"):
+        assert any(claim in r for r in cited), claim
+    assert len(cited) == 4
+
+
 def test_scripts_make_no_network_calls_and_write_no_files():
     forbidden = ("socket", "urllib", "http.client", "requests", "httpx", ".write_text(", ".write_bytes(",
                  "open(", "mkdir(")

@@ -23,7 +23,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "U": "UPSTREAMS.md", "D": "DECISIONS.md", "H": "HANDOFF.md", "B": "BENCHMARK-PLAN.md",
         "A3": "adr/0003-auth-dev-identity.md", "A5": "adr/0005-provider-contract-and-egress.md", "L": "LOCAL-RUNTIME.md",
         "R": "ROADMAP.md", "X": "MVP1-EXIT.md", "DM": "DEMO.md", "X2": "MVP2-EXIT.md",
-        "X3": "MVP3-EXIT.md",
+        "X3": "MVP3-EXIT.md", "X4": "MVP4-EXIT.md",
     }
     TEXT = {k: (docs_dir / v).read_text(encoding="utf-8").splitlines() for k, v in FILES.items()}
     # the register itself is not a claim source: search UPSTREAMS only above it
@@ -248,7 +248,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
     add(refs(("U", "| A27 | WeKnora")), "Services and images in WeKnora's `docker-compose.yml`", V,
         "`docker-compose.yml` at the tag, read 2026-10-07; which are optional profiles read 2026-12-10", "slice 3b; MVP-2")
     add(refs(("U", "| A27 | WeKnora"), ("X2", "WeKnora's retrieval and ACL features are not verified (C-100)"),
-              ("X3", "WeKnora's retrieval and ACL features are still not verified (C-100)")),
+              ("X3", "WeKnora's retrieval and ACL features are still not verified (C-100)"),
+              ("X4", "WeKnora's retrieval and ACL features are not verified after MVP-4 either (C-100)")),
         "WeKnora model defaults; retrieval and ACL features", N,
         "not researched (R-28: no Tier C claim for its own sake)", "slice 3b; MVP-2")
     add(refs(("U", "| Component (as stated) |")), "WeKnora's third-party notices and `licenses/` files", V,
@@ -259,12 +260,14 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "(the other profiles' images not verified)", "MVP-2 slice 8")
     add(refs(("U", "| A28 | Hermes agent")), "Hermes agent `v2026.9.24` (commit `f97608f1`) is licensed MIT", V,
         "`LICENSE` at the tag, read 2026-10-07", "MVP-2")
-    add(refs(("U", "| A28 | Hermes agent"), ("X2", "and the Hermes Telegram gateway are not verified (C-104)")),
+    add(refs(("U", "| A28 | Hermes agent"), ("X2", "and the Hermes Telegram gateway are not verified (C-104)"),
+              ("X4", "Hermes skills and its gateway are not verified (C-104)")),
         "Hermes skills, `skills.write_approval`, Telegram gateway", N,
         "not researched (R-28)", "MVP-2")
     add(refs(("U", "| A10 | Hindsight")), "Hindsight `v0.10.2` (commit `5fc4ce20`) is licensed MIT; README image `:latest`", V,
         "`LICENSE` and README at the tag, read 2026-10-07", "MVP-4")
-    add(refs(("U", "| A10 | Hindsight")), "Hindsight embedding defaults, Hermes plugin, `bank_id_template`", N,
+    add(refs(("U", "| A10 | Hindsight"), ("X4", "Its bank separation is not verified (C-106)")),
+        "Hindsight embedding defaults, Hermes plugin, `bank_id_template`", N,
         "not researched (R-28)", "MVP-4")
     add(refs(("U", "| — | edge-tts")), "edge-tts `7.2.8` is LGPL-3.0 (one MIT file)", V, "`LICENSE` at the tag, read 2026-10-07",
         "only if an admin enables it (R-20)")
@@ -275,7 +278,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "Digital-Secretary version, licence and modules", V,
         "`LICENSE`, `pyproject.toml` and `antidote/channels/` at `7cf6701e`, read 2026-12-11 (R-114)",
         "MVP-3 slice 6")
-    add(refs(("U", "| A20 | Telegram Bot API |"), ("X3", "outbound-only polling are not verified (C-110)")),
+    add(refs(("U", "| A20 | Telegram Bot API |"), ("X3", "outbound-only polling are not verified (C-110)"),
+              ("X4", "voice notes and polling are not verified (C-110)")),
         "Telegram Bot API terms; voice notes as files; outbound-only polling", N,
         "not researched (R-28)", "MVP-2 (text simulator), MVP-3")
 
@@ -420,7 +424,8 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "",
         "Every statement in `docs/` (this file, `ROADMAP.md`, `DECISIONS.md`, `HANDOFF.md`, `BENCHMARK-PLAN.md`, `adr/`,",
         "`LOCAL-RUNTIME.md`, `MVP1-EXIT.md` and `DEMO.md` (both since 2026-10-22), `MVP2-EXIT.md` (since 2026-12-10,",
-        "R-102), `MVP3-EXIT.md` (since 2026-12-12, R-124); there is no README) that asserts a",
+        "R-102), `MVP3-EXIT.md` (since 2026-12-12, R-124), `MVP4-EXIT.md` (since 2026-12-25, R-162); there is no README)",
+        "that asserts a",
         "feature, capability, licence, version or behaviour of an",
         "upstream or service, at the line where it stands (regenerated with `qms_superadmin claims-register`; R-28).",
         "about QMS OS's own code are covered by its tests and are not listed. **Verified** names the source already in the",
