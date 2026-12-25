@@ -19,9 +19,11 @@ import pytest
 from connection_support import CHIEF, CONFIG, IT, OTHER2, Connections, set_clock, set_up
 from gmail_fake import FakeGmail, error
 from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from test_mail_sync import FORBIDDEN_QMS, MAILBOX, MINE, OWNER, _imports, _sha, make_ms
 
 from qms_os.connectors import gate
+from qms_os.connectors import service as CS
 from qms_os.mail import fixtures as F
 from qms_os.mail import gmail as G
 from qms_os.mail import provider as MP
@@ -178,8 +180,9 @@ def test_the_approval_must_name_this_provider_and_this_mailbox(gm, changes):
     assert gm.fake.requests == []
 
 
-@pytest.mark.parametrize("field, value", [("mode", "live"), ("scopes", ["gmail.readonly", "gmail.modify"])])
-def test_the_approval_must_name_this_mode_and_exactly_this_scope(gm, monkeypatch, field, value):
+@pytest.mark.parametrize("field, value", [("mode", "live"), ("scopes", ["gmail.readonly", "gmail.modify"]),
+                                          ("provider", "sim-mail")])
+def test_the_approval_must_name_this_mode_scope_and_provider_each_by_itself(gm, monkeypatch, field, value):
     """No proposal can say this (below); the check does not rely on it."""
     gm.approve()
     with gm.ms.session() as s:
@@ -188,6 +191,33 @@ def test_the_approval_must_name_this_mode_and_exactly_this_scope(gm, monkeypatch
         monkeypatch.setattr(gate, "usable", lambda _s, _c, **_k: v)
         assert gate.refusal(s, gm.provider.spec, MAILBOX) == gate.DIFFERS
         s.rollback()
+
+
+@pytest.mark.parametrize("provider_id", ["gmail", "sim-mail"])
+def test_a_provider_that_calls_itself_simulated_still_needs_an_approval(gm, provider_id):
+    """Not possible through the registry (below); the sync does not rely on it."""
+    gm.deliver("inquiry")
+    gm.provider.spec = ProviderSpec(provider_id, "gmail.readonly", EgressClass.LOCAL, IntegrationMode.SIMULATED)
+    sid = gm.ms.activate()
+    gm.sync(sid, 503)
+    assert gm.reason() == gate.NOT_IN_USE
+    assert gm.ms.as_(OWNER).get(STATUS).json()["mail_provider"]["status"] == "not_approved"
+    assert gm.fake.requests == []
+
+
+def test_a_database_error_is_not_taken_for_somebody_changing_the_approval(gm, monkeypatch):
+    class Lost(Exception):
+        sqlstate = "08006"                                           # the connection to the database failed
+
+    def fails(*_a, **_k):
+        raise OperationalError("SELECT", {}, Lost())
+    with gm.ms.session() as s:
+        monkeypatch.setattr(s, "scalar", fails)
+        with pytest.raises(OperationalError):
+            gate.refusal(s, gm.provider.spec, MAILBOX, hold=True)
+        Lost.sqlstate = "55P03"                                      # somebody else holds the row
+        with pytest.raises(CS.Busy):
+            gate.refusal(s, gm.provider.spec, MAILBOX, hold=True)
 
 
 def test_the_approval_does_not_replace_the_owners_scope(gm):
@@ -606,12 +636,14 @@ def _raw(value) -> dict:
 @pytest.mark.parametrize("raw, reason", [
     (None, "undecodable_original"), (7, "undecodable_original"), ("", "undecodable_original"),
     ("%%%", "undecodable_original"), ("AAAAA", "undecodable_original"),
+    ("%" + base64.urlsafe_b64encode(F.message("inquiry")).decode(), "undecodable_original"),
     ("A" * (2 * G.MAX_RAW_BYTES), "too_large"),
     (base64.urlsafe_b64encode(b"x\r\n" * 400_000).decode(), "too_large"),              # the parser's own limit
     (base64.urlsafe_b64encode(F.message("inquiry") + b"\0").decode(), "nul_byte"),
     (base64.urlsafe_b64encode(F.message("inquiry").replace(b".example", b".test")).decode(), "not_synthetic"),
     (base64.urlsafe_b64encode(b"no header at all").decode(), None),
-], ids=["none", "number", "empty", "no base64", "cut off", "over the answer's limit", "over the parser's limit", "nul",
+], ids=["none", "number", "empty", "no base64", "cut off", "stray character",
+        "over the answer's limit", "over the parser's limit", "nul",
         "real domain", "no header"])
 def test_a_broken_message_is_recorded_once_and_the_others_still_come(ready, raw, reason):
     ready.deliver("encoded")
@@ -728,7 +760,9 @@ def test_the_registry_takes_the_gmail_adapter_in_mode_test_only_and_nothing_offe
     assert MP.MailProviderRegistry([gm.provider]).provider() is gm.provider
     for spec in (ProviderSpec("gmail", "gmail.readonly", EgressClass.LOCAL, IntegrationMode.LIVE),
                  ProviderSpec("gmail", "gmail.readonly", EgressClass.THIRD_PARTY_CLOUD, IntegrationMode.TEST),
-                 ProviderSpec("gmail", "gmail.modify", EgressClass.LOCAL, IntegrationMode.TEST)):
+                 ProviderSpec("gmail", "gmail.modify", EgressClass.LOCAL, IntegrationMode.TEST),
+                 ProviderSpec("gmail", "gmail.readonly", EgressClass.LOCAL, IntegrationMode.SIMULATED),
+                 ProviderSpec("sim-mail", "gmail.readonly", EgressClass.LOCAL, IntegrationMode.SIMULATED)):
         p = G.GmailProvider(gm.fake.base_url)
         p.spec = spec
         with pytest.raises(ProviderConfigError, match="only the simulated"):

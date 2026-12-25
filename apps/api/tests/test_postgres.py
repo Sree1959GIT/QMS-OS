@@ -854,6 +854,8 @@ def test_the_approval_a_page_stands_on_does_not_change_before_the_page_is_commit
             s.commit()
 
     def held(*a, hold=False, **k):
+        if threads:                                          # page 1 is committed: let the revocation finish first
+            threads[0].join(timeout=30)
         answer = refusal(*a, hold=hold, **k)
         if hold and not threads:
             threads.append(threading.Thread(target=revoke))
@@ -2095,6 +2097,7 @@ from test_gmail_adapter import (  # noqa: E402,F401
     test_a_page_token_reaches_the_service_exactly_as_it_was_given,
     test_a_page_with_nothing_to_report_does_not_end_the_listing,
     test_a_proposal_names_gmail_with_its_read_only_scope_and_synthetic_addresses_only,
+    test_a_provider_that_calls_itself_simulated_still_needs_an_approval,
     test_a_renamed_label_counts_with_its_new_name,
     test_a_scope_must_cover_every_place_a_message_is_in,
     test_a_service_that_answers_for_another_mailbox_is_refused_before_anything_is_listed,
@@ -2117,7 +2120,7 @@ from test_gmail_adapter import (  # noqa: E402,F401
     test_only_the_five_reads_are_sent_without_a_credential_or_a_word_about_the_caller,
     test_pages_commit_one_by_one_and_a_broken_off_sync_goes_on_from_the_last_one,
     test_the_approval_does_not_replace_the_owners_scope,
-    test_the_approval_must_name_this_mode_and_exactly_this_scope,
+    test_the_approval_must_name_this_mode_scope_and_provider_each_by_itself,
     test_the_approval_must_name_this_provider_and_this_mailbox,
     test_the_first_sync_lists_the_mailbox_and_the_next_ones_ask_for_changes_only,
     test_the_mailbox_is_checked_again_for_every_page,

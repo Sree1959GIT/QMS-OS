@@ -65,6 +65,7 @@ from ..mail.provider import (
     Page,
     ProviderMalformed,
     ProviderUnavailable,
+    needs_connection,
 )
 from ..models import EvidenceObject, MailboxScope, MailSyncBatch, MailSyncCursor, MailSyncMessage, User
 from ..providers.contract import IntegrationMode
@@ -245,8 +246,8 @@ def _still_active(s: Session, owner: User, scope_id: int) -> MailboxScope:
 
 
 def _connected(s: Session, provider: MailProvider, owner: User, scope: MailboxScope, *, hold: bool = False) -> None:
-    """A provider that is not simulated is used only through an approved connection that is in use now (R-161)."""
-    if provider.spec.integration_mode is IntegrationMode.SIMULATED:
+    """Every provider but the fixture one is used only through an approved connection that is in use now (R-161)."""
+    if not needs_connection(provider):
         return
     reason = gate.refusal(s, provider.spec, scope.mailbox_ref, hold=hold)
     if reason is not None:
@@ -362,7 +363,7 @@ def provider_status(s: Session, registry: MailProviderRegistry, store: EvidenceS
     if p is None:
         prov: dict = {"status": NOT_CONFIGURED}
     else:
-        allowed = p.spec.integration_mode is IntegrationMode.SIMULATED or gate.refusal(s, p.spec, mailbox) is None
+        allowed = not needs_connection(p) or gate.refusal(s, p.spec, mailbox) is None
         prov = {"status": NOT_APPROVED if not allowed else UP if p.health() else DOWN,
                 "provider_id": p.spec.provider_id, "provider_version": p.version,
                 "integration_mode": p.spec.integration_mode.value}

@@ -43,6 +43,8 @@ SIMULATED_MAIL_VERSION = "fixture-mailbox/1"
 MAIL_READ = "mail-read"
 GMAIL_ID = "gmail"
 READ_SCOPES = {SIMULATED_MAIL_ID: MAIL_READ, GMAIL_ID: "gmail.readonly"}       # each provider's one, read-only scope
+SIMULATED_MAIL = ProviderSpec(SIMULATED_MAIL_ID, MAIL_READ, EgressClass.LOCAL, IntegrationMode.SIMULATED)
+GMAIL_TEST = ProviderSpec(GMAIL_ID, READ_SCOPES[GMAIL_ID], EgressClass.LOCAL, IntegrationMode.TEST)
 FAULTS_ENV = "QMS_SIMULATED_MAIL_FAULTS"
 FAULT_OUTAGE = "outage"
 _STALL = re.compile(r"stall-after-([0-9]{1,2})")
@@ -187,7 +189,7 @@ class SimulatedMailProvider:
 
     def __init__(self, *, outage: bool = False, stall_after: int | None = None, page_size: int = PAGE_SIZE,
                  changes: tuple[Change, ...] = FIXTURE_CHANGES):
-        self.spec = ProviderSpec(SIMULATED_MAIL_ID, MAIL_READ, EgressClass.LOCAL, IntegrationMode.SIMULATED)
+        self.spec = SIMULATED_MAIL
         self.outage = outage
         self.stall_after = stall_after
         self.page_size = page_size
@@ -288,7 +290,10 @@ def faults(mode, env: Mapping[str, str] | None) -> tuple[bool, int | None]:
     return outage, stall
 
 
-GMAIL_TEST = ProviderSpec(GMAIL_ID, READ_SCOPES[GMAIL_ID], EgressClass.LOCAL, IntegrationMode.TEST)
+def needs_connection(p: MailProvider) -> bool:
+    """Whether a provider may be used only through an approved connection (R-161): every one but the fixture provider,
+    known by its whole spec, so another provider that calls itself ``simulated`` is no exception."""
+    return p.spec != SIMULATED_MAIL
 
 
 class MailProviderRegistry:
@@ -298,7 +303,7 @@ class MailProviderRegistry:
     def __init__(self, providers=()):
         self._by_id: dict[str, MailProvider] = {}
         for p in providers:
-            if p.spec.integration_mode is not IntegrationMode.SIMULATED and p.spec != GMAIL_TEST:
+            if p.spec not in (SIMULATED_MAIL, GMAIL_TEST):
                 raise ProviderConfigError(
                     f"mail provider {p.spec.provider_id!r} is {p.spec.integration_mode.value}: only the simulated "
                     "fixture provider and the Gmail adapter against a local fake exist before slice 14c (R-131, "
