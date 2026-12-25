@@ -310,12 +310,16 @@ def test_the_first_sync_lists_the_mailbox_and_the_next_ones_ask_for_changes_only
             status["cursor"]) == ("test", "up", 3, "held")
 
 
-def test_what_arrives_during_the_first_listing_comes_with_the_next_sync(ready):
+@pytest.mark.parametrize("size", [50, 1])
+def test_what_arrives_during_the_first_listing_comes_with_the_next_sync(ready, size):
+    """Also what arrives between two pages: the cursor is the history id from before the first one."""
+    ready.paged(size)
     listing = ready.provider.full_listing
 
     def busy(mailbox, token):
         page = listing(mailbox, token)
-        ready.deliver("encoded")
+        if token is None:
+            ready.deliver("encoded")
         return page
     ready.provider.full_listing = busy
     assert ready.sync(ready.sid)["stored"] == 2
@@ -418,6 +422,30 @@ def test_deleted_messages_are_not_fetched_and_what_was_stored_stays(ready):
     body = ready.sync(ready.sid)
     assert (body["seen"], body["stored"]) == (0, 0) and ready.records() == before
     assert ready.ms.count(EvidenceObject) == 2 and len(ready.fake.fetched()) == 2
+
+
+@pytest.mark.parametrize("label", ["TRASH", "SPAM", "DRAFT", "CHAT"])
+def test_a_change_to_a_message_in_the_bin_in_spam_a_draft_or_a_chat_is_never_reported(ready, label):
+    ready.sync(ready.sid)
+    ready.fake.deliver("m-1", F.message("encoded"), "INBOX", label)
+    body = ready.sync(ready.sid)
+    assert (body["seen"], body["out_of_scope"]) == (0, 0) and "m-1" not in ready.records()
+    assert len(ready.fake.fetched()) == 2
+
+
+def test_only_a_message_of_the_page_just_listed_can_be_fetched(ready):
+    mail = ready.provider
+    with pytest.raises(MP.MessageUnavailable):
+        mail.fetch(MAILBOX, "m-inquiry", "1")
+    assert ready.fake.requests == []
+    assert "m-inquiry" in [c.message_id for c in mail.full_listing(MAILBOX, None).changes]
+    assert mail.fetch(MAILBOX, "m-inquiry", "1") == F.message("inquiry")
+    with pytest.raises(MP.MessageUnavailable):
+        mail.fetch(MAILBOX, "m-inquiry", "2")
+    mail.changes(MAILBOX, f"gh1.{ready.fake.hid}")                   # another page, without it
+    with pytest.raises(MP.MessageUnavailable):
+        mail.fetch(MAILBOX, "m-inquiry", "1")
+    assert len(ready.fake.fetched()) == 1
 
 
 def _at_the_listing(gm, then) -> None:
@@ -557,6 +585,14 @@ def test_a_wrong_answer_anywhere_stops_the_sync_once_and_keeps_what_was_committe
     assert ready.sync(ready.sid)["stored"] == 1
 
 
+@pytest.mark.parametrize("status", [201, 204, 301, 302, 307])
+def test_only_http_200_is_an_answer_even_when_the_rest_looks_right(ready, status):
+    ready.fake.answer = lambda path, query: (status, json.dumps(ready.fake._read(path, query)).encode())
+    with pytest.raises(MP.ProviderMalformed):
+        ready.provider.changes(MAILBOX, "gh1.100")
+    assert ready.fake.paths() == ["profile"]                         # and it is not followed
+
+
 def test_an_outage_is_shown_and_a_dropped_connection_is_an_outage(ready):
     ready.fake.answer = lambda path, query: error(503)
     ready.sync(ready.sid, 503)
@@ -570,11 +606,11 @@ def test_an_outage_is_shown_and_a_dropped_connection_is_an_outage(ready):
         ready.provider.changes(MAILBOX, "gh1.1")
 
 
-def _with(name: str, value):
-    """The usual answer with one field changed (``None``: left out)."""
+def _with(name: str, value, **more):
+    """The usual answer with one field changed (``None``: left out), and ``more`` that has to fit it."""
     def change(gm, path, query):
         body = gm.fake._read(path, query)
-        body = {k: v for k, v in body.items() if k != name} if value is None else body | {name: value}
+        body = {k: v for k, v in body.items() if k != name} if value is None else body | {name: value} | more
         return 200, json.dumps(body).encode()
     return change
 
@@ -583,8 +619,9 @@ def _with(name: str, value):
     ("profile", _with("historyId", None)), ("profile", _with("historyId", 5)),
     ("history", _with("history", {})), ("history", _with("history", [7])),
     ("history", _with("history", [{"id": "1"}])),                    # not after the one asked for
-    ("history", _with("history", [{"id": "999", "messagesAdded": [{"message": {"id": "../profile"}}]}])),
-    ("history", _with("history", [{"id": "999", "messagesAdded": [{}]}])),
+    ("history", _with("history", [{"id": "999", "messagesAdded": [{"message": {"id": "../profile"}}]}],
+                      historyId="999")),
+    ("history", _with("history", [{"id": "999", "messagesAdded": [{}]}], historyId="999")),
     ("history", _with("historyId", None)), ("history", _with("historyId", "1")),
     ("history", _with("nextPageToken", 7)),
     ("labels", _with("labels", ["INBOX"])), ("labels", _with("labels", [{"name": "x"}])),
@@ -599,7 +636,8 @@ def test_an_answer_of_the_wrong_shape_keeps_nothing(ready, where, change):
 
     def answer(path, query):
         count["profile"] += path == "profile"
-        return change(ready, path, query) if path == where and (path != "profile" or count["profile"] == 2) else None
+        mine = path == where and query.get("format") != "raw" and (path != "profile" or count["profile"] == 2)
+        return change(ready, path, query) if mine else None
     ready.fake.answer = answer
     ready.sync(ready.sid, 502)
     assert ready.reason() == "provider_malformed" and ready.ms.state() == before
@@ -636,7 +674,7 @@ def _raw(value) -> dict:
 @pytest.mark.parametrize("raw, reason", [
     (None, "undecodable_original"), (7, "undecodable_original"), ("", "undecodable_original"),
     ("%%%", "undecodable_original"), ("AAAAA", "undecodable_original"),
-    ("%" + base64.urlsafe_b64encode(F.message("inquiry")).decode(), "undecodable_original"),
+    ("%%%%" + base64.urlsafe_b64encode(F.message("inquiry")).decode(), "undecodable_original"),
     ("A" * (2 * G.MAX_RAW_BYTES), "too_large"),
     (base64.urlsafe_b64encode(b"x\r\n" * 400_000).decode(), "too_large"),              # the parser's own limit
     (base64.urlsafe_b64encode(F.message("inquiry") + b"\0").decode(), "nul_byte"),

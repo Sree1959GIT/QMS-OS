@@ -166,7 +166,22 @@ Each item says how it was verified.
 
   - Found by a test and fixed: a page of a full listing in which every message was a draft, binned or gone ended the
     listing, so later pages were never read. It now counts as a page like any other.
-  - Checks: in progress; not every check has run on this branch yet (see the next session).
+  - Local checks (2026-12-25): whole SQLite suite, 77 files: 2,278 passed, 39 skipped (they need PostgreSQL), 3 errors
+    before a test could start, because Windows had run out of local connections (error 10055). Repeated: the two files
+    `test_gmail_adapter.py` (175) and `test_workflow_changes.py` (40) passed at once; `test_record_lists.py`, which this
+    slice does not touch, had the same error, then one failure whose message was not kept, then passed twice (46). The
+    pull request's checks are the clean run. The Gmail tests open one connection per read, so do not run several copies
+    at once.
+    Component tests 252; browser tests 20; ruff, mypy, tsc, eslint, build, licences, image digests, gitleaks
+    (`apps/api`, `docs`) and housekeeping clean; `pnpm audit --audit-level high` passes (2 moderate findings). The whole
+    suite on PostgreSQL runs in the pull request's checks only; the races ran here too.
+  - Hand mutations: 64 on SQLite, all caught, 8 of them only after tests were added or made stricter; 2 on PostgreSQL,
+    both caught. A first run did not count: 14 copies at once used up the local connections, and unrelated failures
+    looked like catches.
+  - Found by reviewing the diff and fixed: whether a sync needs an approval was read from the mode a provider states
+    about itself. Now only the exact fixture provider is exempt
+    (`test_a_provider_that_calls_itself_simulated_still_needs_an_approval`). The first run of the pull request's checks
+    failed on one race test that left open which side went first; its order is now fixed.
   - Not done: slice 14c; a setting that offers the adapter; e-mail reminders. One open choice is in R-161.
 - **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, not merged; R-160 Proposed; mode `test`, synthetic data only; not an exit item.** Approval
   of technical connections up the reporting line (R-155, R-156, OC-1 to OC-7; the Admin's points (a) to (e) of

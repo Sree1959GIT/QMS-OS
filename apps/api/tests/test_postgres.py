@@ -887,7 +887,16 @@ def test_a_page_never_waits_for_a_change_of_the_approval_and_is_not_kept(request
         return fetch(*a)
     box.provider.fetch = while_somebody_revokes
     try:
-        assert "being changed" in box.sync(box.sid, 409)["detail"]
+        answers: list = []
+        page = threading.Thread(target=lambda: answers.append(box.ms.sync(box.sid)))
+        page.start()
+        page.join(timeout=20)
+        waited = page.is_alive()
+        if waited:
+            other.rollback()                                     # let it go on, so that the test ends
+            page.join(timeout=30)
+        assert not waited, "the page waited for the change of the approval"
+        assert answers[0].status_code == 409 and "being changed" in answers[0].json()["detail"]
         assert box.records() == {}
         getattr(other, ends)()
     finally:
@@ -2088,6 +2097,7 @@ from test_gmail_adapter import (  # noqa: E402,F401
     gm,
     ready,
     test_a_broken_message_is_recorded_once_and_the_others_still_come,
+    test_a_change_to_a_message_in_the_bin_in_spam_a_draft_or_a_chat_is_never_reported,
     test_a_label_change_can_bring_an_unread_message_into_the_scope,
     test_a_label_change_is_no_new_revision_and_moves_nothing,
     test_a_label_the_list_of_labels_does_not_name_is_a_place_nobody_covers,
