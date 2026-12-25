@@ -2,10 +2,10 @@
 
 - Status: **Accepted** (Admin, 2026-12-24, via pull request #93), with R-154 to R-157 in `docs/DECISIONS.md`. Proposed
   by Claude Code on 2026-12-23, at the Admin's direction. The Admin answered OC-1 to OC-7 below with option A of each
-  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b and 13c are built and merged; slices 14a (R-160,
-  Accepted, Admin, 2026-12-25) and 14b (R-161, Proposed) are built, not merged. Each slice starts only on the Admin's word.
+  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b, 13c and 14a are built and merged; slice
+  14b is built, not merged (R-161, Accepted, Admin, 2026-12-25). Each slice starts only on the Admin's word.
 - **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them,
-  that is until its pull request is merged.
+  that is until its pull request is merged. **That was on 2026-12-25** (pull request #96, `941ad13`).
 - Related: `docs/DECISIONS.md` R-3, R-25, R-30, R-31, R-39 to R-42, R-56, R-57, R-101, R-127, R-128, R-130, R-131,
   R-142, R-143, R-153; `docs/adr/0003-auth-dev-identity.md`; `docs/adr/0011-mvp4-mail-memory-capa-and-drafts.md`
   (e) and (f); `docs/SPECIFICATION.md` section 3 (line 51: staff directory with title and absence/delegates; line 53:
@@ -404,8 +404,9 @@ approver later comes to stand under the proposer, but that person can neither co
 | Operator | `python -m qms_os.connectors record` writes down steps that ran out |
 | Screens | *Connectors* and *Waiting for me*; the time zone on *Time limits and holidays* |
 
-**Slice 14b as built (2026-12-24).** What was chosen while building is in R-161 (Proposed), each point marked *detail* or
-*open choice*. No migration and no new route.
+**Slice 14b as built (2026-12-24).** What was chosen while building is in R-161 (Accepted, Admin, 2026-12-25, via
+pull request #97). The Admin decided its open choice as built: a scope must cover every place of a message with several
+labels. No migration and no new route.
 
 | Area | Change |
 |---|---|

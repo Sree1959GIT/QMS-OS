@@ -9,7 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `caa1a8f` (pull request #95 merged 2026-12-24 15:54:30 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `941ad13` (pull request #96 merged 2026-12-25 04:59:35 UTC, read with `gh pr view
+  96`: MVP-4 slice 14a, approval of technical connections up the reporting line; **R-160 Accepted with it** (Admin,
+  2026-12-25; the commit's title still says Proposed); head `6fedd34`, whose tree is the same as `941ad13`'s;
+  squash-merged; the pull request's CI run 51726707705, all ten checks `pass`; `main` run 51728396384 on `941ad13`
+  `success` with `gh run view`, all ten jobs, `postgres-tests` 11 min 13 s, `postgres-suite` 12 min 48 s),
+  on top of `caa1a8f` (pull request #95 merged 2026-12-24 15:54:30 UTC, read with `gh pr view
   95`: MVP-4 slice 13c, IT and quality powers split; **R-159 Accepted with it** (Admin, 2026-12-24); head `a755b5d`,
   whose tree is the same as `caa1a8f`'s; squash-merged; the pull request's CI run 51615125414, all ten checks `pass`;
   `main` run 51619248382 on `caa1a8f` `success` with `gh run view`, all ten jobs, `postgres-tests` 6 min 20 s,
@@ -111,10 +116,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice14a` from `caa1a8f`: MVP-4 slice 14a, approval of technical connections up the
-  reporting line, **built, not merged** (R-160, Accepted, Admin, 2026-12-25; ADR 0012; pull request #96); and branch `feat/mvp4-slice14b`
-  from it: slice 14b, the Gmail adapter against a local fake, **built, not merged** (R-161, Proposed; a draft pull
-  request that contains 14a). Results under *Verified state*; both wait for the Admin.
+  progress: branch `feat/mvp4-slice14b`: MVP-4 slice 14b, the Gmail adapter against a local fake, **built, not
+  merged** (R-161, Accepted, Admin, 2026-12-25; ADR 0012); results under *Verified state*. `main` at `941ad13` is merged
+  into it, so pull request #97 shows slice 14b only; it waits for the Admin to merge it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -143,7 +147,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 14b (2026-12-24): built on `feat/mvp4-slice14b` from slice 14a's branch, not merged; R-161 Proposed; mode `test`, against a local fake only; not an exit item.**
+- **MVP-4 slice 14b (2026-12-24): built on `feat/mvp4-slice14b`, pull request #97, not merged; R-161 Accepted (Admin, 2026-12-25); mode `test`, against a local fake only; not an exit item.**
   The Gmail adapter (R-157), and the approval a sync needs (R-155). No live mailbox, no credential, no call to Google.
   - Built: `qms_os/mail/gmail.py` (`GmailProvider`: `GET` only, `127.0.0.1` only, no credential; no setting offers it);
     `qms_os/connectors/gate.py` (may this provider be used for this mailbox now); `services/mail_sync.py` asks it before
@@ -182,8 +186,9 @@ Each item says how it was verified.
     about itself. Now only the exact fixture provider is exempt
     (`test_a_provider_that_calls_itself_simulated_still_needs_an_approval`). The first run of the pull request's checks
     failed on one race test that left open which side went first; its order is now fixed.
-  - Not done: slice 14c; a setting that offers the adapter; e-mail reminders. One open choice is in R-161.
-- **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, pull request #96, not merged; R-160 Accepted (Admin, 2026-12-25); mode `test`, synthetic data only; not an exit item.** Approval
+  - Not done: slice 14c; a setting that offers the adapter; e-mail reminders. The open choice in R-161 is
+    decided as built (Admin, 2026-12-25).
+- **MVP-4 slice 14a (2026-12-24): merged as `941ad13` (pull request #96); R-160 Accepted (Admin, 2026-12-25); mode `test`, synthetic data only; not an exit item.** Approval
   of technical connections up the reporting line (R-155, R-156, OC-1 to OC-7; the Admin's points (a) to (e) of
   2026-12-24).
   - Built: `qms_os/connectors/authority.py` (who may decide, the walk up the line, lapse, void and pause, worked out from
@@ -376,7 +381,7 @@ Each item says how it was verified.
   - **Slice 14 must decide, before any live use (R-153):** (1) a time limit for an approval; (2) what happens to an
     approval when the admin who approved it loses the role; (3) what happens to a proposal when its proposer loses the
     role before it is approved (today it can still be approved). Answered by R-155 and R-156
-    (Accepted, Admin, 2026-12-24; ADR 0012), in the code from slice 14a; until then R-130 and R-153 stay in force.
+    (Accepted, Admin, 2026-12-24; ADR 0012), in the code since slice 14a (`941ad13`).
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2612,8 +2617,8 @@ Each item says how it was verified.
   each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
   use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
 - **Organisation structure, approval of technical connections and Gmail (ADR 0012, R-154 to R-157): all Accepted
-  (Admin, 2026-12-24, via pull request #93), nothing built.** R-155 and R-156 answer the three points above and change
-  parts of R-130 and R-153, which **stay in force in the code until slice 14a replaces them**. The Admin answered the
+  (Admin, 2026-12-24, via pull request #93).** Slices 13b, 13c and 14a are merged, 14b is built. R-155 and
+  R-156 answer the three points above and change parts of R-130 and R-153, which stayed in force in the code until slice 14a was merged (2026-12-25). The Admin answered the
   ADR's seven choices with **option A of each**, with two additions: each organisation sets its own working week and
   holidays (OC-5), and a holder may confirm a deputy's approval before the deputy's term ends (OC-7). The choices: OC-1
   a proposer with nobody above; OC-2 who may change the structure; OC-3 splitting IT and quality powers in the Admin
@@ -2633,8 +2638,8 @@ Each item says how it was verified.
   connection into use; what happens to the connection in use when a newer version is approved; an approver who later
   comes to stand under the proposer. A limit was added on acceptance: resetting an approver's sign-in account also
   pauses the connections that stand on their approval.
-- **Slice 14b (R-161, Proposed, 2026-12-24): one open choice waits for the Admin:** whether a mailbox scope must cover all
-  places of a message with several Gmail labels (built, the safest way) or only one of them.
+- **Slice 14b (R-161, Accepted, Admin, 2026-12-25): its open choice is decided as built:** a mailbox scope must cover
+  all places of a message with several Gmail labels, not only one of them.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2796,10 +2801,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
 38. Done: pull request #95 merged (`caa1a8f`; MVP-4 slice 13c, IT and quality powers split; R-159 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-39. Slice 14a (approval of technical connections): built on `feat/mvp4-slice14a`; R-160 Accepted (Admin,
-   2026-12-25); pull request #96 waits for the Admin to merge it.
-40. Slice 14b (Gmail adapter against a local fake): built on `feat/mvp4-slice14b`, which contains 14a; R-161 waits for the
-   Admin's decision. Merge 14a's pull request first. Slice 14c waits for what the Admin owes (R-131).
+39. Done: pull request #96 merged (`941ad13`; MVP-4 slice 14a, approval of technical connections; R-160 Accepted, Admin,
+   2026-12-25), mode `test`, not an exit item; results under *Verified state*.
+40. Slice 14b (Gmail adapter against a local fake): built on `feat/mvp4-slice14b`; R-161 Accepted (Admin,
+   2026-12-25); pull request #97 waits for the Admin to merge it. Slice 14c waits for what the Admin owes (R-131).
 
 ## Binding design decisions
 
