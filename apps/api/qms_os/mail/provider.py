@@ -18,8 +18,9 @@ purpose it can (tests and the demo server only):
 - **stall**: ``stall_after`` makes the fetch after that many fetches block, so a server process can be stopped in
   the middle of a sync (the restart test, R-119).
 
-The mail provider registry refuses every provider that is not ``simulated``: a live provider is slice 14 (R-131),
-after dual control (R-130) and every item the Admin owes for it.
+The mail provider registry takes the simulated provider and, since slice 14b, the Gmail adapter in mode ``test``, which
+talks to a local fake only (``mail/gmail.py``; R-157, R-161). A live provider is slice 14c (R-131), after an approval up
+the reporting line (R-155) and every item the Admin owes for it.
 
 ``QMS_SIMULATED_MAIL_FAULTS`` (R-143), read once when a demo or test server starts: ``outage`` and/or
 ``stall-after-N`` (N from 0 to 99), comma-separated; any other value, or the variable set in operational mode, is a
@@ -40,6 +41,10 @@ from . import fixtures as F
 SIMULATED_MAIL_ID = "sim-mail"
 SIMULATED_MAIL_VERSION = "fixture-mailbox/1"
 MAIL_READ = "mail-read"
+GMAIL_ID = "gmail"
+READ_SCOPES = {SIMULATED_MAIL_ID: MAIL_READ, GMAIL_ID: "gmail.readonly"}       # each provider's one, read-only scope
+SIMULATED_MAIL = ProviderSpec(SIMULATED_MAIL_ID, MAIL_READ, EgressClass.LOCAL, IntegrationMode.SIMULATED)
+GMAIL_TEST = ProviderSpec(GMAIL_ID, READ_SCOPES[GMAIL_ID], EgressClass.LOCAL, IntegrationMode.TEST)
 FAULTS_ENV = "QMS_SIMULATED_MAIL_FAULTS"
 FAULT_OUTAGE = "outage"
 _STALL = re.compile(r"stall-after-([0-9]{1,2})")
@@ -50,23 +55,59 @@ _PAGE = re.compile(r"fxp1\.([0-9]{1,6})")
 
 
 class ProviderUnavailable(Exception):
-    """The provider is down (an outage): nothing was listed or fetched."""
+    """The provider is down (an outage): nothing was listed or fetched. ``reason`` is what a sync records."""
+    reason = "provider_unavailable"
+
+
+class RateLimited(ProviderUnavailable):
+    """The provider asks to wait; nothing is retried by itself."""
+    reason = "provider_rate_limited"
+
+
+class AccessDenied(ProviderUnavailable):
+    """The provider refuses access, for example because the consent was withdrawn."""
+    reason = "provider_denied"
+
+
+class ProviderMalformed(Exception):
+    """The provider answered something the adapter does not accept."""
+    reason = "provider_malformed"
+
+
+class WrongMailbox(ProviderMalformed):
+    """The provider answers for another mailbox than the one asked for."""
+    reason = "provider_other_mailbox"
 
 
 class CursorExpired(Exception):
     """The cursor can no longer be used; the caller must list the whole mailbox again."""
 
 
+class NoCursor(CursorExpired):
+    """There is no cursor yet and this provider cannot start without one: the first sync lists the whole mailbox."""
+
+
 class MessageUnavailable(Exception):
     """The provider has no such message id and revision."""
 
 
+class MessageBroken(Exception):
+    """The provider has the message, but not in a form that can be read, now or later; ``reason`` is recorded."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class Change:
-    """One message revision in one folder, as the provider reports it. No content: the bytes are fetched apart."""
+    """One message revision in one folder, as the provider reports it. No content: the bytes are fetched apart.
+    ``also_in`` names the other places the message is in, for a provider whose messages can be in several at once: a
+    scope must cover them all (R-161)."""
     message_id: str
     revision: str
     folder: str
+    also_in: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -148,7 +189,7 @@ class SimulatedMailProvider:
 
     def __init__(self, *, outage: bool = False, stall_after: int | None = None, page_size: int = PAGE_SIZE,
                  changes: tuple[Change, ...] = FIXTURE_CHANGES):
-        self.spec = ProviderSpec(SIMULATED_MAIL_ID, MAIL_READ, EgressClass.LOCAL, IntegrationMode.SIMULATED)
+        self.spec = SIMULATED_MAIL
         self.outage = outage
         self.stall_after = stall_after
         self.page_size = page_size
@@ -249,16 +290,24 @@ def faults(mode, env: Mapping[str, str] | None) -> tuple[bool, int | None]:
     return outage, stall
 
 
+def needs_connection(p: MailProvider) -> bool:
+    """Whether a provider may be used only through an approved connection (R-161): every one but the fixture provider,
+    known by its whole spec, so another provider that calls itself ``simulated`` is no exception."""
+    return p.spec != SIMULATED_MAIL
+
+
 class MailProviderRegistry:
-    """At most one mail provider in use, and only a ``simulated`` one (R-128 A; a live one is slice 14, R-131)."""
+    """At most one mail provider in use: the ``simulated`` one (R-128 A), or the Gmail adapter in mode ``test``, which
+    reaches this computer only (R-161). A live one is slice 14c (R-131)."""
 
     def __init__(self, providers=()):
         self._by_id: dict[str, MailProvider] = {}
         for p in providers:
-            if p.spec.integration_mode is not IntegrationMode.SIMULATED:
+            if p.spec not in (SIMULATED_MAIL, GMAIL_TEST):
                 raise ProviderConfigError(
                     f"mail provider {p.spec.provider_id!r} is {p.spec.integration_mode.value}: only the simulated "
-                    "fixture mail provider exists before slice 14 (R-128 A, R-130, R-131)")
+                    "fixture provider and the Gmail adapter against a local fake exist before slice 14c (R-131, "
+                    "R-161)")
             if p.spec.provider_id in self._by_id:
                 raise ProviderConfigError(f"mail provider {p.spec.provider_id!r} registered twice")
             self._by_id[p.spec.provider_id] = p
@@ -272,7 +321,7 @@ class MailProviderRegistry:
 
 def default_mail_registry(mode, env: Mapping[str, str] | None = None) -> MailProviderRegistry:
     """The simulated fixture provider in demo and test mode, with the faults ``env`` asks for (R-143); none in
-    operational mode, so every sync is refused."""
+    operational mode, so every sync is refused. No setting offers the Gmail adapter (R-161)."""
     from ..policy import Mode
     outage, stall = faults(mode, env)
     if mode in (Mode.DEMO, Mode.TEST):

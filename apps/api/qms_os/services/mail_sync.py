@@ -1,8 +1,14 @@
-"""Mail sync, cursors and replay (MVP-4 slice 3; ADR 0011 (c), cases M1 to M3; R-128 A, R-143). Mode ``simulated``.
+"""Mail sync, cursors and replay (MVP-4 slice 3; ADR 0011 (c), cases M1 to M3; R-128 A, R-143). Mode ``simulated``, or
+``test`` with the Gmail adapter against a local fake (slice 14b; R-157, R-161).
 
 The owner of an **active** mailbox scope (R-127 A, R-142: granted with step-up and opted into with step-up) syncs
-that scope's mailbox from the one mail provider in use (only the ``simulated`` fixture provider exists,
-``qms_os.mail.provider``). Nothing else starts a sync: no agent, no schedule, no mail.
+that scope's mailbox from the one mail provider in use (``qms_os.mail.provider``: the ``simulated`` fixture provider, or
+``qms_os.mail.gmail``). Nothing else starts a sync: no agent, no schedule, no mail.
+
+**A provider that is not simulated needs an approved connection** (R-155, R-161): the approval in use must name exactly
+this provider, mode, scope and mailbox. That is asked before anything is asked of the provider, before every page, and
+again when the page commits, with the approval held until then (``connectors/gate.py``). Without it the sync is refused
+(503, audited); the cursor stays, so the first sync after a pause goes on from there.
 
 The rules (R-128 A; the choices ADR 0011 leaves open are R-143):
 - **One page, one transaction.** Each provider page is applied and committed on its own: the originals it stores,
@@ -21,8 +27,9 @@ The rules (R-128 A; the choices ADR 0011 leaves open are R-143):
   page commits with the new one. ``mail.sync.cursor_expired`` and, when the listing completes,
   ``mail.sync.reconciled`` (with what was added and what was already present) are recorded (case M3).
 - **Scope.** Only changes in folders the scope covers are fetched; others are counted as ``out_of_scope`` and
-  nothing of them is stored. The scope is checked again before every page: a revoked or withdrawn scope stops the
-  sync. A key already recorded in another folder is a ``conflict``: counted and audited, nothing moved or changed.
+  nothing of them is stored. A message in several places at once (Gmail's labels) must have them all covered (R-161).
+  The scope is checked again before every page: a revoked or withdrawn scope stops the sync. A key already
+  recorded in another folder is a ``conflict``: counted and audited, nothing moved or changed.
 - **Refusals.** A message the parser or the synthetic-only rule refuses (R-141) is recorded once as ``refused`` with
   its reason and never stored; the cursor moves past it. A provider that is down, a missing evidence store or a
   malformed change stops the sync with an audited refusal (503 or 502); pages already committed stay.
@@ -42,6 +49,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..connectors import gate
 from ..evidence import service as EV
 from ..evidence.contract import MAIL, EvidenceStore
 from ..evidence.local import sha256_of
@@ -51,22 +59,28 @@ from ..mail.provider import (
     CursorExpired,
     MailProvider,
     MailProviderRegistry,
+    MessageBroken,
     MessageUnavailable,
+    NoCursor,
     Page,
+    ProviderMalformed,
     ProviderUnavailable,
+    needs_connection,
 )
 from ..models import EvidenceObject, MailboxScope, MailSyncBatch, MailSyncCursor, MailSyncMessage, User
+from ..providers.contract import IntegrationMode
 from ..timeutil import utcnow
 from . import mail_proposals as PR
 from . import mailbox as MB
 from .access import LEVELS
 from .common import AuditedRefusal, NotFound, ServiceError, log
 
-INTEGRATION_MODE = "simulated"
+INTEGRATION_MODE = IntegrationMode.SIMULATED.value                      # while no provider is configured
 CLASSIFICATION = "internal"            # R-143: every synced original; its owner is the mailbox owner
 MAX_BATCHES = 100
 REFUSAL_REASONS = ("provider_not_configured", "store_not_configured", "provider_unavailable", "provider_malformed",
-                   "message_unavailable")
+                   "message_unavailable", "provider_rate_limited", "provider_denied", "provider_other_mailbox",
+                   gate.NOT_IN_USE, gate.DIFFERS)
 STORE_REASON = "stored_with_other_metadata"
 _ID = re.compile(r"[\x21-\x7e]{1,256}")                # printable ASCII, no space: a provider's opaque id
 _REVISION = re.compile(r"[\x21-\x7e]{1,128}")
@@ -118,8 +132,8 @@ def _cursor_row(s: Session, provider_id: str, scope_id: int) -> MailSyncCursor |
 
 def _check_change(c: Change) -> bool:
     return (isinstance(c, Change) and isinstance(c.message_id, str) and isinstance(c.revision, str)
-            and isinstance(c.folder, str) and _ID.fullmatch(c.message_id) is not None
-            and _REVISION.fullmatch(c.revision) is not None and _folder_ok(c.folder))
+            and isinstance(c.also_in, tuple) and _ID.fullmatch(c.message_id) is not None
+            and _REVISION.fullmatch(c.revision) is not None and all(_folder_ok(f) for f in (c.folder, *c.also_in)))
 
 
 def _folder_ok(name: str) -> bool:
@@ -157,7 +171,7 @@ def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User
     proposals = 0
     for c in changes:
         batch.seen += 1
-        if not MB.covers(scope, scope.mailbox_ref, c.folder):
+        if not all(MB.covers(scope, scope.mailbox_ref, f) for f in (c.folder, *c.also_in)):
             batch.out_of_scope += 1
             continue
         existing = s.scalar(select(MailSyncMessage).where(
@@ -171,14 +185,20 @@ def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User
             else:
                 batch.already_present += 1
             continue
+        sha: str | None
+        reason: str | None
+        parsed: ParsedMail | None
         try:
             raw = provider.fetch(scope.mailbox_ref, c.message_id, c.revision)
         except MessageUnavailable:
             raise _refuse(502, "the mail provider could not give a message it listed; nothing of this page is kept",
                           owner, scope, "message_unavailable") from None
-        if not isinstance(raw, bytes):
-            raise _refuse(502, "the mail provider gave a malformed message", owner, scope, "provider_malformed")
-        sha, reason, parsed = _store(s, store, scope, raw)
+        except MessageBroken as e:                # it will not get better: recorded once, and the cursor moves on
+            sha, reason, parsed = None, e.reason, None
+        else:
+            if not isinstance(raw, bytes):
+                raise _refuse(502, "the mail provider gave a malformed message", owner, scope, "provider_malformed")
+            sha, reason, parsed = _store(s, store, scope, raw)
         row = MailSyncMessage(provider_id=pid, mailbox_ref=scope.mailbox_ref, provider_message_id=c.message_id,
                               revision=c.revision, folder=c.folder, batch_id=batch.id)
         if sha is None:
@@ -225,6 +245,16 @@ def _still_active(s: Session, owner: User, scope_id: int) -> MailboxScope:
     return scope
 
 
+def _connected(s: Session, provider: MailProvider, owner: User, scope: MailboxScope, *, hold: bool = False) -> None:
+    """Every provider but the fixture one is used only through an approved connection that is in use now (R-161)."""
+    if not needs_connection(provider):
+        return
+    reason = gate.refusal(s, provider.spec, scope.mailbox_ref, hold=hold)
+    if reason is not None:
+        raise _refuse(503, "the connection to this mailbox has no approval in use; nothing is fetched until it has",
+                      owner, scope, reason)
+
+
 def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry, owner, scope_id,
          *, max_batches: int = MAX_BATCHES) -> dict:
     """Sync one active scope of the caller's own mailbox until the provider has no more changes (or ``max_batches``
@@ -235,6 +265,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
         raise _refuse(503, "no mail provider is configured", owner, scope, "provider_not_configured")
     if store is None:
         raise _refuse(503, "no evidence store is configured", owner, scope, "store_not_configured")
+    _connected(s, provider, owner, scope)                        # before anything is asked of the provider
     if not provider.health():
         raise _refuse(503, "the mail provider is unavailable; nothing was synced", owner, scope,
                       "provider_unavailable")
@@ -246,6 +277,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
         owner = s.get(User, owner_id)
         assert owner is not None
         scope = _own_active_scope(s, owner, sid)                 # re-checked before every page
+        _connected(s, provider, owner, scope)
         cursor = _cursor_row(s, pid, sid)
         before = cursor.cursor if cursor is not None else None
         try:
@@ -253,22 +285,25 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
                 page: Page = provider.full_listing(scope.mailbox_ref, page_token)
             else:
                 page = provider.changes(scope.mailbox_ref, before)
-        except CursorExpired:
+        except CursorExpired as e:
             if full:
                 raise _refuse(502, "the mail provider refused its own page token", owner, scope,
                               "provider_malformed") from None
-            log(s, owner, "mail.sync.cursor_expired", "mailbox_scope", sid, provider_id=pid)
+            if not isinstance(e, NoCursor):
+                log(s, owner, "mail.sync.cursor_expired", "mailbox_scope", sid, provider_id=pid)
             s.commit()
             full, page_token = True, None
             continue
-        except ProviderUnavailable:
+        except ProviderUnavailable as e:
             raise _refuse(503, "the mail provider is unavailable; committed pages are kept", owner, scope,
-                          "provider_unavailable") from None
+                          e.reason) from None
+        except ProviderMalformed as e:
+            raise _refuse(502, "the mail provider gave a malformed page", owner, scope, e.reason) from None
         if not isinstance(page, Page) or not all(_check_change(c) for c in page.changes) \
                 or (page.cursor is not None and not (isinstance(page.cursor, str) and 0 < len(page.cursor) <= 512)):
             raise _refuse(502, "the mail provider gave a malformed page", owner, scope, "provider_malformed")
         new_cursor = page.cursor if page.cursor is not None else before
-        if not page.changes and new_cursor == before and not (full and page.next_page is None):
+        if not page.changes and new_cursor == before and not full:
             break                                                # nothing new: no batch row, no cursor change
         batch = MailSyncBatch(provider_id=pid, scope_id=sid, started_by_id=owner_id, kind="full" if full else "delta",
                               cursor_before=before, cursor_after=new_cursor, seen=0, stored=0, already_present=0,
@@ -278,10 +313,13 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             s.flush()
             try:
                 proposed = _apply(s, store, provider, owner, scope, batch, page.changes)
-            except ProviderUnavailable:
+            except ProviderUnavailable as e:
                 raise _refuse(503, "the mail provider stopped answering; this page is not kept, committed pages "
-                              "are", owner, scope, "provider_unavailable") from None
+                              "are", owner, scope, e.reason) from None
+            except ProviderMalformed as e:
+                raise _refuse(502, "the mail provider gave a malformed message", owner, scope, e.reason) from None
             _still_active(s, owner, sid)                         # checked again just before the page commits
+            _connected(s, provider, owner, scope, hold=True)
             _advance(s, cursor, pid, scope, new_cursor)
             if full:
                 reconcile["added"] += batch.stored
@@ -300,7 +338,8 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             if page_token is None:
                 full = False
         more = page.more
-    return {"scope_id": sid, "provider_id": pid, "integration_mode": INTEGRATION_MODE, "batches": totals.batches,
+    return {"scope_id": sid, "provider_id": pid, "integration_mode": provider.spec.integration_mode.value,
+            "batches": totals.batches,
             "kinds": totals.kinds, "seen": totals.seen, "stored": totals.stored,
             "already_present": totals.already_present, "refused": totals.refused, "conflicts": totals.conflicts,
             "out_of_scope": totals.out_of_scope, "proposals": totals.proposals,
@@ -309,22 +348,28 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
 
 # ---------- status ----------
 
-UP, DOWN, NOT_CONFIGURED = "up", "down", "not_configured"
+UP, DOWN, NOT_CONFIGURED, NOT_APPROVED = "up", "down", "not_configured", "not_approved"
 OK, DEGRADED = "ok", "degraded"
 SYNC_REFUSED = "sync_refused"
 
 
-def provider_status(registry: MailProviderRegistry, store: EvidenceStore | None) -> dict:
+def provider_status(s: Session, registry: MailProviderRegistry, store: EvidenceStore | None,
+                    mailbox: str | None = None) -> dict:
     """The degraded state (specification journey 6): whether the mail provider is up, down or not configured and
-    whether the evidence store is configured, read when asked; providers and states only, nothing of any mailbox."""
+    whether the evidence store is configured, read when asked; providers and states only, nothing of any mailbox. A
+    provider that needs an approved connection (for this ``mailbox``, if one is given) and has none is
+    ``not_approved``, and is not asked anything."""
     p = registry.provider()
     if p is None:
         prov: dict = {"status": NOT_CONFIGURED}
     else:
-        prov = {"status": UP if p.health() else DOWN, "provider_id": p.spec.provider_id, "provider_version": p.version,
+        allowed = not needs_connection(p) or gate.refusal(s, p.spec, mailbox) is None
+        prov = {"status": NOT_APPROVED if not allowed else UP if p.health() else DOWN,
+                "provider_id": p.spec.provider_id, "provider_version": p.version,
                 "integration_mode": p.spec.integration_mode.value}
     effects = [SYNC_REFUSED] if prov["status"] != UP or store is None else []
-    return {"integration_mode": INTEGRATION_MODE, "state": DEGRADED if effects else OK, "mail_provider": prov,
+    return {"integration_mode": prov.get("integration_mode", INTEGRATION_MODE),
+            "state": DEGRADED if effects else OK, "mail_provider": prov,
             "evidence_store": {"status": "configured" if store is not None else NOT_CONFIGURED}, "effects": effects}
 
 
@@ -332,7 +377,7 @@ def scope_status(s: Session, registry: MailProviderRegistry, store: EvidenceStor
     """What the owner sees of one active scope's sync: the provider's state, whether a cursor is held, and the
     committed batches' counts. No cursor value, subject, sender or text."""
     scope = _own_active_scope(s, owner, scope_id)
-    status = provider_status(registry, store)
+    status = provider_status(s, registry, store, scope.mailbox_ref)
     p = registry.provider()
     pid = p.spec.provider_id if p is not None else None
     cursor = _cursor_row(s, pid, scope.id) if pid else None

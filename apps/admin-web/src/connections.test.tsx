@@ -107,6 +107,25 @@ describe("connectors", () => {
     expect(unlisted(calls)).toEqual([]);
   });
 
+  it("asks for the read-only scope of the provider chosen, and says that Gmail is a fake", async () => {
+    const calls = admin({ latest_version: 0, versions: [] }, { [`POST ${ADMIN}/versions`]: ok(VERSION) });
+    render(<Connectors />);
+    const f = within(await screen.findByRole("form", { name: "Propose a connection" }));
+    const provider = f.getByLabelText<HTMLSelectElement>("Provider");
+    expect([provider.value, [...provider.options].map((o) => o.value)]).toEqual(["sim-mail", ["sim-mail", "gmail"]]);
+    type(provider, "gmail");
+    expect(f.getByText(/^Mode test, read-only \(scope gmail\.readonly\)\. Gmail is a fake on this computer/)).toBeTruthy();
+    type(f.getByLabelText("Mailbox"), "intake@fixture-org.example");
+    type(f.getByLabelText("Hosts it may reach"), "gmail-api.fixture-mail.example");
+    type(f.getByLabelText(/^Name of the secret/), "test-mail-secret");
+    fireEvent.click(f.getByRole("button", { name: "Propose" }));
+    await screen.findByText(/^Proposed\./);
+    expect(posts(calls).map((c) => c.body)).toEqual([{ position_id: 3, expected_version: 0, configuration: {
+      provider: "gmail", mode: "test", mailbox: "intake@fixture-org.example", scopes: ["gmail.readonly"],
+      egress_hosts: ["gmail-api.fixture-mail.example"], secret_ref: "test-mail-secret" } }]);
+    expect(unlisted(calls)).toEqual([]);
+  });
+
   it("offers no form without a position that may propose", async () => {
     admin({ my_positions: [] });
     render(<Connectors />);

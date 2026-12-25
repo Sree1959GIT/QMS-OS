@@ -1,4 +1,5 @@
-"""Mail sync routes (MVP-4 slice 3; ADR 0011 (c); R-128 A, R-143). Mode ``simulated``.
+"""Mail sync routes (MVP-4 slice 3; ADR 0011 (c); R-128 A, R-143). Mode ``simulated``, or ``test`` with the Gmail
+adapter against a local fake (slice 14b; R-161); the body names the mode.
 
 - ``POST /api/v1/mailbox-scopes/{id}/sync``: the owner of an active scope syncs its mailbox from the mail provider in
   use; page by page, each page committed with its cursor (``services/mail_sync.py``). Counts only in the body.
@@ -35,5 +36,5 @@ def sync_state(scope_id: int, request: Request, u: User = Depends(current_user),
 
 
 @status_router.get("/status")
-def provider_status(request: Request, _: User = Depends(current_user)):
-    return MS.provider_status(request.app.state.mail, request.app.state.evidence_store)
+def provider_status(request: Request, _: User = Depends(current_user), s: Session = DB_SESSION):
+    return MS.provider_status(s, request.app.state.mail, request.app.state.evidence_store)

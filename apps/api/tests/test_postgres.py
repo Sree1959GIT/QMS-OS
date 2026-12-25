@@ -829,6 +829,83 @@ def test_accounts_and_decisions_from_every_side_never_block_each_other(engine, m
     assert sum(x[1] == "approved" for x in _connector_statuses(maker)) <= 1
 
 
+# ---------- a page of mail and a change of the approval it stands on (MVP-4 slice 14b; R-161) ----------
+
+def test_the_approval_a_page_stands_on_does_not_change_before_the_page_is_committed(request, engine, monkeypatch):
+    """The page holds the approval when it commits; a revocation waits for it and then counts for the next page."""
+    import queue
+
+    from sqlalchemy import func
+
+    from qms_os.connectors import gate
+    from qms_os.connectors import service as CS
+    from qms_os.models import MailSyncMessage
+
+    box = request.getfixturevalue("ready")
+    pids: queue.Queue[int] = queue.Queue()
+    refusal, threads, stored = gate.refusal, [], []
+
+    def revoke() -> None:
+        with box.ms.session() as s:
+            s.info["actor_kind"] = "human"
+            pids.put(s.execute(text("SELECT pg_backend_pid()")).scalar())
+            CS.revoke(s, s.get(User, box.ms.users["it_head"]), "mail", 1)
+            stored.append(s.scalar(select(func.count()).select_from(MailSyncMessage)))
+            s.commit()
+
+    def held(*a, hold=False, **k):
+        if threads:                                          # page 1 is committed: let the revocation finish first
+            threads[0].join(timeout=30)
+        answer = refusal(*a, hold=hold, **k)
+        if hold and not threads:
+            threads.append(threading.Thread(target=revoke))
+            threads[0].start()
+            assert _wait_until_waiting_on_a_lock(engine, pids.get(timeout=10)), "the revocation did not wait"
+        return answer
+    monkeypatch.setattr(gate, "refusal", held)
+    box.paged(1)
+    box.sync(box.sid, 503)                                   # page 1 is kept, and page 2 is never asked for
+    threads[0].join(timeout=30)
+    assert not threads[0].is_alive() and stored == [1]
+    assert (box.reason(), len(box.records()), len(box.fake.fetched())) == (gate.NOT_IN_USE, 1, 1)
+
+
+@pytest.mark.parametrize("ends", ["commit", "rollback"])
+def test_a_page_never_waits_for_a_change_of_the_approval_and_is_not_kept(request, ends):
+    """The page may hold locks the change needs, so it gives way: 409, nothing kept, and the next sync decides."""
+    from qms_os.connectors import service as CS
+
+    box = request.getfixturevalue("ready")
+    other = box.ms.session()
+    other.info["actor_kind"] = "human"
+    fetch = box.provider.fetch
+
+    def while_somebody_revokes(*a):
+        if not other.in_transaction():
+            CS.revoke(other, other.get(User, box.ms.users["it_head"]), "mail", 1)
+            other.flush()
+        return fetch(*a)
+    box.provider.fetch = while_somebody_revokes
+    try:
+        answers: list = []
+        page = threading.Thread(target=lambda: answers.append(box.ms.sync(box.sid)))
+        page.start()
+        page.join(timeout=20)
+        waited = page.is_alive()
+        if waited:
+            other.rollback()                                     # let it go on, so that the test ends
+            page.join(timeout=30)
+        assert not waited, "the page waited for the change of the approval"
+        assert answers[0].status_code == 409 and "being changed" in answers[0].json()["detail"]
+        assert box.records() == {}
+        getattr(other, ends)()
+    finally:
+        other.close()
+    box.provider.fetch = fetch
+    box.sync(box.sid, 503 if ends == "commit" else 200)
+    assert len(box.records()) == (0 if ends == "commit" else 2)
+
+
 # ---------- two decisions on one case migration never both apply (R-61) ----------
 
 def test_concurrent_decisions_on_one_case_migration_apply_exactly_one(engine):
@@ -2012,6 +2089,54 @@ from test_drafts import (  # noqa: E402,F401
     test_the_message_fields_are_checked,
     test_the_service_lets_only_the_signed_in_person_approve_or_discard,
     test_the_simulated_sender_opens_no_network_connection,
+)
+
+# The Gmail adapter against a local fake, and the approval a sync needs (MVP-4 slice 14b; R-157, R-161): the DB-backed
+# tests on PostgreSQL. The approval held while a page commits is tested above.
+from test_gmail_adapter import (  # noqa: E402,F401
+    gm,
+    ready,
+    test_a_broken_message_is_recorded_once_and_the_others_still_come,
+    test_a_change_to_a_message_in_the_bin_in_spam_a_draft_or_a_chat_is_never_reported,
+    test_a_label_change_can_bring_an_unread_message_into_the_scope,
+    test_a_label_change_is_no_new_revision_and_moves_nothing,
+    test_a_label_the_list_of_labels_does_not_name_is_a_place_nobody_covers,
+    test_a_listing_without_an_end_stops_after_the_page_limit,
+    test_a_mail_that_asks_for_an_approval_changes_nothing_about_the_connection,
+    test_a_message_that_goes_away_or_moves_while_it_is_fetched_is_not_kept,
+    test_a_page_token_reaches_the_service_exactly_as_it_was_given,
+    test_a_page_with_nothing_to_report_does_not_end_the_listing,
+    test_a_proposal_names_gmail_with_its_read_only_scope_and_synthetic_addresses_only,
+    test_a_provider_that_calls_itself_simulated_still_needs_an_approval,
+    test_a_renamed_label_counts_with_its_new_name,
+    test_a_scope_must_cover_every_place_a_message_is_in,
+    test_a_service_that_answers_for_another_mailbox_is_refused_before_anything_is_listed,
+    test_a_sync_after_a_long_pause_lists_the_mailbox_again,
+    test_a_sync_after_a_pause_catches_up_from_where_it_stopped,
+    test_a_wrong_answer_anywhere_stops_the_sync_once_and_keeps_what_was_committed,
+    test_an_answer_of_the_wrong_shape_keeps_nothing,
+    test_an_approval_that_ends_before_the_next_page_stops_the_sync_there,
+    test_an_outage_is_shown_and_a_dropped_connection_is_an_outage,
+    test_another_message_in_place_of_the_one_asked_for_is_not_stored,
+    test_base64_without_padding_is_read_too,
+    test_deleted_messages_are_not_fetched_and_what_was_stored_stays,
+    test_each_page_asks_for_the_approval_before_it_asks_the_provider,
+    test_empty_pages_of_history_are_passed_over_but_not_for_ever,
+    test_every_connection_is_checked_to_be_local_before_anything_is_sent,
+    test_m1_a_message_reported_many_times_is_fetched_and_recorded_once,
+    test_m2_an_old_cursor_stores_nothing_twice,
+    test_m3_a_history_id_that_is_too_old_or_no_id_at_all_gives_a_full_sync,
+    test_no_text_of_a_message_or_an_error_gets_into_an_answer_a_log_or_the_audit_trail,
+    test_only_the_five_reads_are_sent_without_a_credential_or_a_word_about_the_caller,
+    test_pages_commit_one_by_one_and_a_broken_off_sync_goes_on_from_the_last_one,
+    test_the_approval_does_not_replace_the_owners_scope,
+    test_the_approval_must_name_this_mode_scope_and_provider_each_by_itself,
+    test_the_approval_must_name_this_provider_and_this_mailbox,
+    test_the_first_sync_lists_the_mailbox_and_the_next_ones_ask_for_changes_only,
+    test_the_mailbox_is_checked_again_for_every_page,
+    test_the_simulated_provider_still_needs_no_connection,
+    test_what_arrives_during_the_first_listing_comes_with_the_next_sync,
+    test_without_an_approval_in_use_nothing_is_even_asked,
 )
 
 # Mail originals in the evidence store (MVP-4 slice 1; R-126 A, R-141): the same tests on PostgreSQL (the replaced

@@ -421,7 +421,7 @@ def test_the_egress_hosts_are_one_to_five_distinct_names_and_their_order_does_no
 
 
 @pytest.mark.parametrize("change", [
-    {"provider": "graph"}, {"provider": "gmail"}, {"provider": "imap"}, {"provider": "sim-local"}, {"provider": None},
+    {"provider": "graph"}, {"provider": "Gmail"}, {"provider": "imap"}, {"provider": "sim-local"}, {"provider": None},
     {"mode": "live"}, {"mode": "simulated"}, {"mode": None},
     {"scopes": []}, {"scopes": ["mail-send"]}, {"scopes": ["mail-read", "mail-send"]}, {"scopes": "mail-read"},
     {"scopes": ["mail-read", "mail-read"]}, {"scopes": None},
@@ -433,6 +433,12 @@ def test_only_the_synthetic_mail_connector_read_only_in_mode_test_may_be_named(d
     (field, value), = change.items()
     needles = [value] if isinstance(value, str) and value not in ("live", "imap", "mail-read") else []
     assert _refusal_of(dcx, engine, caplog, config(**change), needles).startswith(field)
+
+
+@pytest.mark.parametrize("change", [{"provider": "gmail"}, {"scopes": ["gmail.readonly"]}])
+def test_each_provider_takes_its_own_read_only_scope_only(dcx, engine, caplog, change):
+    """``gmail`` since slice 14b (R-161); each half of its configuration alone is refused."""
+    assert _refusal_of(dcx, engine, caplog, config(**change), []).startswith("scopes")
 
 
 def test_the_configuration_has_exactly_its_fields_and_an_unknown_one_is_not_echoed(dcx, engine, caplog):
@@ -499,7 +505,9 @@ def test_the_module_imports_nothing_that_connects_and_only_its_routes_import_it(
     users = sorted(p.relative_to(package).as_posix() for p in package.rglob("*.py")
                    if any(n.startswith("qms_os.connectors") for n in _imports(p)))
     authority = {p for p in users if (package / p).read_text(encoding="utf-8").count("changing_rights(s)")}
-    assert users == sorted({"api/connector_routes.py", "connectors/__main__.py", "connectors/service.py"} | authority)
+    # since slice 14b the mail sync asks whether a connection may be used, through ``gate`` alone (R-161)
+    assert users == sorted({"api/connector_routes.py", "connectors/__main__.py", "connectors/service.py",
+                            "connectors/gate.py", "services/mail_sync.py"} | authority)
     assert authority == {"auth/service.py", "connectors/authority.py", "services/org.py", "structure/operator.py",
                          "structure/service.py"} - {"connectors/authority.py"}
     readers = sorted(p.relative_to(package).as_posix() for p in package.rglob("*.py")

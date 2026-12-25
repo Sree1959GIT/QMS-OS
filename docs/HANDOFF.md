@@ -9,7 +9,12 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `caa1a8f` (pull request #95 merged 2026-12-24 15:54:30 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `941ad13` (pull request #96 merged 2026-12-25 04:59:35 UTC, read with `gh pr view
+  96`: MVP-4 slice 14a, approval of technical connections up the reporting line; **R-160 Accepted with it** (Admin,
+  2026-12-25; the commit's title still says Proposed); head `6fedd34`, whose tree is the same as `941ad13`'s;
+  squash-merged; the pull request's CI run 51726707705, all ten checks `pass`; `main` run 51728396384 on `941ad13`
+  `success` with `gh run view`, all ten jobs, `postgres-tests` 11 min 13 s, `postgres-suite` 12 min 48 s),
+  on top of `caa1a8f` (pull request #95 merged 2026-12-24 15:54:30 UTC, read with `gh pr view
   95`: MVP-4 slice 13c, IT and quality powers split; **R-159 Accepted with it** (Admin, 2026-12-24); head `a755b5d`,
   whose tree is the same as `caa1a8f`'s; squash-merged; the pull request's CI run 51615125414, all ten checks `pass`;
   `main` run 51619248382 on `caa1a8f` `success` with `gh run view`, all ten jobs, `postgres-tests` 6 min 20 s,
@@ -111,9 +116,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-slice14a` from `caa1a8f`: MVP-4 slice 14a, approval of technical connections up the
-  reporting line, **built, not merged** (R-160, Accepted, Admin, 2026-12-25; ADR 0012); results under *Verified state*. Pull
-  request #96 waits for the Admin to merge it.
+  progress: branch `feat/mvp4-slice14b`: MVP-4 slice 14b, the Gmail adapter against a local fake, **built, not
+  merged** (R-161, Accepted, Admin, 2026-12-25; ADR 0012); results under *Verified state*. `main` at `941ad13` is merged
+  into it, so pull request #97 shows slice 14b only; it waits for the Admin to merge it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -142,7 +147,48 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, pull request #96, not merged; R-160 Accepted (Admin, 2026-12-25); mode `test`, synthetic data only; not an exit item.** Approval
+- **MVP-4 slice 14b (2026-12-24): built on `feat/mvp4-slice14b`, pull request #97, not merged; R-161 Accepted (Admin, 2026-12-25); mode `test`, against a local fake only; not an exit item.**
+  The Gmail adapter (R-157), and the approval a sync needs (R-155). No live mailbox, no credential, no call to Google.
+  - Built: `qms_os/mail/gmail.py` (`GmailProvider`: `GET` only, `127.0.0.1` only, no credential; no setting offers it);
+    `qms_os/connectors/gate.py` (may this provider be used for this mailbox now); `services/mail_sync.py` asks it before
+    the provider is contacted, before every page and at the commit; a proposal may name `gmail` with `gmail.readonly`;
+    the provider is chosen on the *Connectors* screen. The fake is `tests/gmail_fake.py`. No migration, no new route.
+  - What the Admin asked to be tested (`tests/test_gmail_adapter.py`, on SQLite and, imported by
+    `tests/test_postgres.py`, on PostgreSQL; the two races only there):
+
+    | Asked | Tests |
+    |---|---|
+    | Unapproved, paused, lapsed and revoked connectors | `test_without_an_approval_in_use_nothing_is_even_asked` (nine cases); `test_the_approval_must_name_this_provider_and_this_mailbox`; `test_an_approval_that_ends_before_the_next_page_stops_the_sync_there`; PostgreSQL: `test_the_approval_a_page_stands_on_does_not_change_before_the_page_is_committed`; `test_a_page_never_waits_for_a_change_of_the_approval_and_is_not_kept` |
+    | An expired history id gives a full sync | `test_m3_a_history_id_that_is_too_old_or_no_id_at_all_gives_a_full_sync` |
+    | Paging | `test_pages_commit_one_by_one_and_a_broken_off_sync_goes_on_from_the_last_one`; `test_a_page_with_nothing_to_report_does_not_end_the_listing`; `test_a_listing_without_an_end_stops_after_the_page_limit`; `test_empty_pages_of_history_are_passed_over_but_not_for_ever` |
+    | Duplicates | `test_m1_a_message_reported_many_times_is_fetched_and_recorded_once`; `test_m2_an_old_cursor_stores_nothing_twice` |
+    | Deletions | `test_deleted_messages_are_not_fetched_and_what_was_stored_stays`; `test_a_message_that_goes_away_or_moves_while_it_is_fetched_is_not_kept` |
+    | Rate limits | `test_a_wrong_answer_anywhere_stops_the_sync_once_and_keeps_what_was_committed` |
+    | Broken messages | `test_a_broken_message_is_recorded_once_and_the_others_still_come` |
+    | Resuming after a pause | `test_a_sync_after_a_pause_catches_up_from_where_it_stopped`; `test_a_sync_after_a_long_pause_lists_the_mailbox_again` |
+    | Labels, scopes and label changes | `test_a_scope_must_cover_every_place_a_message_is_in`; `test_a_label_change_is_no_new_revision_and_moves_nothing`; `test_a_label_change_can_bring_an_unread_message_into_the_scope` |
+
+  - Found by a test and fixed: a page of a full listing in which every message was a draft, binned or gone ended the
+    listing, so later pages were never read. It now counts as a page like any other.
+  - Local checks (2026-12-25): whole SQLite suite, 77 files: 2,278 passed, 39 skipped (they need PostgreSQL), 3 errors
+    before a test could start, because Windows had run out of local connections (error 10055). Repeated: the two files
+    `test_gmail_adapter.py` (175) and `test_workflow_changes.py` (40) passed at once; `test_record_lists.py`, which this
+    slice does not touch, had the same error, then one failure whose message was not kept, then passed twice (46). The
+    pull request's checks are the clean run. The Gmail tests open one connection per read, so do not run several copies
+    at once.
+    Component tests 252; browser tests 20; ruff, mypy, tsc, eslint, build, licences, image digests, gitleaks
+    (`apps/api`, `docs`) and housekeeping clean; `pnpm audit --audit-level high` passes (2 moderate findings). The whole
+    suite on PostgreSQL runs in the pull request's checks only; the races ran here too.
+  - Hand mutations: 64 on SQLite, all caught, 8 of them only after tests were added or made stricter; 2 on PostgreSQL,
+    both caught. A first run did not count: 14 copies at once used up the local connections, and unrelated failures
+    looked like catches.
+  - Found by reviewing the diff and fixed: whether a sync needs an approval was read from the mode a provider states
+    about itself. Now only the exact fixture provider is exempt
+    (`test_a_provider_that_calls_itself_simulated_still_needs_an_approval`). The first run of the pull request's checks
+    failed on one race test that left open which side went first; its order is now fixed.
+  - Not done: slice 14c; a setting that offers the adapter; e-mail reminders. The open choice in R-161 is
+    decided as built (Admin, 2026-12-25).
+- **MVP-4 slice 14a (2026-12-24): merged as `941ad13` (pull request #96); R-160 Accepted (Admin, 2026-12-25); mode `test`, synthetic data only; not an exit item.** Approval
   of technical connections up the reporting line (R-155, R-156, OC-1 to OC-7; the Admin's points (a) to (e) of
   2026-12-24).
   - Built: `qms_os/connectors/authority.py` (who may decide, the walk up the line, lapse, void and pause, worked out from
@@ -151,8 +197,8 @@ Each item says how it was verified.
     organisation in `structure/rules.py` and `structure/service.py`; `changing_rights` around every change of a role,
     active state, sign-in account or the structure; migration `d94e6a2b7f18`; two screens, *Connectors* and *Waiting for
     me*, and the time zone on *Time limits and holidays*. The account admins' approval route of slice 13 is gone.
-  - It connects nothing: the mail sync does not ask for an approval yet (slice 14b), and only `sim-mail` in mode `test`
-    can be named.
+  - It connects nothing: in this slice the mail sync does not ask for an approval, and only `sim-mail` in mode `test`
+    can be named (both change in slice 14b).
   - What the Admin asked to be tested (`tests/test_connection_approval.py`, on SQLite and, imported by
     `tests/test_postgres.py`, on PostgreSQL; the concurrent ones and the migration only in `tests/test_postgres.py`):
 
@@ -187,7 +233,7 @@ Each item says how it was verified.
     off with an error. Every version is now locked in one order
     (`test_every_change_of_a_right_locks_the_ended_versions_too`). The first run of the pull request's checks failed on
     five tests that listed the session's hints without the new one; they are updated.
-  - Not done: slices 14b and 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. The three open
+  - Not done: slice 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. The three open
     choices in R-160 are decided as built (Admin, 2026-12-25).
 - **MVP-4 slice 13c (2026-12-24): merged as `caa1a8f` (pull request #95); R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and
   quality powers (OC-3 A; the Admin's points (a) to (j), two answers and four accepted details; what was chosen while
@@ -335,7 +381,7 @@ Each item says how it was verified.
   - **Slice 14 must decide, before any live use (R-153):** (1) a time limit for an approval; (2) what happens to an
     approval when the admin who approved it loses the role; (3) what happens to a proposal when its proposer loses the
     role before it is approved (today it can still be approved). Answered by R-155 and R-156
-    (Accepted, Admin, 2026-12-24; ADR 0012), in the code from slice 14a; until then R-130 and R-153 stay in force.
+    (Accepted, Admin, 2026-12-24; ADR 0012), in the code since slice 14a (`941ad13`).
 
 - **MVP-4 slice 12 (2026-12-17, on `feat/mvp4-slice12` from `42db830`; merged as `e0baacf`, pull request #88,
   2026-12-17 13:52:17 UTC; R-152 Accepted with it (Admin, 2026-12-17); CI run 50048146510, all eight jobs `pass`;
@@ -2571,8 +2617,8 @@ Each item says how it was verified.
   each) and recorded, with the details, in **R-153 (Accepted, Admin, 2026-12-23)**. **Left to slice 14, before any live
   use:** a time limit for an approval; an approver who loses the role; a proposer who loses the role before approval.
 - **Organisation structure, approval of technical connections and Gmail (ADR 0012, R-154 to R-157): all Accepted
-  (Admin, 2026-12-24, via pull request #93), nothing built.** R-155 and R-156 answer the three points above and change
-  parts of R-130 and R-153, which **stay in force in the code until slice 14a replaces them**. The Admin answered the
+  (Admin, 2026-12-24, via pull request #93).** Slices 13b, 13c and 14a are merged, 14b is built. R-155 and
+  R-156 answer the three points above and change parts of R-130 and R-153, which stayed in force in the code until slice 14a was merged (2026-12-25). The Admin answered the
   ADR's seven choices with **option A of each**, with two additions: each organisation sets its own working week and
   holidays (OC-5), and a holder may confirm a deputy's approval before the deputy's term ends (OC-7). The choices: OC-1
   a proposer with nobody above; OC-2 who may change the structure; OC-3 splitting IT and quality powers in the Admin
@@ -2592,6 +2638,8 @@ Each item says how it was verified.
   connection into use; what happens to the connection in use when a newer version is approved; an approver who later
   comes to stand under the proposer. A limit was added on acceptance: resetting an approver's sign-in account also
   pauses the connections that stand on their approval.
+- **Slice 14b (R-161, Accepted, Admin, 2026-12-25): its open choice is decided as built:** a mailbox scope must cover
+  all places of a message with several Gmail labels, not only one of them.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2753,8 +2801,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
 38. Done: pull request #95 merged (`caa1a8f`; MVP-4 slice 13c, IT and quality powers split; R-159 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-39. Slice 14a (approval of technical connections): built on `feat/mvp4-slice14a`; R-160 Accepted (Admin,
-   2026-12-25); pull request #96 waits for the Admin to merge it.
+39. Done: pull request #96 merged (`941ad13`; MVP-4 slice 14a, approval of technical connections; R-160 Accepted, Admin,
+   2026-12-25), mode `test`, not an exit item; results under *Verified state*.
+40. Slice 14b (Gmail adapter against a local fake): built on `feat/mvp4-slice14b`; R-161 Accepted (Admin,
+   2026-12-25); pull request #97 waits for the Admin to merge it. Slice 14c waits for what the Admin owes (R-131).
 
 ## Binding design decisions
 

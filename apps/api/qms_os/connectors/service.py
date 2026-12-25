@@ -2,10 +2,11 @@
 (2) and (3); R-153, R-155, R-156, R-160). Mode ``test``; synthetic only.
 
 **What is approved.** One version of the configuration of one connector: the provider, the mode, the mailbox, the
-scopes, the egress hosts and the name of the secret, never its value. The only connector is ``mail``; its only
-provider is the synthetic ``sim-mail``, its only mode ``test``, its mailbox and hosts are under a reserved ``.example``
-domain and its only scope is the read-only one. The **digest** is the SHA-256 of the canonical JSON (sorted keys, NFC,
-as R-59) of the connector, the version and every one of those fields; any change gives another digest.
+scopes, the egress hosts and the name of the secret, never its value. The only connector is ``mail``; its provider is
+the synthetic ``sim-mail`` or ``gmail`` (R-157, R-161: against a local fake), its only mode ``test``, its mailbox and
+hosts are under a reserved ``.example`` domain and its only scope is the provider's read-only one. The **digest** is
+the SHA-256 of the canonical JSON (sorted keys, NFC, as R-59) of the connector, the version and every one of those
+fields; any change gives another digest.
 
 **Who decides.** The IT admin, an account admin who holds a position that may propose technical connections, proposes a
 version. The positions above that may approve them are its route, nearest first, fixed with their limits, the working
@@ -30,7 +31,8 @@ submitted value**, in the response, the log or the audit trail: the messages bel
 into the wrong field is not kept anywhere.
 
 **It connects to nothing.** This module opens no connection, looks up no host and reads no secret
-(``tests/test_connectors.py``). ``usable`` answers whether a connector may be used now, for whoever wants to use it.
+(``tests/test_connectors.py``). ``usable`` answers whether a connector may be used now; whoever uses one asks through
+``gate.py``.
 """
 from __future__ import annotations
 
@@ -41,13 +43,13 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from ..auth.service import ACCOUNT_ADMIN
-from ..mail.provider import MAIL_READ, SIMULATED_MAIL_ID
+from ..mail.provider import READ_SCOPES
 from ..models import ConnectorApprovalStep, ConnectorPause, ConnectorVersion, OrgStructure, User
-from ..services.common import AuditedRefusal, Forbidden, NotFound, RuleViolation, log
+from ..services.common import AuditedRefusal, Forbidden, NotFound, RuleViolation, ServiceError, log
 from ..structure import rules as R
 from ..structure import service as ST
 from ..timeutil import utcnow
@@ -76,15 +78,17 @@ def _configuration(value) -> dict:
     """The canonical configuration, or a refusal that names the rule and never the value (nor an unknown key)."""
     if not isinstance(value, dict) or set(value) != FIELDS:
         raise RuleViolation("configuration must have exactly these fields: " + ", ".join(sorted(FIELDS)))
-    if value["provider"] != SIMULATED_MAIL_ID:
-        raise RuleViolation(f"provider must be {SIMULATED_MAIL_ID}, the only mail connector (synthetic)")
+    provider = value["provider"]
+    if not isinstance(provider, str) or provider not in READ_SCOPES:
+        raise RuleViolation(f"provider must be one of: {', '.join(READ_SCOPES)}")
     if value["mode"] != MODE:
         raise RuleViolation(f"mode must be {MODE}")
     mailbox = value["mailbox"]
     if not isinstance(mailbox, str) or len(mailbox) > MAILBOX_LIMIT or not MAILBOX_RE.fullmatch(mailbox):
         raise RuleViolation("mailbox must be one plain lower-case address under a reserved .example domain")
-    if value["scopes"] != [MAIL_READ]:
-        raise RuleViolation(f"scopes must be exactly [{MAIL_READ}], the read-only scope")
+    scope = READ_SCOPES[provider]
+    if value["scopes"] != [scope]:
+        raise RuleViolation(f"scopes must be exactly [{scope}], the read-only scope")
     hosts = value["egress_hosts"]
     if not isinstance(hosts, list) or not 1 <= len(hosts) <= MAX_HOSTS:
         raise RuleViolation(f"egress_hosts must be a list of 1 to {MAX_HOSTS} host names")
@@ -97,7 +101,7 @@ def _configuration(value) -> dict:
     if not isinstance(ref, str) or not SECRET_REF_RE.fullmatch(ref):
         raise RuleViolation("secret_ref must be the secret's short name, never its value: one to three words of 2 to "
                             "12 lower-case letters joined by hyphens, then -secret")
-    return {"provider": SIMULATED_MAIL_ID, "mode": MODE, "mailbox": mailbox, "scopes": [MAIL_READ],
+    return {"provider": provider, "mode": MODE, "mailbox": mailbox, "scopes": [scope],
             "egress_hosts": sorted(hosts), "secret_ref": ref}
 
 
@@ -222,12 +226,25 @@ def waiting(s: Session, user: User) -> dict:
     return out | _named(org, [r for rows in out.values() for r in rows])
 
 
-def usable(s: Session, connector: str) -> ConnectorVersion | None:
+class Busy(ServiceError):
+    """Somebody is changing the approval at this moment."""
+    status_code = 409
+
+
+def usable(s: Session, connector: str, *, hold: bool = False) -> ConnectorVersion | None:
     """The version of this connector that may be used at this moment: approved up the line, activated, not paused, the
-    approver's right unbroken, and its configuration still the approved one. Whoever uses a connector asks each time."""
-    v = s.scalar(select(ConnectorVersion).where(ConnectorVersion.connector == _known(connector),
-                                                ConnectorVersion.status == APPROVED)
-                 .execution_options(populate_existing=True))
+    approver's right unbroken, and its configuration still the approved one. Whoever uses a connector asks each time.
+
+    With ``hold`` nobody changes the approval, or a right it stands on, before the caller's transaction ends: every such
+    change locks this row first. The caller may hold other locks by then, so it does not wait for this one: ``Busy``."""
+    q = select(ConnectorVersion).where(ConnectorVersion.connector == _known(connector),
+                                       ConnectorVersion.status == APPROVED).execution_options(populate_existing=True)
+    try:
+        v = s.scalar(q.with_for_update(nowait=True) if hold else q)
+    except OperationalError as e:
+        if getattr(e.orig, "sqlstate", None) != "55P03":          # anything but "somebody holds the row"
+            raise
+        raise Busy("the approval of this connection is being changed at this moment: try again") from None
     if v is None or v.digest != digest(v) or A.evaluate(s, A.Org(s), v, utcnow()).state != A.ACTIVE:
         return None
     return v
