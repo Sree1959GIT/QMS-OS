@@ -112,8 +112,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mvp4-slice14a` from `caa1a8f`: MVP-4 slice 14a, approval of technical connections up the
-  reporting line, **built, not merged** (R-160, Proposed; ADR 0012); results under *Verified state*. Its pull request
-  waits for the Admin.
+  reporting line, **built, not merged** (R-160, Accepted, Admin, 2026-12-25; ADR 0012); results under *Verified state*. Pull
+  request #96 waits for the Admin to merge it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -142,7 +142,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, not merged; R-160 Proposed; mode `test`, synthetic data only; not an exit item.** Approval
+- **MVP-4 slice 14a (2026-12-24): built on `feat/mvp4-slice14a` from `caa1a8f`, pull request #96, not merged; R-160 Accepted (Admin, 2026-12-25); mode `test`, synthetic data only; not an exit item.** Approval
   of technical connections up the reporting line (R-155, R-156, OC-1 to OC-7; the Admin's points (a) to (e) of
   2026-12-24).
   - Built: `qms_os/connectors/authority.py` (who may decide, the walk up the line, lapse, void and pause, worked out from
@@ -187,8 +187,8 @@ Each item says how it was verified.
     off with an error. Every version is now locked in one order
     (`test_every_change_of_a_right_locks_the_ended_versions_too`). The first run of the pull request's checks failed on
     five tests that listed the session's hints without the new one; they are updated.
-  - Not done: slices 14b and 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. Three open
-    choices are in R-160.
+  - Not done: slices 14b and 14c; e-mail reminders; withdrawing a proposal; a structure in the demo data. The three open
+    choices in R-160 are decided as built (Admin, 2026-12-25).
 - **MVP-4 slice 13c (2026-12-24): merged as `caa1a8f` (pull request #95); R-159 Accepted (Admin, 2026-12-24); mode `test`, synthetic data only; not an exit item.** Splitting IT and
   quality powers (OC-3 A; the Admin's points (a) to (j), two answers and four accepted details; what was chosen while
   building is marked *detail* in R-159).
@@ -2587,10 +2587,11 @@ Each item says how it was verified.
 - **To decide later (Admin, 2026-12-24): marking a person as a trained auditor.** One org admin alone can mark another
   person as a trained auditor, which lets that person verify complaints and CAPAs
   (`apps/api/qms_os/complaints/service.py:125`). Open: whether that needs approval.
-- **Slice 14a (R-160, Proposed, 2026-12-24):** the Admin decided that dates, working days and holidays follow one time
-  zone per organisation, and four more points. **Three open choices wait for the Admin:** who puts an approved
+- **Slice 14a (R-160, Accepted, Admin, 2026-12-25):** the Admin decided that dates, working days and holidays
+  follow one time zone per organisation, and four more points. **The three open choices are decided as built:** who puts an approved
   connection into use; what happens to the connection in use when a newer version is approved; an approver who later
-  comes to stand under the proposer. Each is built the safest way.
+  comes to stand under the proposer. A limit was added on acceptance: resetting an approver's sign-in account also
+  pauses the connections that stand on their approval.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2752,8 +2753,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
 38. Done: pull request #95 merged (`caa1a8f`; MVP-4 slice 13c, IT and quality powers split; R-159 Accepted, Admin,
    2026-12-24), mode `test`, not an exit item; results under *Verified state*.
-39. Slice 14a (approval of technical connections): built on `feat/mvp4-slice14a`; R-160 waits for the Admin's decision
-   and its pull request for the Admin to merge it.
+39. Slice 14a (approval of technical connections): built on `feat/mvp4-slice14a`; R-160 Accepted (Admin,
+   2026-12-25); pull request #96 waits for the Admin to merge it.
 
 ## Binding design decisions
 

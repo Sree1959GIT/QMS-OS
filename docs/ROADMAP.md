@@ -372,9 +372,9 @@ results in `docs/HANDOFF.md`. Then slice 14 in three parts: approval of technica
 slice. The Admin chose option A for each of the ADR's seven choices; one of them adds a small slice after 13b, called
 13c, that splits IT and quality powers in the Admin role: merged as `caa1a8f` (pull request #95;
 mode `test`, synthetic data only; R-159 Accepted): four more kinds of change, two operator commands, migration
-`c3d80b5f2e17`. **Slice 14a is built on `feat/mvp4-slice14a`, not merged** (mode `test`, synthetic data only; R-160
-Proposed): a technical connection is approved up the reporting line with time limits, escalation, lapse, pause and
-re-approval, on one time zone per organisation; ten routes, two screens, migration `d94e6a2b7f18`; results in
+`c3d80b5f2e17`. **Slice 14a is built on `feat/mvp4-slice14a`, not merged** (pull request #96; mode `test`, synthetic
+data only; R-160 Accepted, Admin, 2026-12-25): a technical connection is approved up the reporting line with time
+limits, escalation, lapse, pause and re-approval, on one time zone per organisation; ten routes, two screens, migration `d94e6a2b7f18`; results in
 `docs/HANDOFF.md`. R-130 and R-153 stay in force until it is merged. None is an MVP-4 exit item; slices 14b and 14c are
 not started on this branch.
 
