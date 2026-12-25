@@ -10,9 +10,13 @@ access and no quality approval: no access, document, workflow, skill, complaint 
 closing has come: the first moment counts, the end does not. A holder or deputy also counts only while their person
 record is active, so the position of a deactivated person is vacant although the holding itself is untouched.
 
-**Working days.** A limit of N working days ends at the same time of day N working days later. A limit that starts on a
-day that is not a working day starts at midnight of the next one. Days are UTC days. The code holds no default: until
-the organisation has saved its limits and its working week, ``limits`` refuses (``limits_not_set``).
+**Days.** A day is a day in the organisation's own time zone, from its first moment to its last (MVP-4 slice 14a,
+R-160; before that, a UTC day). A limit of N working days ends at the same time of day, on that clock, N working days
+later. A limit that starts on a day that is not a working day starts at the first moment of the next one. A time that
+the clock skips (put forward) is counted as if it had not been put forward yet, so 02:30 becomes 03:30 and a skipped
+midnight the moment of the jump; of a time that comes twice (put back) the first one counts. The code holds no default:
+until the organisation has saved its limits, its working week and its time zone, ``limits`` and ``zone`` refuse
+(``limits_not_set``).
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, available_timezones
 
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
@@ -44,7 +49,7 @@ MAX_SEARCH_DAYS = 3660                       # ten years: a calendar without wor
 
 
 class LimitsNotSet(RuleViolation):
-    """The organisation has not saved its time limits and working week (ADR 0012, OC-5 A)."""
+    """The organisation has not saved its time limits, working week and time zone (ADR 0012, OC-5 A; R-160)."""
     reason = "limits_not_set"
 
 
@@ -150,14 +155,32 @@ class Limits:
     step_days: int                           # working days for each approving step, unless the position has its own
     use_days: int                            # calendar days to use an approval
     working_week: str                        # seven characters, Monday first; "1" is a working day
+    time_zone: str                           # an IANA name
     holidays: frozenset[date]
+
+
+NOT_SET = "the organisation has not saved its time limits, working week and time zone"
+
+
+def known_zone(name: Any) -> bool:
+    """A named place, or UTC: never the host's own setting, and never an abbreviation that means several zones."""
+    return isinstance(name, str) and ("/" in name or name == "UTC") and name in available_timezones()
+
+
+def zone(s: Session) -> ZoneInfo:
+    """The organisation's time zone; every day in its structure is a day there."""
+    row = s.get(OrgStructure, 1)
+    if row is None or row.time_zone is None:
+        raise LimitsNotSet(NOT_SET)
+    return ZoneInfo(row.time_zone)
 
 
 def limits(s: Session) -> Limits:
     row = s.get(OrgStructure, 1)
-    if row is None or row.step_limit_days is None or row.use_limit_days is None or row.working_week is None:
-        raise LimitsNotSet("the organisation has not saved its time limits and working week")
-    return Limits(row.step_limit_days, row.use_limit_days, row.working_week, frozenset(holidays(s)))
+    if row is None or row.step_limit_days is None or row.use_limit_days is None or row.working_week is None \
+            or row.time_zone is None:
+        raise LimitsNotSet(NOT_SET)
+    return Limits(row.step_limit_days, row.use_limit_days, row.working_week, row.time_zone, frozenset(holidays(s)))
 
 
 def step_days(s: Session, position_id: int) -> int:
@@ -167,21 +190,38 @@ def step_days(s: Session, position_id: int) -> int:
     return position.step_limit_days if position is not None and position.step_limit_days else general.step_days
 
 
-def working_deadline(start: datetime, days: int, working_week: str, off: Collection[date]) -> datetime:
-    """The moment ``days`` working days after ``start`` (see *Working days* above)."""
+def moment(day: date, clock: time, where: ZoneInfo) -> datetime:
+    """That time on that day there, in UTC (see *Days* above for a clock that is put forward or back)."""
+    return datetime.combine(day, clock.replace(tzinfo=None, fold=0), where).astimezone(UTC)
+
+
+def midnight(day: date, where: ZoneInfo) -> datetime:
+    """The first moment of the day there."""
+    return moment(day, time(), where)
+
+
+def calendar_deadline(start: datetime, days: int, where: ZoneInfo) -> datetime:
+    """The same time of day there, ``days`` calendar days after ``start``."""
+    local = start.astimezone(where)
+    return moment(local.date() + timedelta(days=days), local.time(), where)
+
+
+def working_deadline(start: datetime, days: int, working_week: str, off: Collection[date],
+                     where: ZoneInfo) -> datetime:
+    """The moment ``days`` working days after ``start`` (see *Days* above)."""
     def works(d: date) -> bool:
         return working_week[d.weekday()] == "1" and d not in off
 
-    start = start.astimezone(UTC)
-    day, clock = start.date(), start.timetz()
+    local = start.astimezone(where)
+    day, clock = local.date(), local.time()
     if not works(day):
-        clock = time(tzinfo=UTC)
+        clock = time()
         days += 1                            # the first working day found below is where the limit starts
     for _ in range(MAX_SEARCH_DAYS):
         if days == 0:
-            return datetime.combine(day, clock)
+            return moment(day, clock, where)
         day += timedelta(days=1)
         days -= works(day)
     if days == 0:
-        return datetime.combine(day, clock)
+        return moment(day, clock, where)
     raise RuleViolation("the working week and holidays leave too few working days for this limit")

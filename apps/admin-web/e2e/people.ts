@@ -11,15 +11,16 @@ import { call, type Reply, stepUpIfAsked } from "./workflow";
 
 export const STEP_UP_WINDOW_MS = 35_000;          // apps/api/tests/e2e_server.py
 export const HEX64 = /^[0-9a-f]{64}$/;
-const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replace("{id}", "\\d+")).join("|")})$`);
+const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replaceAll("{id}", "\\d+").replaceAll("{name}", "[a-z]+"))
+  .join("|")})$`);
 
 export type Person = { account: Account; id: number; page: Page; signedInAt: number; lastFresh: number;
   requests: Request[]; stepUps: number; recording: boolean; violations: () => Promise<string[]>;
   close: () => Promise<void> };
 
 export async function person(browser: Browser, request: APIRequestContext, role: string,
-  topmost = false): Promise<Person> {
-  const account = await bootstrap(request, role, false, topmost);
+  topmost = false, accountAdmin = false): Promise<Person> {
+  const account = await bootstrap(request, role, false, topmost, accountAdmin);
   const context = await browser.newContext();
   const page = await context.newPage();
   const violations = await watchCsp(page);
@@ -40,6 +41,14 @@ export async function person(browser: Browser, request: APIRequestContext, role:
   p.id = (session.body.user as { id: number }).id;
   p.recording = true;
   return p;
+}
+
+/** Loads the page again, so that the shell asks what this person is offered now; its session request is the shell's. */
+export async function reload(p: Person): Promise<void> {
+  p.recording = false;
+  await p.page.reload();
+  await expect(p.page.getByText(/^Signed in as E2E Admin /)).toBeVisible();
+  p.recording = true;
 }
 
 /** A request made from the signed-in page that is not the screens' own. */

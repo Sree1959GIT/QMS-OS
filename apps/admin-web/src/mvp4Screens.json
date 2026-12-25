@@ -1,6 +1,16 @@
 {
-  "about": "What the MVP-4 screens (slices 12 and 13b; R-138 A, R-158) may send, and when a work-item action is offered. Display data only: the API decides everything. apps/api/tests/test_mvp4_screens.py checks it against the API's own routes, state table and field table.",
+  "about": "What the MVP-4 screens (slices 12, 13b and 14a; R-138 A, R-158, R-160) may send, and when a work-item action is offered. Display data only: the API decides everything. apps/api/tests/test_mvp4_screens.py checks it against the API's own routes, state table and field table.",
   "routes": [
+    "GET /api/v1/admin/connectors/{name}",
+    "POST /api/v1/admin/connectors/{name}/versions",
+    "POST /api/v1/admin/connectors/{name}/versions/{id}/activate",
+    "POST /api/v1/admin/connectors/{name}/versions/{id}/revoke",
+    "GET /api/v1/connections",
+    "POST /api/v1/connections/{name}/versions/{id}/approve",
+    "POST /api/v1/connections/{name}/versions/{id}/reject",
+    "POST /api/v1/connections/{name}/versions/{id}/confirm",
+    "POST /api/v1/connections/{name}/versions/{id}/resume",
+    "POST /api/v1/connections/{name}/versions/{id}/revoke",
     "GET /api/v1/org/structure",
     "GET /api/v1/org/structure/positions/{id}",
     "GET /api/v1/org/structure/changes",

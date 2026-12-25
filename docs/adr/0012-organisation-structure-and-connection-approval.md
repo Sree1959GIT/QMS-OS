@@ -2,9 +2,10 @@
 
 - Status: **Accepted** (Admin, 2026-12-24, via pull request #93), with R-154 to R-157 in `docs/DECISIONS.md`. Proposed
   by Claude Code on 2026-12-23, at the Admin's direction. The Admin answered OC-1 to OC-7 below with option A of each
-  and made two additions, to OC-5 and OC-7 (2026-12-24). Nothing here is built; each slice starts only on the Admin's
-  word.
-- **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them.
+  and made two additions, to OC-5 and OC-7 (2026-12-24). Slices 13b and 13c are built and merged; slice 14a is built,
+  not merged (R-160, Accepted, Admin, 2026-12-25). Each slice starts only on the Admin's word.
+- **In force until then (Admin, 2026-12-24):** R-130 and R-153 stay in force in the code until slice 14a replaces them,
+  that is until its pull request is merged.
 - Related: `docs/DECISIONS.md` R-3, R-25, R-30, R-31, R-39 to R-42, R-56, R-57, R-101, R-127, R-128, R-130, R-131,
   R-142, R-143, R-153; `docs/adr/0003-auth-dev-identity.md`; `docs/adr/0011-mvp4-mail-memory-capa-and-drafts.md`
   (e) and (f); `docs/SPECIFICATION.md` section 3 (line 51: staff directory with title and absence/delegates; line 53:
@@ -384,6 +385,24 @@ for exactly one authorised test mailbox; where the token is stored.
 
 **To decide in slice 14a (Admin, 2026-12-24):** whether days, working days and holidays should follow a time zone set by
 the organisation instead of UTC. Slice 13b counts UTC days (R-158, point 5), and a UTC day starts at 05:30 in India.
+**Decided (Admin, 2026-12-24):** yes, one time zone per organisation, saved and approved with the time limits, with no
+default; a running proposal keeps its own. The Admin decided four more points for slice 14a the same day: a holder
+whose sign-in account is disabled, never activated or missing is passed over at once, and a short lockout does not
+count; the Quality Manager neither proposes nor approves; a newer proposal for the same connector ends the one still
+waiting; approvers get a list of what waits for them, and e-mail reminders come later.
+
+**Slice 14a as built (2026-12-24).** What was chosen while building is in R-160 (Accepted, Admin, 2026-12-25, via
+pull request #96). The Admin decided its three open choices as built: an account admin who may propose puts an approved
+connection into use; the connection in use ends at once when a newer version is approved; the approval stays when its
+approver later comes to stand under the proposer, but that person can neither confirm nor approve it again.
+
+| Area | Change |
+|---|---|
+| Data | Migration `d94e6a2b7f18`: `org_structure.time_zone`; twelve columns on `connector_versions`; the tables `connector_approval_steps` and `connector_pauses`. The working week, the holidays and the zone are kept once per proposal (`calendar_json`), not on each step |
+| Rules | `apps/api/qms_os/connectors/authority.py`: who may decide, the walk up the line, lapse, void and pause, worked out from the dated history; `changing_rights` around every change of a right |
+| API | `GET /api/v1/admin/connectors/{connector}` and `POST …/versions`, `…/activate`, `…/revoke` for the IT admin; `GET /api/v1/connections` and `POST …/approve`, `…/reject`, `…/confirm`, `…/resume`, `…/revoke` for the approver, who needs no admin permission. The old approval route for account admins is gone |
+| Operator | `python -m qms_os.connectors record` writes down steps that ran out |
+| Screens | *Connectors* and *Waiting for me*; the time zone on *Time limits and holidays* |
 
 **Still owed by the Admin for 14c (R-131):** the app registration in the organisation's Google Workspace; the dedicated
 test mailbox with synthetic messages; where the token is kept, outside the repository and every log; Google's terms

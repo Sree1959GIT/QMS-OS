@@ -219,3 +219,24 @@ def test_the_topmost_option_makes_the_holder_and_no_org_admin(h):
         e = s.scalars(select(AuditEvent).where(AuditEvent.action == "test.bootstrap_account")).one()
         assert e.detail["permission"] is None
     assert c.post(BOOTSTRAP, json={"topmost": "yes"}).status_code == 422
+
+
+# ---------- the optional account admin (MVP-4 slice 14a, R-160) ----------
+
+def test_the_account_admin_option_creates_nothing_outside_test_mode(other_mode_app):
+    c = TestClient(other_mode_app, base_url="https://testserver")
+    r = c.post(BOOTSTRAP, json={"account_admin": True})
+    assert r.status_code in (404, 405) and "totp_secret" not in r.text
+    with other_mode_app.state.sessionmaker() as s:
+        assert s.scalar(select(User).where(User.email.like("e2e-%"))) is None
+
+
+def test_the_account_admin_option_makes_an_account_admin_and_no_org_admin(h):
+    c = h.client()
+    made = c.post(BOOTSTRAP, json={"account_admin": True}).json()
+    with h.db() as s:
+        user = s.scalar(select(User).where(User.email == made["email"]))
+        assert user.platform_role == "account_admin" and not holds_org_admin(s, user.id)
+        e = s.scalars(select(AuditEvent).where(AuditEvent.action == "test.bootstrap_account")).one()
+        assert e.detail["permission"] is None
+    assert c.post(BOOTSTRAP, json={"account_admin": 1}).status_code == 422

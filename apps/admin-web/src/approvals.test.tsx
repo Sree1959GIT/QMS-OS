@@ -29,7 +29,7 @@ const STEP_UP_REQUIRED: Reply = { status: 401, body: { detail: "confirm with a c
 const SESSION = {
   user: { id: 1, name: "Fixture Approver", email: "q@fixture-org.example", role: "MA" }, step_up_fresh: false,
   hints: { org_admin: false, account_admin: false, workflow_author: true,
-  position_holder: false }, csrf_token: "token-from-the-session" };
+  position_holder: false, connection_approver: false }, csrf_token: "token-from-the-session" };
 
 /** A fetch stub keyed by "METHOD path", each with its own queue of replies (the last reply repeats). */
 function route(replies: Record<string, Reply[]>) {

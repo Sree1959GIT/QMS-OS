@@ -528,38 +528,42 @@ def test_concurrent_approvals_of_one_workflow_version_baseline_it_exactly_once(e
         assert [a.decided_by_id for a in s.scalars(select(WorkflowApproval))] == [ids["ma"]]
 
 
-# ---------- connector approvals (MVP-4 slice 13; R-130 A, R-153): its versions are locked in order ----------
+# ---------- approval of technical connections (MVP-4 slices 13 and 14a; R-153, R-160): one action after the other ----
 
-def _connector_admins(engine):
-    """Three synthetic account admins and version 1 of the mail connector, approved, then version 2 proposed by the
-    first of them: ``(sessionmaker, ids, digest of version 2)``."""
-    import test_connectors as TC
+def _connections(engine, monkeypatch, *, proposed: bool = True):
+    """The people and the structure of ``connection_support`` with version 1 in use and, unless ``proposed`` is False,
+    version 2 waiting for ``hr_head``, whose deputy is ``eng_head``: ``(clock, sessionmaker, ids, positions,
+    digests)``."""
+    import connection_support as TC
 
-    from qms_os.auth import service as AS
     from qms_os.connectors import service as CS
+    from qms_os.models import OrgPosition, OrgPositionDeputy
 
-    maker = make_sessionmaker(engine)
+    clock, maker = TC.set_clock(monkeypatch), make_sessionmaker(engine)
     with maker() as s:
+        TC.set_up(s)
+        ids = {u.email.split("@")[0]: u.id for u in s.scalars(select(User))}
+        places = {p.title.split()[-1].lower(): p.id for p in s.scalars(select(OrgPosition))}
+        s.add(OrgPositionDeputy(position_id=places["c"], person_id=ids[TC.OTHER], starts_at=TC.START,
+                                ends_at=TC.START + timedelta(days=60)))
         s.info["actor_kind"] = "human"
-        ids = [s.scalar(select(User.id).where(User.email.startswith(f"{a}@"))) for a in TC.ADMINS]
-        for uid in ids:
-            s.add(UserCredential(user_id=uid, status="active", totp_enrolled_at=datetime.now(UTC)))
-            s.flush()
-            AS.grant_account_admin(s, s.get(User, uid).email)
-        a, b = s.get(User, ids[0]), s.get(User, ids[1])
-        one = CS.propose(s, a, "mail", expected_version=0, configuration=TC.CONFIG)
-        CS.approve(s, b, "mail", 1, digest=one.digest)
-        two = CS.propose(s, a, "mail", expected_version=1, configuration=TC.CONFIG)
+        it, chief, digests = s.get(User, ids[TC.IT]), s.get(User, ids[TC.CHIEF]), []
+        for n in range(2 if proposed else 1):
+            digests.append(CS.propose(s, it, "mail", position_id=places["i"], expected_version=n,
+                                      configuration=TC.CONFIG).digest)
+            if n == 0:
+                CS.approve(s, chief, "mail", 1, digest=digests[0])
+                CS.activate(s, it, "mail", 1, digest=digests[0])
         s.commit()
-        return maker, ids, two.digest
+    return clock, maker, ids, places, digests
 
 
-def _connector_race(engine, maker, first, second) -> str:
+def _connector_race(engine, maker, first, second, before_commit=lambda: None) -> str:
     """``first`` acts and holds its locks (uncommitted) while ``second``, in another session, is shown to be waiting
-    for them; then the first commits. Returns what became of the second: ``done`` or its refusal's reason."""
+    for them; then the first commits. Returns what became of the second: ``done`` or why it was refused."""
     import queue
 
-    from qms_os.services.common import AuditedRefusal
+    from qms_os.services.common import ServiceError
 
     pids: queue.Queue[int] = queue.Queue()
     outcome: dict[str, str] = {}
@@ -572,9 +576,9 @@ def _connector_race(engine, maker, first, second) -> str:
                 second(s2)
                 s2.commit()
                 outcome["second"] = "done"
-            except AuditedRefusal as e:
+            except ServiceError as e:
                 s2.rollback()
-                outcome["second"] = e.reason
+                outcome["second"] = getattr(e, "reason", None) or type(e).__name__
 
     s1 = maker()
     s1.info["actor_kind"] = "human"
@@ -584,7 +588,8 @@ def _connector_race(engine, maker, first, second) -> str:
         t2 = threading.Thread(target=other)
         t2.start()
         pid = pids.get(timeout=10)
-        assert _wait_until_waiting_on_a_lock(engine, pid), "the second action did not wait for the connector's lock"
+        assert _wait_until_waiting_on_a_lock(engine, pid), "the second action did not wait for the first one's lock"
+        before_commit()
         s1.commit()
     finally:
         s1.close()
@@ -601,63 +606,227 @@ def _connector_statuses(maker) -> list[tuple]:
                                                                            .order_by(ConnectorVersion.version))]
 
 
-def test_two_concurrent_approvals_of_one_connector_version_leave_exactly_one_active(engine):
-    """The second approver's session has already read version 2 as ``proposed``; it must see it afresh once unlocked."""
+def _stands(maker) -> list[str]:
+    """How each version stands now."""
+    from qms_os.connectors import authority as CA
     from qms_os.connectors import service as CS
 
-    maker, (_, b, c), digest = _connector_admins(engine)
+    with maker() as s:
+        org = CA.Org(s)
+        return [CA.evaluate(s, org, v, CA.utcnow()).state for v in CS.versions(s, "mail")]
 
-    def after_reading(s):
-        seen = CS.versions(s, "mail")
-        assert [v.status for v in seen] == ["approved", "proposed"]
-        CS.approve(s, s.get(User, b), "mail", 2, digest=digest)
 
-    second = _connector_race(engine, maker, lambda s: CS.approve(s, s.get(User, c), "mail", 2, digest=digest),
-                             after_reading)
+def _decides(ids, digests, who: str, what: str = "approve", version: int = 2):
+    """One decision of ``who`` on a version, in a session that has already read the versions as they were."""
+    from qms_os.connectors import service as CS
+
+    more = {"reason": "Not now (fixture)"} if what == "reject" else {}
+
+    def act(s):
+        assert CS.versions(s, "mail")
+        getattr(CS, what)(s, s.get(User, ids[who]), "mail", version, digest=digests[version - 1], **more)
+    return act
+
+
+def _switches(engine, ids, who: str, off: bool = True):
+    """The account of ``who`` is disabled or enabled by another account admin."""
+    from qms_os.auth import service as AS
+
+    ctx = AS.AuthContext(box=None)
+    return lambda s: AS.set_disabled(s, ctx, s.get(User, ids["qa_head"]), ids[who], off)
+
+
+def test_a_holder_and_a_deputy_who_approve_at_the_same_moment_leave_one_approval(engine, monkeypatch):
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    second = _connector_race(engine, maker, _decides(ids, digests, "eng_head"), _decides(ids, digests, "hr_head"))
     assert second == "wrong_state"
-    assert _connector_statuses(maker) == [(1, "superseded", b), (2, "approved", c)]
+    assert _connector_statuses(maker) == [(1, "superseded", ids["hr_head"]), (2, "approved", ids["eng_head"])]
 
 
-def test_an_approval_waiting_for_a_new_proposal_is_refused_as_stale(engine):
-    """The version added while the approval waited is seen: the older one is no longer approved."""
-    import test_connectors as TC
+@pytest.mark.parametrize("first, second, status", [("approve", "reject", "approved"),
+                                                   ("reject", "approve", "rejected")])
+def test_an_approval_and_a_rejection_at_the_same_moment_leave_the_first(engine, monkeypatch, first, second, status):
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    assert _connector_race(engine, maker, _decides(ids, digests, "eng_head", first),
+                           _decides(ids, digests, "hr_head", second)) == "wrong_state"
+    assert _connector_statuses(maker)[1][1] == status
+
+
+def test_an_approval_waiting_for_a_new_proposal_is_refused(engine, monkeypatch):
+    """The proposal it was for has been replaced by the time it gets the lock."""
+    import connection_support as TC
 
     from qms_os.connectors import service as CS
 
-    maker, (a, b, _), digest = _connector_admins(engine)
+    _, maker, ids, places, digests = _connections(engine, monkeypatch)
     second = _connector_race(
-        engine, maker, lambda s: CS.propose(s, s.get(User, a), "mail", expected_version=2, configuration=TC.CONFIG),
-        lambda s: CS.approve(s, s.get(User, b), "mail", 2, digest=digest))
-    assert second == "stale_version"
-    assert _connector_statuses(maker) == [(1, "approved", b), (2, "proposed", None), (3, "proposed", None)]
+        engine, maker, lambda s: CS.propose(s, s.get(User, ids["it_head"]), "mail", position_id=places["i"],
+                                            expected_version=2, configuration=TC.CONFIG),
+        _decides(ids, digests, "hr_head"))
+    assert second == "wrong_state"
+    assert [x[1] for x in _connector_statuses(maker)] == ["approved", "superseded", "proposed"]
 
 
-def test_a_concurrent_approval_and_revocation_leave_only_the_new_approval_active(engine):
+def test_a_concurrent_approval_and_revocation_leave_only_the_new_approval(engine, monkeypatch):
     from qms_os.connectors import service as CS
 
-    maker, (a, b, c), digest = _connector_admins(engine)
-    second = _connector_race(engine, maker, lambda s: CS.approve(s, s.get(User, b), "mail", 2, digest=digest),
-                             lambda s: CS.revoke(s, s.get(User, a), "mail", 1))
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    second = _connector_race(engine, maker, _decides(ids, digests, "hr_head"),
+                             lambda s: CS.revoke(s, s.get(User, ids["it_head"]), "mail", 1))
     assert second == "wrong_state"                      # version 1 was superseded while the revocation waited
-    assert _connector_statuses(maker) == [(1, "superseded", b), (2, "approved", b)]
+    assert [x[1] for x in _connector_statuses(maker)] == ["superseded", "approved"]
 
 
-def test_concurrent_first_proposals_give_one_version_one(engine):
-    """There is no version to lock yet: the unique key decides, and the loser is refused as stale, not as an error."""
-    import test_connectors as TC
+def test_two_proposals_at_the_same_moment_give_one(engine, monkeypatch):
+    import connection_support as TC
 
+    from qms_os.connectors import service as CS
+    from qms_os.models import ConnectorApprovalStep, ConnectorVersion
+
+    _, maker, ids, places, _ = _connections(engine, monkeypatch, proposed=False)
+    with maker() as s:
+        s.execute(delete(ConnectorApprovalStep))
+        s.execute(delete(ConnectorVersion))
+        s.commit()
+
+    def propose(s):
+        CS.propose(s, s.get(User, ids["it_head"]), "mail", position_id=places["i"], expected_version=0,
+                   configuration=TC.CONFIG)
+    assert _connector_race(engine, maker, propose, propose) == "stale_version"
+    assert _connector_statuses(maker) == [(1, "proposed", None)]
+
+
+def test_an_approval_that_waits_past_the_limit_is_refused(engine, monkeypatch):
+    """The time that counts is the time at which it gets the lock, not the time at which it was sent."""
+    from qms_os.structure import service as ST
+
+    clock, maker, ids, _, digests = _connections(engine, monkeypatch)
+
+    def later():
+        clock.at += timedelta(days=3)
+    second = _connector_race(engine, maker, ST.lock, _decides(ids, digests, "hr_head"), before_commit=later)
+    assert second == "not_your_turn"
+    assert _connector_statuses(maker)[1][1:] == ("proposed", None) and _stands(maker) == ["active", "proposed"]
+
+
+def test_an_activation_that_waits_past_the_limit_is_refused(engine, monkeypatch):
+    from qms_os.structure import service as ST
+
+    clock, maker, ids, _, digests = _connections(engine, monkeypatch)
+    with maker() as s:
+        s.info["actor_kind"] = "human"
+        _decides(ids, digests, "hr_head")(s)
+        s.commit()
+
+    def later():
+        clock.at += timedelta(days=7)
+    assert _connector_race(engine, maker, ST.lock, _decides(ids, digests, "it_head", "activate"),
+                           before_commit=later) == "lapsed"
+
+
+@pytest.mark.parametrize("loses, refusal, stands", [
+    ("eng_head", "not_your_turn", "proposed"),          # the deputy who decides: the holder still has the turn
+    ("it_head", "void", "void")])                       # the proposer
+def test_an_approval_that_waits_for_a_disabled_account_is_refused(engine, monkeypatch, loses, refusal, stands):
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    second = _connector_race(engine, maker, _switches(engine, ids, loses), _decides(ids, digests, "eng_head"))
+    assert (second, _stands(maker)) == (refusal, ["active", stands])
+
+
+def test_an_account_disabled_during_an_approval_pauses_what_it_approved(engine, monkeypatch):
+    """The other order: the approval is first, and the change of the account sees it although it began before."""
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    assert _connector_race(engine, maker, _decides(ids, digests, "eng_head"),
+                           _switches(engine, ids, "eng_head")) == "done"
+    assert _stands(maker) == ["superseded", "paused"]
+    with maker() as s:
+        assert s.scalars(text("select reason from connector_pauses")).all() == ["account_inactive"]
+
+
+@pytest.mark.parametrize("change_first", [True, False])
+def test_a_change_of_the_structure_and_an_approval_come_one_after_the_other(engine, monkeypatch, change_first):
+    """The position loses its power to approve while somebody approves for it."""
+    from qms_os.models import OrgPositionPower
+    from qms_os.structure import service as ST
+
+    _, maker, ids, places, digests = _connections(engine, monkeypatch)
+    with maker() as s:
+        power = s.scalar(select(OrgPositionPower.id).where(OrgPositionPower.position_id == places["c"]))
+
+    def end(s):
+        ST.end_now(s, s.get(User, ids["viewer"]), "power", power)
+    approve = _decides(ids, digests, "hr_head")
+    if change_first:
+        assert _connector_race(engine, maker, end, approve) == "not_your_turn"
+        assert _stands(maker) == ["paused", "proposed"]
+    else:
+        assert _connector_race(engine, maker, approve, end) == "done"
+        assert _stands(maker) == ["superseded", "paused"]
+
+
+def test_a_resumption_and_a_revocation_at_the_same_moment(engine, monkeypatch):
+    from qms_os.connectors import service as CS
+
+    _, maker, ids, _, digests = _connections(engine, monkeypatch, proposed=False)
+    for off in (True, False):
+        with maker() as s:
+            _switches(engine, ids, "hr_head", off)(s)
+            s.commit()
+    assert _stands(maker) == ["paused"]
+    second = _connector_race(engine, maker, lambda s: CS.revoke(s, s.get(User, ids["it_head"]), "mail", 1),
+                             _decides(ids, digests, "hr_head", "resume", 1))
+    assert (second, _stands(maker)) == ("wrong_state", ["revoked"])
+
+
+def test_every_change_of_a_right_locks_the_ended_versions_too(engine, monkeypatch):
+    """Else a connector action, which locks them all, and a change of an account could each wait for the other."""
+    from qms_os.connectors import authority as CA
     from qms_os.connectors import service as CS
     from qms_os.models import ConnectorVersion
 
-    maker, (a, b, _), _ = _connector_admins(engine)
+    _, maker, ids, _, _ = _connections(engine, monkeypatch)
     with maker() as s:
-        s.execute(delete(ConnectorVersion))
+        s.info["actor_kind"] = "human"
+        CS.revoke(s, s.get(User, ids["it_head"]), "mail", 1)
         s.commit()
-    second = _connector_race(
-        engine, maker, lambda s: CS.propose(s, s.get(User, a), "mail", expected_version=0, configuration=TC.CONFIG),
-        lambda s: CS.propose(s, s.get(User, b), "mail", expected_version=0, configuration=TC.CONFIG))
-    assert second == "stale_version"
-    assert _connector_statuses(maker) == [(1, "proposed", None)]
+    with maker() as one, maker() as two:
+        assert CA.settle(one) == 1                               # only version 2 is still open
+        assert list(two.scalars(select(ConnectorVersion.id).with_for_update(skip_locked=True))) == []
+
+
+def test_accounts_and_decisions_from_every_side_never_block_each_other(engine, monkeypatch):
+    """Lock order: structure, person, sign-in account, connector versions last. Many changes at once, none is stopped by
+    the database, and nothing is approved twice."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from qms_os.auth import service as AS
+    from qms_os.connectors import service as CS
+    from qms_os.services.common import ServiceError
+    from qms_os.structure import operator as OP
+
+    _, maker, ids, _, digests = _connections(engine, monkeypatch)
+    jobs = [_switches(engine, ids, who, off) for who in ("eng_head", "md", "hr_head") for off in (True, False)]
+    jobs += [_decides(ids, digests, who) for who in ("hr_head", "eng_head", "md")]
+    jobs += [lambda s: CS.revoke(s, s.get(User, ids["it_head"]), "mail", 1),
+             lambda s: OP.set_role(s, "eng_auditor@fixture-org.example", "MD"),
+             lambda s: OP.set_approval_power(s, False), lambda s: AS.revoke_account_admin(
+                 s, "it_head@fixture-org.example")]
+
+    def run(job) -> str:
+        with maker() as s:
+            s.info["actor_kind"] = "human"
+            try:
+                job(s)
+                s.commit()
+                return "done"
+            except ServiceError as e:
+                s.rollback()
+                return type(e).__name__                  # anything else, a deadlock above all, fails the test
+    for _ in range(4):
+        with ThreadPoolExecutor(8) as pool:
+            assert set(pool.map(run, jobs)) <= {"done", "AuditedRefusal", "RuleViolation", "NotFound", "Forbidden",
+                                                "Conflict"}
+    assert sum(x[1] == "approved" for x in _connector_statuses(maker)) <= 1
 
 
 # ---------- two decisions on one case migration never both apply (R-61) ----------
@@ -1713,35 +1882,110 @@ from test_complaints import (  # noqa: E402,F401
     test_the_states_are_section_9s_and_overdue_is_read_not_stored,
 )
 
-# Dual control for live connectors (MVP-4 slice 13; R-130 A, R-153): the DB-backed tests on PostgreSQL (two people,
-# the step-up, the exact digest, supersession and revocation, no network, the constraints). The checks of single
-# fields reach no database, so CI runs them on SQLite only.
+# The approval of technical connections up the reporting line (MVP-4 slice 14a; R-155, R-156, R-160): the DB-backed
+# tests on PostgreSQL. ``now`` is the one of test_structure, imported below: the same clock over the same modules.
+from test_connection_approval import (  # noqa: E402,F401
+    deputy,
+    make,
+    nx,
+    test_a_change_and_what_it_does_to_the_connector_are_one_transaction,
+    test_a_change_of_the_settings_moves_no_running_limit,
+    test_a_confirmation_is_the_holders_and_comes_in_time,
+    test_a_connector_pauses_when_its_approver_loses_the_right,
+    test_a_connector_whose_position_is_vacant_stays_paused_and_a_new_version_is_the_way_out,
+    test_a_deputy_keeps_the_turn_when_the_holder_cannot_decide,
+    test_a_deputy_who_becomes_the_holder_still_stands_on_the_deputys_term,
+    test_a_deputys_approval_pauses_when_the_term_ends,
+    test_a_deputys_end_by_hand_pauses_too,
+    test_a_gap_between_two_dated_terms_is_found_afterwards,
+    test_a_gap_in_the_approvers_dated_terms_pauses_the_connector_whoever_looks,
+    test_a_holder_who_never_signed_in_is_passed_over,
+    test_a_holding_with_an_end_makes_the_proposal_void_at_that_moment_whoever_looks,
+    test_a_late_check_gives_no_extra_time,
+    test_a_limit_counts_to_the_very_moment,
+    test_a_line_in_which_nobody_can_decide_refuses_the_proposal,
+    test_a_new_holder_decides_for_the_position,
+    test_a_new_topmost_position_does_not_join_a_running_route,
+    test_a_newer_proposal_ends_the_one_that_waits_and_no_approval,
+    test_a_pause_before_the_first_use_blocks_the_activation_and_stops_no_limit,
+    test_a_paused_connector_can_be_revoked,
+    test_a_person_below_the_proposer_does_not_approve_as_a_deputy,
+    test_a_person_below_the_proposer_does_not_resume_it,
+    test_a_position_that_can_no_longer_decide_is_passed_over_at_once,
+    test_a_position_that_gets_the_power_later_does_not_join_the_route,
+    test_a_power_or_a_holding_that_lies_in_the_future_gives_no_turn,
+    test_a_proposal_is_void_when_its_proposer_loses_the_right,
+    test_a_proposal_that_ran_out_unnoticed_is_lapsed_not_superseded,
+    test_a_refused_proposal_does_not_end_the_one_that_waits,
+    test_a_rejection_is_final_and_does_not_move_up,
+    test_a_right_that_comes_back_does_not_give_the_turn_back,
+    test_a_right_that_comes_back_does_not_resume_the_connector,
+    test_a_short_lockout_does_not_count,
+    test_a_step_counts_working_days_on_the_organisations_clock,
+    test_a_turn_that_came_while_nobody_could_sign_in_is_passed_over_although_nobody_looked,
+    test_a_vacant_position_is_passed_over_at_once,
+    test_a_void_proposal_stays_void_when_the_right_comes_back,
+    test_a_waiting_proposal_keeps_its_route,
+    test_an_account_admin_or_the_holder_of_the_approving_position_revokes,
+    test_an_approval_by_a_holder_needs_no_confirmation,
+    test_an_approval_is_used_until_the_last_moment_and_then_has_no_limit,
+    test_an_approval_not_used_in_time_lapses,
+    test_an_approval_of_slice_13_is_history_and_never_usable,
+    test_an_approver_moved_below_another_position_of_the_proposer_does_not_approve,
+    test_an_approver_reads_exactly_what_they_decide_and_nobody_else_does,
+    test_an_approver_who_becomes_quality_manager_is_passed_over_and_pauses_what_they_approved,
+    test_an_it_admin_with_the_quality_role_neither_proposes_nor_activates,
+    test_an_own_limit_of_a_position_is_used_and_fixed_with_the_route,
+    test_ending_the_holding_below_the_proposer_does_not_open_the_way,
+    test_every_new_action_needs_a_fresh_step_up_and_a_person,
+    test_losing_the_right_to_propose_after_the_approval_changes_nothing,
+    test_nobody_above_refuses_the_proposal,
+    test_nobody_else_revokes,
+    test_only_the_holder_of_a_position_with_the_power_proposes,
+    test_only_the_present_holder_resumes_a_paused_connector,
+    test_somebody_put_below_the_proposer_afterwards_does_not_approve,
+    test_the_bigger_organisation_moves_up_after_the_limit,
+    test_the_command_writes_down_what_time_has_decided_and_decides_nothing,
+    test_the_database_refuses_a_version_that_does_not_add_up,
+    test_the_database_refuses_an_approval_by_the_proposer_and_a_second_open_pause,
+    test_the_holder_confirms_a_deputys_approval_before_the_term_ends,
+    test_the_last_position_that_becomes_vacant_ends_the_proposal,
+    test_the_limit_that_ran_out_before_the_right_was_lost_counts_first,
+    test_the_nearest_position_approves_and_an_it_admin_activates,
+    test_the_proposer_and_a_person_below_them_do_not_confirm,
+    test_the_proposer_does_not_resume_their_own_connector,
+    test_the_proposer_never_approves_as_a_deputy,
+    test_the_proposer_never_approves_in_a_second_position,
+    test_the_proposer_who_becomes_the_topmost_holder_has_lost_the_right_to_propose,
+    test_the_quality_manager_does_not_approve_whatever_they_hold,
+    test_the_service_refuses_an_actor_who_is_not_a_signed_in_person,
+    test_the_smaller_organisation_has_one_step_and_then_lapses,
+    test_time_alone_never_approves_anything,
+    test_who_activates_and_what,
+    test_without_a_structure_nothing_is_proposed,
+    test_without_limits_or_a_time_zone_nothing_is_proposed,
+)
+
+# The configuration of a live connector and its versions (MVP-4 slices 13 and 14a; R-153, R-160): the DB-backed tests on
+# PostgreSQL. The checks of single fields reach no database, so they run on SQLite only.
 from test_connectors import (  # noqa: E402,F401
     dcx,
     test_a_changed_configuration_needs_a_new_approval,
-    test_a_digest_that_is_missing_too_long_or_not_text_is_refused,
     test_a_missing_or_old_step_up_is_refused_with_a_real_sign_in,
     test_a_proposal_names_the_version_it_follows,
     test_a_refused_approval_leaves_the_earlier_one_in_force,
-    test_a_revoked_approval_is_final,
-    test_a_stored_configuration_that_no_longer_matches_its_digest_is_never_approved,
+    test_a_stored_configuration_that_no_longer_matches_its_digest_is_never_approved_or_used,
     test_a_wrong_digest_is_refused,
-    test_an_admin_who_lost_the_role_can_do_nothing_more,
     test_an_approval_does_not_open_the_provider_registry_to_live_adapters,
     test_an_unknown_connector_or_version_is_not_found,
-    test_another_account_admin_approves_the_exact_digest,
-    test_any_one_account_admin_revokes_the_proposer_and_the_approver_included,
+    test_another_person_approves_the_exact_digest,
     test_every_action_needs_a_fresh_step_up,
     test_nothing_opens_a_network_connection,
-    test_only_account_admins_may_use_the_connector_routes,
-    test_only_an_approved_version_is_revoked,
-    test_only_the_latest_version_may_be_approved,
-    test_the_admin_who_proposed_it_may_not_approve_it,
+    test_only_account_admins_may_use_the_admin_routes,
     test_the_configuration_has_exactly_its_fields_and_an_unknown_one_is_not_echoed,
     test_the_database_keeps_two_people_one_approved_version_and_one_row_per_version,
     test_the_digest_covers_every_field_the_version_and_the_connector,
-    test_the_egress_hosts_are_one_to_five_distinct_names_and_their_order_does_not_matter,
-    test_the_same_configuration_proposed_again_is_a_new_version_with_its_own_digest,
+    test_the_person_who_proposed_it_may_not_approve_it,
     test_the_service_refuses_anyone_but_a_signed_in_account_admin,
 )
 
@@ -2316,6 +2560,74 @@ def test_two_first_structures_at_the_same_moment_give_one(pg):
         assert len(s.scalars(select(OrgPosition)).all()) == 4
 
 
+# ---------- approval of technical connections (MVP-4 slice 14a; R-160) ----------
+
+def test_connection_approval_migration_keeps_every_old_version_as_history_and_refuses_downgrade(pg):
+    """Migration d94e6a2b7f18 (R-155, R-156, R-160), up from c3d80b5f2e17: versions of the old rule and saved limits
+    stay exactly as they are, without a route, a use limit or a time zone; the new constraints hold; the downgrade
+    raises and changes nothing. The schema is rebuilt at head afterwards."""
+    from sqlalchemy.exc import IntegrityError
+
+    old = ("insert into connector_versions (connector, version, config_json, digest, status, proposed_by_id, "
+           "proposed_at, approved_by_id, approved_at, ended_by_id, ended_at) values ('mail', {}, '{{}}', "
+           "repeat('0', 64), '{}', 1, now(), {}, {}, {}, {})")
+    rows = "select id, connector, version, config_json, digest, status, proposed_by_id, proposed_at, approved_by_id, " \
+           "approved_at, ended_by_id, ended_at from connector_versions order by id"
+    limits = "select id, version, step_limit_days, use_limit_days, working_week from org_structure"
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "c3d80b5f2e17")
+            for who in ("a", "b"):
+                conn.execute(text("insert into users (name, email, role, trained_auditor) values ('Fixture', "
+                                  f"'{who}@fixture-org.example', 'AUDITEE', false)"))
+            conn.execute(text(old.format(1, "superseded", 2, "now()", 2, "now()")))
+            conn.execute(text(old.format(2, "revoked", 2, "now()", 1, "now()")))
+            conn.execute(text(old.format(3, "approved", 2, "now()", "null", "null")))
+            conn.execute(text(old.format(4, "proposed", "null", "null", "null", "null")))
+            conn.execute(text("insert into org_structure values (1, 4, 3, 7, '1111100')"))
+            before = conn.execute(text(rows)).all(), conn.execute(text(limits)).all()
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "d94e6a2b7f18")
+            assert (conn.execute(text(rows)).all(), conn.execute(text(limits)).all()) == before
+            assert conn.scalar(text("select count(*) from connector_versions where proposer_position_id is null and "
+                                    "calendar_json is null and checked_at is null and use_by is null and "
+                                    "activated_at is null and approving_position_id is null")) == 4
+            assert conn.scalar(text("select time_zone from org_structure")) is None
+            assert [conn.scalar(text(f"select count(*) from {t}")) for t in ("connector_approval_steps",
+                                                                             "connector_pauses")] == [0, 0]
+            conn.execute(text("insert into org_positions (title, topmost, created_at) values ('Fixture', true, now())"))
+        for sql in ("update connector_versions set status = 'live' where version = 4",
+                    "update connector_versions set status = 'void' where version = 4",
+                    "update connector_versions set status = 'lapsed', ended_at = now() where version = 4",
+                    "update connector_versions set status = 'rejected', ended_by_id = 2, ended_at = now() "
+                    "where version = 4",
+                    "update connector_versions set approved_by_id = 1 where version = 3",
+                    "update connector_versions set approved_at = now() where version = 4",
+                    "update connector_versions set use_by = now() where version = 3",
+                    "update connector_versions set activated_by_id = 1, activated_at = now() where version = 3",
+                    "update connector_versions set confirmed_by_id = 2, confirmed_at = now() where version = 3",
+                    "update connector_versions set proposer_position_id = 1 where version = 4",
+                    "insert into connector_approval_steps (version_id, ordinal, position_id, limit_days) values "
+                    "(4, 1, 1, 31)",
+                    "insert into connector_approval_steps (version_id, ordinal, position_id, limit_days, started_at, "
+                    "due_at, ended_at, outcome) values (4, 1, 1, 3, now(), now(), now(), 'approved')",
+                    "insert into connector_pauses (version_id, reason, paused_at, resumed_at) values (3, 'x', now(), "
+                    "now())",
+                    "update org_structure set time_zone = ''"):
+            with pytest.raises(IntegrityError), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "c3d80b5f2e17")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "d94e6a2b7f18"
+            assert conn.execute(text(rows)).all() == before[0]
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
 # ---------- who gets a role or heads a department (MVP-4 slice 13c; R-159) ----------
 
 def test_account_admin_or_quality_manager_migration_changes_nobody_and_refuses_only_new_ones(pg):
@@ -2509,10 +2821,12 @@ from test_quality_roles import (  # noqa: E402,F401
 # The organisation's structure (MVP-4 slice 13b; R-154, R-158): the DB-backed tests on PostgreSQL (who proposes and who
 # approves, loops, one holder at a time, dates, the triggers, the operator's commands, the reads and the audit events).
 from test_structure import (  # noqa: E402,F401
+    bare,
     now,
     org,
     pos,
     test_a_change_names_things_that_exist,
+    test_a_day_is_a_day_in_the_organisations_time_zone,
     test_a_deactivated_person_leaves_the_position_vacant_and_ends_nothing,
     test_a_deputy_is_somebody_else_with_a_last_day,
     test_a_deputy_of_the_topmost_position_does_not_decide,
@@ -2521,6 +2835,7 @@ from test_structure import (  # noqa: E402,F401
     test_a_holding_counts_from_its_first_moment_until_its_end,
     test_a_line_that_would_make_a_loop_is_refused,
     test_a_missing_time_limit_is_refused_and_never_defaulted,
+    test_a_named_time_zone_is_kept_as_it_is,
     test_a_new_topmost_position_goes_above_the_old_one,
     test_a_position_may_not_be_taken_from_under_ones_own,
     test_a_removed_holiday_no_longer_counts_and_its_row_stays,
@@ -2536,6 +2851,7 @@ from test_structure import (  # noqa: E402,F401
     test_every_kind_of_change_is_applied,
     test_every_refusal_with_a_reason_is_audited_and_no_event_has_a_name,
     test_every_route_needs_a_fresh_step_up_and_a_person,
+    test_limits_proposed_before_there_was_a_time_zone_are_proposed_again,
     test_no_period_starts_in_the_past_or_has_ended_when_it_is_approved,
     test_nobody_proposes_a_change_to_their_own_position_or_line,
     test_one_org_admin_ends_a_holding_or_a_power_at_once,
@@ -2547,6 +2863,7 @@ from test_structure import (  # noqa: E402,F401
     test_the_approver_may_not_change_their_own_second_position,
     test_the_approver_may_not_close_a_position_under_their_own_second_position,
     test_the_changes_carry_names_but_no_address,
+    test_the_database_keeps_a_time_zone_with_its_limits,
     test_the_digest_the_version_and_the_state_are_checked,
     test_the_hint_follows_the_holding,
     test_the_operator_changes_the_topmost_position,
@@ -2558,10 +2875,12 @@ from test_structure import (  # noqa: E402,F401
     test_the_structure_is_an_indented_list_and_a_vacant_position_is_marked,
     test_the_topmost_position_is_changed_only_by_the_operator,
     test_there_is_one_topmost_position,
+    test_today_is_the_day_there,
     test_two_changes_that_are_each_fine_do_not_make_a_loop_together,
     test_two_proposals_for_the_same_vacant_position_give_one_holder,
     test_who_is_above_and_what_a_position_may_do,
     test_without_a_structure_nothing_can_be_proposed,
+    test_without_a_time_zone_no_change_with_a_date_is_made,
 )
 
 # The simulated voice channel (MVP-3 slice 1): the same tests on PostgreSQL, against the migrated schema.

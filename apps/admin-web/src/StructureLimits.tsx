@@ -1,5 +1,6 @@
 // The organisation's time limits, working week and holidays (MVP-4 slice 13b; ADR 0012, OC-5 A; R-154, R-158). Nothing is
-// set until the organisation has saved it: the form offers the suggested 3 and 7 days, and no working week. A change is
+// set until the organisation has saved it: the form offers the suggested 3 and 7 days, no working week and no time zone
+// (slice 14a, R-160: one zone for the organisation, which every date, working day and holiday follows). A change is
 // proposed here by an org admin and approved on "Structure changes" by the holder of the topmost position.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -7,7 +8,7 @@ import { get, post } from "./api";
 import type { Act } from "./digestForm";
 import { type Overview, STRUCTURE } from "./Structure";
 import { weekdays } from "./StructureChanges";
-import { ErrorMessage, useRows } from "./ui";
+import { ErrorMessage, Select, plain, useRows } from "./ui";
 
 const CHANGES = `${STRUCTURE}/changes`;
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -19,11 +20,12 @@ function LimitsForm({ overview, busy, act, onDone }: Props) {
   const [step, setStep] = useState(String(now?.step_limit_days ?? overview.suggested.step_limit_days));
   const [use, setUse] = useState(String(now?.use_limit_days ?? overview.suggested.use_limit_days));
   const [week, setWeek] = useState(now?.working_week ?? "0000000");
+  const [zone, setZone] = useState(now?.time_zone ?? "");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (await act(() => post(CHANGES, { kind: "set_limits", fields: { step_limit_days: Number(step),
-      use_limit_days: Number(use), working_week: week } }))) onDone(SENT);
+      use_limit_days: Number(use), working_week: week, time_zone: zone } }))) onDone(SENT);
   }
   return (
     <form aria-label="Propose time limits" onSubmit={(e) => void submit(e)}>
@@ -39,7 +41,9 @@ function LimitsForm({ overview, busy, act, onDone }: Props) {
             setWeek(week.slice(0, i) + (e.target.checked ? "1" : "0") + week.slice(i + 1))} />{d}</label>
         ))}
       </fieldset>
-      <button type="submit" disabled={busy || !week.includes("1")}>Propose limits</button>
+      <Select label="Time zone" value={zone} onChange={setZone} allowNone="Choose a time zone"
+        options={plain([...new Set([...(zone === "" ? [] : [zone]), "UTC", ...Intl.supportedValuesOf("timeZone")])])} />
+      <button type="submit" disabled={busy || !week.includes("1") || zone === ""}>Propose limits</button>
     </form>
   );
 }
@@ -101,13 +105,15 @@ export function StructureLimits() {
         <>
           {rows.limits ? (
             <p>Each approving step: {rows.limits.step_limit_days} working days. Using an approval:{" "}
-              {rows.limits.use_limit_days} calendar days. Working week: {weekdays(rows.limits.working_week)}.</p>
-          ) : <p>No time limits and no working week are set. Nothing is assumed in their place.</p>}
+              {rows.limits.use_limit_days} calendar days. Working week: {weekdays(rows.limits.working_week)}. Time
+              zone: {rows.limits.time_zone ?? "not set: no date can be given and no connection proposed until it is"}.
+            </p>
+          ) : <p>No time limits, working week or time zone are set. Nothing is assumed in their place.</p>}
           <p>Holidays: {rows.holidays.length === 0 ? "none" : rows.holidays.map((h) => `${h.day} ${h.name}`).join("; ")}.
           </p>
           {rows.may_propose && rows.version > 0 && (
             <>
-              <LimitsForm key={String(rows.limits?.working_week)} overview={rows} busy={busy} act={act}
+              <LimitsForm key={`${String(rows.limits?.working_week)} ${String(rows.limits?.time_zone)}`} overview={rows} busy={busy} act={act}
                 onDone={setMessage} />
               <HolidaysForm overview={rows} busy={busy} act={act} onDone={setMessage} />
             </>

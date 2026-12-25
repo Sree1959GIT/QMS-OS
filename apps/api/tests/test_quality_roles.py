@@ -491,7 +491,8 @@ def test_a_head_that_changed_or_an_inactive_department_or_person_is_refused(org,
 def test_one_person_may_be_org_admin_and_quality_manager(org, engine, pos):  # noqa: F811
     under_the_top(org, engine, pos, ADMIN2)
     done(org, engine, "give_role", **role_fields(engine, ADMIN2, "MA"))
-    ok(propose(org, "set_limits", ADMIN2, step_limit_days=3, use_limit_days=7, working_week="1111100"))
+    ok(propose(org, "set_limits", ADMIN2, step_limit_days=3, use_limit_days=7, working_week="1111100",
+               time_zone="UTC"))
 
 
 # ---------- (h) taking away, and coming back ----------

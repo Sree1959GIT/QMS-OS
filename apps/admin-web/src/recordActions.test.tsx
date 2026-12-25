@@ -56,7 +56,7 @@ const profile = (status: string) => ({ id: 2, profile_key: "quality", version_no
 
 const SESSION = { user: { id: 9, name: "Fixture Viewer", email: "viewer@fixture-org.example", role: "VIEWER" },
   step_up_fresh: false, hints: { org_admin: false, account_admin: false, workflow_author: false,
-  position_holder: false },
+  position_holder: false, connection_approver: false },
   csrf_token: "token-from-the-session" };
 
 /** A fetch stub keyed by "METHOD path" (the last reply repeats); records every call with its body and CSRF header. */

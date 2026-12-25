@@ -1,5 +1,5 @@
-"""The admin web's MVP-4 screens against the API (MVP-4 slices 12 and 13b; ADR 0011 (m); R-138 A, R-152,
-R-158). Synthetic only.
+"""The admin web's MVP-4 screens against the API (MVP-4 slices 12, 13b and 14a; ADR 0011 (m); R-138 A,
+R-152, R-158, R-160). Synthetic only.
 
 The screens for message drafts, complaints, CAPAs and mailbox scopes call existing routes and decide nothing. What
 they may send, and when a complaint or CAPA action is offered, is data in ``apps/admin-web/src/mvp4Screens.json``; the
@@ -22,7 +22,7 @@ import re
 
 from test_test_bootstrap import _walk
 
-from qms_os.api.deps import org_admin, step_up_user
+from qms_os.api.deps import account_admin, org_admin, step_up_user
 from qms_os.complaints import service as CS
 from qms_os.complaints import states as ST
 from qms_os.main import admin_web_dist
@@ -30,10 +30,10 @@ from qms_os.services.common import AuditedRefusal
 
 SRC = admin_web_dist().parent / "src"
 SCREENS = json.loads((SRC / "mvp4Screens.json").read_text(encoding="utf-8"))
-LISTED = SCREENS["routes"]
+LISTED = [r.replace("{name}", "{id}") for r in SCREENS["routes"]]
 PATHS = {"complaint": "/api/v1/complaints", "capa": "/api/v1/capas"}
 NEW_SOURCES = ("Drafts.tsx", "WorkItems.tsx", "MailboxScopes.tsx", "digestForm.tsx", "Structure.tsx",
-               "StructureChanges.tsx", "StructureLimits.tsx")
+               "StructureChanges.tsx", "StructureLimits.tsx", "Connections.tsx")
 LEFT_OUT = ("POST /api/v1/complaints", "POST /api/v1/complaints/from-mail-proposal",
             "POST /api/v1/complaints/{id}/reply-drafts", "POST /api/v1/message-drafts",
             "POST /api/v1/message-drafts/{id}/revise", "GET /api/v1/mailbox-scopes/{id}/messages",
@@ -51,10 +51,11 @@ def _depends_on(dependant, wanted) -> bool:
 
 def test_every_request_the_screens_may_send_is_an_existing_route(api):
     routes = _routes(api)
-    assert len(LISTED) == len(set(LISTED)) == 52
+    assert len(LISTED) == len(set(LISTED)) == 62
     assert [r for r in LISTED if r not in routes] == []
     writes = [r for r in LISTED if not r.startswith("GET ")]
-    without_step_up = [r for r in writes if not _depends_on(routes[r].dependant, (step_up_user, org_admin))]
+    without_step_up = [r for r in writes
+                       if not _depends_on(routes[r].dependant, (step_up_user, org_admin, account_admin))]
     assert without_step_up == ["POST /api/v1/mailbox-scopes/{id}/opt-out"]
 
 
@@ -69,7 +70,8 @@ def test_the_screens_source_names_no_other_path():
     for name in NEW_SOURCES:
         code = "\n".join(line for line in (SRC / name).read_text(encoding="utf-8").splitlines()
                          if not line.startswith("//"))
-        assert set(re.findall(r"/api/v1/[a-z0-9/-]+", code)) <= listed, name
+        named = {re.sub(r"(/admin/connectors)/mail$", r"\1/{id}", p) for p in re.findall(r"/api/v1/[a-z0-9/-]+", code)}
+        assert named <= listed, name
         assert not re.search(r"\bfetch\(|\bpatch[<(]|XMLHttpRequest|WebSocket", code), name
 
 
@@ -99,4 +101,7 @@ def test_the_refusals_shown_with_their_code_are_the_api_s_public_ones():
             "capa_open"} == given
     structure = (api_src / "structure" / "service.py").read_text(encoding="utf-8")          # slice 13b (R-158)
     given |= set(re.findall(r'Conflict\("(\w+)"', structure))
-    assert "own_line" in given and given <= set(shown)
+    for module in ("connectors/service.py", "connectors/authority.py"):                       # slice 14a (R-160)
+        text = (api_src / module).read_text(encoding="utf-8")
+        given |= {c for c in AuditedRefusal.PUBLIC_REFUSAL_REASONS if f'"{c}"' in text}
+    assert {"own_line", "not_your_turn", "lapsed", "void", "paused"} <= given and given <= set(shown)

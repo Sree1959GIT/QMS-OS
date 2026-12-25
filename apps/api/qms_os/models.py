@@ -2135,26 +2135,49 @@ class VaultNoteProposal(Base):
 
 
 class ConnectorVersion(Base):
-    """One version of a connector's exact configuration and its two-person approval (MVP-4 slice 13; ADR 0011 (e);
-    R-130 A, R-153). ``config_json`` is the canonical configuration, holding the secret's name and never its value;
-    nothing writes to it after the proposal (a change is a new version). Approved by someone other than the proposer
-    (CHECK); at most one approved version per connector (partial unique index); ``superseded`` and ``revoked`` are
-    final. No module acts on an approval."""
+    """One version of a connector's exact configuration and its approval up the reporting line (MVP-4 slices 13 and 14a;
+    ADR 0011 (e), ADR 0012 (2) and (3); R-153, R-155, R-156, R-160). ``config_json`` is the canonical configuration,
+    holding the secret's name and never its value; nothing writes to it after the proposal (a change is a new version).
+    ``calendar_json`` keeps the time zone, working week, holidays and use limit the proposal started with. Approved by
+    someone other than the proposer (CHECK); at most one approved version per connector (partial unique index); every
+    status but ``proposed`` and ``approved`` is final. A version of slice 13 has no ``proposer_position_id``: it is
+    history and is never usable (OC-6). ``checked_at`` is the moment up to which the passing of time and every change of
+    a right have been looked at (``connectors/authority.py``)."""
     __tablename__ = "connector_versions"
     __table_args__ = (
         UniqueConstraint("connector", "version", name="uq_connector_versions_version"),
-        CheckConstraint("status IN ('proposed', 'approved', 'superseded', 'revoked')",
+        CheckConstraint("status IN ('proposed', 'approved', 'superseded', 'revoked', 'rejected', 'lapsed', 'void')",
                         name="ck_connector_versions_status"),
         CheckConstraint("version >= 1", name="ck_connector_versions_version"),
         CheckConstraint("length(digest) = 64", name="ck_connector_versions_digest"),
         CheckConstraint("approved_by_id <> proposed_by_id", name="ck_connector_versions_two_people"),
-        CheckConstraint("(status = 'proposed' AND approved_by_id IS NULL AND approved_at IS NULL AND "
-                        "ended_by_id IS NULL AND ended_at IS NULL) OR "
-                        "(status = 'approved' AND approved_by_id IS NOT NULL AND approved_at IS NOT NULL AND "
-                        "ended_by_id IS NULL AND ended_at IS NULL) OR "
-                        "(status IN ('superseded', 'revoked') AND approved_by_id IS NOT NULL AND "
-                        "approved_at IS NOT NULL AND ended_by_id IS NOT NULL AND ended_at IS NOT NULL)",
+        CheckConstraint("(status = 'proposed' AND approved_by_id IS NULL AND ended_by_id IS NULL AND ended_at IS "
+                        "NULL) OR (status = 'approved' AND approved_by_id IS NOT NULL AND ended_by_id IS NULL AND "
+                        "ended_at IS NULL) OR (status = 'superseded' AND ended_by_id IS NOT NULL AND ended_at IS NOT "
+                        "NULL) OR (status = 'revoked' AND approved_by_id IS NOT NULL AND ended_by_id IS NOT NULL AND "
+                        "ended_at IS NOT NULL) OR (status = 'rejected' AND approved_by_id IS NULL AND ended_by_id IS "
+                        "NOT NULL AND ended_at IS NOT NULL AND ended_by_id <> proposed_by_id AND rejection_reason IS "
+                        "NOT NULL) OR (status = 'lapsed' AND ended_by_id IS NULL AND ended_at IS NOT NULL AND "
+                        "end_reason IS NOT NULL) OR (status = 'void' AND approved_by_id IS NULL AND ended_by_id IS "
+                        "NULL AND ended_at IS NOT NULL AND end_reason IS NOT NULL)",
                         name="ck_connector_versions_decision"),
+        CheckConstraint("(approved_by_id IS NULL) = (approved_at IS NULL)",
+                        name="ck_connector_versions_approval"),
+        CheckConstraint("(proposer_position_id IS NULL AND calendar_json IS NULL AND checked_at IS NULL AND "
+                        "approving_position_id IS NULL) OR (proposer_position_id IS NOT NULL AND calendar_json IS "
+                        "NOT NULL AND checked_at IS NOT NULL AND (approving_position_id IS NULL) = (approved_at IS "
+                        "NULL))",
+                        name="ck_connector_versions_route"),
+        CheckConstraint("(approving_position_id IS NULL AND approved_as_deputy IS NULL AND use_by IS NULL AND "
+                        "confirmed_by_id IS NULL AND activated_by_id IS NULL) OR (approving_position_id IS NOT NULL "
+                        "AND approved_as_deputy IS NOT NULL AND use_by IS NOT NULL)",
+                        name="ck_connector_versions_given"),
+        CheckConstraint("(confirmed_by_id IS NULL AND confirmed_at IS NULL) OR (confirmed_by_id IS NOT NULL AND "
+                        "confirmed_at IS NOT NULL AND approved_as_deputy AND confirmed_by_id <> proposed_by_id)",
+                        name="ck_connector_versions_confirmation"),
+        CheckConstraint("(activated_by_id IS NULL AND activated_at IS NULL) OR (activated_by_id IS NOT NULL AND "
+                        "activated_at IS NOT NULL AND activated_at < use_by)",
+                        name="ck_connector_versions_activation"),
         Index("uq_connector_versions_approved", "connector", unique=True,
               postgresql_where=text("status = 'approved'"), sqlite_where=text("status = 'approved'")),
     )
@@ -2170,6 +2193,64 @@ class ConnectorVersion(Base):
     approved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     ended_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    proposer_position_id: Mapped[int | None] = mapped_column(ForeignKey("org_positions.id"))
+    calendar_json: Mapped[str | None] = mapped_column(Text)
+    checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    approving_position_id: Mapped[int | None] = mapped_column(ForeignKey("org_positions.id"))
+    approved_as_deputy: Mapped[bool | None] = mapped_column(Boolean)
+    use_by: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    confirmed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))      # the holder, for a deputy
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    activated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    end_reason: Mapped[str | None] = mapped_column(String(32))                       # a code: lapsed or void
+    rejection_reason: Mapped[str | None] = mapped_column(String(500))                # the approver's words
+
+
+class ConnectorApprovalStep(Base):
+    """One position on the route of a proposal, nearest first, with its limit; fixed when it is proposed (R-155).
+    The next step starts at the moment the one before it ended."""
+    __tablename__ = "connector_approval_steps"
+    __table_args__ = (
+        UniqueConstraint("version_id", "ordinal", name="uq_connector_approval_steps_ordinal"),
+        UniqueConstraint("version_id", "position_id", name="uq_connector_approval_steps_position"),
+        CheckConstraint("ordinal >= 1 AND limit_days BETWEEN 1 AND 30", name="ck_connector_approval_steps_numbers"),
+        CheckConstraint("(started_at IS NULL AND due_at IS NULL AND ended_at IS NULL AND outcome IS NULL AND "
+                        "decided_by_id IS NULL AND as_deputy IS NULL) OR (started_at IS NOT NULL AND due_at IS NOT "
+                        "NULL AND (outcome IS NULL) = (ended_at IS NULL) AND ((outcome IN ('approved', 'rejected') "
+                        "AND decided_by_id IS NOT NULL AND as_deputy IS NOT NULL) OR ((outcome IS NULL OR outcome IN "
+                        "('passed_over', 'ran_out', 'ended')) AND decided_by_id IS NULL AND as_deputy IS NULL)))",
+                        name="ck_connector_approval_steps_outcome"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("connector_versions.id"))
+    ordinal: Mapped[int]
+    position_id: Mapped[int] = mapped_column(ForeignKey("org_positions.id"))
+    limit_days: Mapped[int]                                                # working days
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    outcome: Mapped[str | None] = mapped_column(String(16))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    as_deputy: Mapped[bool | None] = mapped_column(Boolean)
+
+
+class ConnectorPause(Base):
+    """An approved connector stands still from ``paused_at``, because its approver lost the right, until the holder of
+    the approving position approves the same digest again (R-156). At most one open pause for a version."""
+    __tablename__ = "connector_pauses"
+    __table_args__ = (
+        CheckConstraint("(resumed_by_id IS NULL) = (resumed_at IS NULL)",
+                        name="ck_connector_pauses_resumed"),
+        Index("uq_connector_pauses_open", "version_id", unique=True,
+              postgresql_where=text("resumed_at IS NULL"), sqlite_where=text("resumed_at IS NULL")),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("connector_versions.id"))
+    reason: Mapped[str] = mapped_column(String(32))
+    paused_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    resumed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    resumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 # ---------- organisation structure (MVP-4 slice 13b; ADR 0012 (1); R-154, R-158) ----------
@@ -2178,8 +2259,9 @@ class ConnectorVersion(Base):
 # deleted (triggers below). ``qms_os/structure`` holds the rules; no title is known to the code.
 
 class OrgStructure(Base):
-    """The one structure of the installation: its version, the two time limits and the working week (empty until the
-    organisation has saved them). Every writer locks this row first, so changes run one after the other."""
+    """The one structure of the installation: its version, the two time limits, the working week and the time zone
+    (empty until the organisation has saved them). Every writer locks this row first, so changes run one after the
+    other."""
     __tablename__ = "org_structure"
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_org_structure_one"),
@@ -2188,12 +2270,15 @@ class OrgStructure(Base):
                         "(step_limit_days IS NOT NULL AND use_limit_days IS NOT NULL AND working_week IS NOT NULL AND "
                         "step_limit_days BETWEEN 1 AND 30 AND use_limit_days BETWEEN 1 AND 30 AND "
                         "length(working_week) = 7 AND working_week <> '0000000')", name="ck_org_structure_limits"),
+        CheckConstraint("time_zone IS NULL OR (step_limit_days IS NOT NULL AND length(time_zone) BETWEEN 1 AND 64)",
+                        name="ck_org_structure_time_zone"),
     )
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     version: Mapped[int]
     step_limit_days: Mapped[int | None]                                    # working days
     use_limit_days: Mapped[int | None]                                     # calendar days
     working_week: Mapped[str | None] = mapped_column(String(7))            # Monday first; 1 is a working day
+    time_zone: Mapped[str | None] = mapped_column(String(64))              # an IANA name (MVP-4 slice 14a, R-160)
 
 
 class OrgPosition(Base):

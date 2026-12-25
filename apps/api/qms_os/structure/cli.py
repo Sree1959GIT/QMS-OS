@@ -24,7 +24,8 @@ The file for ``first-structure`` (synthetic example)::
         "holder": "md@fixture-org.example", "powers": ["approve technical_connection"]},
        {"key": "it", "title": "Position A (fixture)", "department": null, "above": "top", "step_limit_days": null,
         "holder": null, "powers": ["propose technical_connection"]}],
-     "limits": {"step_limit_days": 3, "use_limit_days": 7, "working_week": "1111100"},
+     "limits": {"step_limit_days": 3, "use_limit_days": 7, "working_week": "1111100",
+                "time_zone": "UTC"},
      "holidays": [{"day": "2027-01-01", "name": "Fixture holiday"}]}
 """
 from __future__ import annotations

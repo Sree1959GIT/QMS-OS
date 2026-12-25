@@ -16,7 +16,8 @@ export const STALE: Reply = { status: 401, body: { detail: "confirm with a curre
 
 export const session = (orgAdmin: boolean, positionHolder = false) => ({ user: { id: 9, name: "Fixture Person",
   email: "person@fixture-org.example", role: "VIEWER" }, step_up_fresh: false,
-  hints: { org_admin: orgAdmin, account_admin: false, workflow_author: false, position_holder: positionHolder },
+  hints: { org_admin: orgAdmin, account_admin: false, workflow_author: false, position_holder: positionHolder,
+    connection_approver: false },
   csrf_token: "token-from-the-session" });
 
 /** A fetch stub keyed by "METHOD path" (the last reply repeats); records every call with its body and CSRF header. */
@@ -37,7 +38,7 @@ export function stubApi(replies: Record<string, Reply[]>): Call[] {
   return calls;
 }
 
-const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replace("{id}", "[0-9]+")).join("|")})$`);
+const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replaceAll("{id}", "[0-9]+").replaceAll("{name}", "[a-z]+")).join("|")})$`);
 
 /** The requests that are neither on the MVP-4 screens' list nor the shell's own sign-in and step-up requests. */
 export function unlisted(calls: Call[]): string[] {

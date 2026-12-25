@@ -174,7 +174,8 @@ function Propose({ overview, busy, act, onDone }: { overview: Overview; busy: bo
   return (
     <form aria-label="Propose a change" onSubmit={(e) => void submit(e)}>
       <h3>Propose a change</h3>
-      <p>Not for your own position, one above it, or a change that names you. Dates are UTC days.</p>
+      <p>Not for your own position, one above it, or a change that names you. Dates are days in the
+        organisation's time zone.</p>
       <ErrorMessage error={error} />
       <Select label="Change" value={kind} onChange={chooseKind}
         options={ON_THIS_FORM.map((k) => ({ value: k, text: KINDS[k] as string }))} />

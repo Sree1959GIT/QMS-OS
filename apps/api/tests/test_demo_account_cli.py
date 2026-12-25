@@ -64,7 +64,8 @@ def test_creates_a_sign_in_for_a_fixture_person_with_no_role_or_permission(h):
     p = TA.Person(h, QA_HEAD, TA.GOOD, secret)
     assert p.login().status_code == 200
     assert p.get("/api/v1/auth/session").json()["hints"] == {
-        "org_admin": False, "account_admin": False, "workflow_author": True, "position_holder": False}
+        "org_admin": False, "account_admin": False, "workflow_author": True, "position_holder": False,
+        "connection_approver": False}
     # workflow_author: the active head of Quality
     assert p.get("/api/v1/admin/accounts").status_code == 403
 

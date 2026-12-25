@@ -82,7 +82,9 @@ class AuditedRefusal(ServiceError):
     ``wrong_state``, ``not_verified`` and ``capa_open``. Memory banks (MVP-4 slice 8, R-148) add the shared bank's
     ``review_required`` and the excluded classes a write is refused for; a bank other than the caller's own stays the
     404 of a missing one, with no reason. The organisation structure (MVP-4 slice 13b, R-158) adds its own codes; its
-    routes give them only to an org admin or to a holder. So do the closed direct routes of slice 13c (R-159)."""
+    routes give them only to an org admin or to a holder. So do the closed direct routes of slice 13c (R-159).
+    The connector routes (MVP-4 slice 14a, R-160) give theirs only to an account admin or to people in a position on
+    the version's route; anybody else gets the 404."""
 
     PUBLIC_REFUSAL_REASONS = frozenset({"self", "not_qualified", "delegation", "digest_mismatch",
                                         "source_not_approved", "skill_not_approved",
@@ -94,7 +96,10 @@ class AuditedRefusal(ServiceError):
                                         "own_line", "names_self", "not_topmost_holder", "it_admin", "topmost", "loop",
                                         "overlap", "conflict", "position_closed", "expired", "proposer_not_allowed",
                                         # who gets a role or heads a department (MVP-4 slice 13c, R-159)
-                                        "needs_approval", "no_structure", "separate_roles", "not_under_topmost"})
+                                        "needs_approval", "no_structure", "separate_roles", "not_under_topmost",
+                                        # approval of technical connections (MVP-4 slice 14a, R-160)
+                                        "quality_role", "no_right_to_propose", "no_approver", "limits_not_set",
+                                        "not_your_turn", "reports_to_proposer", "lapsed", "void", "paused"})
 
     def __init__(self, status_code: int, message: str, *, actor: User, action: str, entity: str,
                  entity_id: int | None, reason: str, public_reason: bool = False):

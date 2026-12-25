@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..auth.service import locked_person
+from ..connectors.authority import changing_rights
 from ..models import (
     AgentProfile,
     Department,
@@ -235,7 +236,9 @@ def update_person(s: Session, actor: User, person_id: int, changes: dict) -> Use
         u.name = _text(changes["name"], "name", 120)
     if "email" in changes:
         u.email = _email(s, changes["email"], exclude_id=u.id)
-    u.role = role
+    if role != u.role:                       # MA or MD taken away; they are given by a change of the structure only
+        with changing_rights(s):
+            u.role = role
     if "department_id" in changes:
         u.department_id = _active_department(s, changes["department_id"])
     if "trained_auditor" in changes:
@@ -263,7 +266,8 @@ def deactivate_person(s: Session, actor: User, person_id: int) -> User:
     if active_agents(s, u.id):
         raise RuleViolation("an agent is enrolled for the person; revoke it first "
                             "(POST /api/v1/org/agents/{agent_id}/revoke)")
-    u.active = False
+    with changing_rights(s):
+        u.active = False
     log(s, actor, "org.person.deactivated", "person", u.id)
     return u
 
@@ -279,7 +283,8 @@ def reactivate_person(s: Session, actor: User, person_id: int) -> User:
             Department.head_user_id == u.id, Department.active.is_(True)).limit(1)) is not None:
         raise _needs_approval(s, actor, "Reactivating a person who would be Quality Manager, top management or head "
                               "of a department again", "person", u.id)
-    u.active = True
+    with changing_rights(s):
+        u.active = True
     log(s, actor, "org.person.reactivated", "person", u.id)
     return u
 

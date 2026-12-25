@@ -16,7 +16,8 @@ export type Position = { id: number; title: string; department: string | null; d
   holding_open: boolean; holder: { id: number; name: string } | null; deputies: { id: number; name: string; ends_at: string }[];
   powers: string[] };
 export type Overview = { version: number; all: boolean; may_propose: boolean; may_decide: boolean;
-  positions: Position[]; limits: { step_limit_days: number; use_limit_days: number; working_week: string } | null;
+  positions: Position[]; limits: { step_limit_days: number; use_limit_days: number; working_week: string;
+    time_zone: string | null } | null;
   suggested: { step_limit_days: number; use_limit_days: number }; holidays: { day: string; name: string }[] };
 
 type Dated = { id: number; starts_at: string; ends_at: string | null; state: "current" | "later" | "ended" };

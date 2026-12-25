@@ -1,0 +1,117 @@
+// The approval of a technical connection up the reporting line (MVP-4 slice 14a; ADR 0012 (2), (3); R-155, R-156,
+// R-160), in the browser against the production build, three signed-in people. The IT admin proposes for a position of
+// their own; the holder above finds it under "Waiting for me" and approves the exact digest; the IT admin puts it into
+// use; when the approver's position loses the power, it pauses, and the person whose power is given back approves it
+// again. Synthetic mail connector in mode test: nothing is fetched. Runs after structure.spec.ts on the same server.
+import { expect, test } from "@playwright/test";
+
+import { done, HEX64, open, person, type Person, press, reload, setUp, setUpOk } from "./people";
+
+const PATH = "/api/v1/org/structure";
+type Change = { id: number; digest: string };
+type Overview = { version: number; positions: { id: number; title: string }[]; limits: { time_zone: string } | null };
+
+test("a technical connection is approved up the reporting line, put into use, paused and approved again", async ({
+  browser, request }) => {
+  test.setTimeout(150_000);
+  const boss = await person(browser, request, "MD", true);
+  const admin = await person(browser, request, "VIEWER");
+  const it = await person(browser, request, "AUDITEE", false, true);
+  const above = await person(browser, request, "AUDITOR");
+  const label = it.account.email.slice(4, 12);
+
+  /** A change to the structure, proposed by the org admin and approved by the holder at the top. */
+  async function change(kind: string, fields: object): Promise<void> {
+    const c = await setUpOk<Change>(admin, "POST", `${PATH}/changes`, { kind, fields });
+    const { version } = await setUpOk<Overview>(boss, "GET", PATH);
+    await setUpOk(boss, "POST", `${PATH}/changes/${String(c.id)}/approve`, { expected_version: version,
+      digest: c.digest });
+  }
+  const id = async (title: string) => (await setUpOk<Overview>(admin, "GET", PATH)).positions
+    .find((p) => p.title === title)?.id;
+  const holder = (position_id: number | undefined, p: Person) => change("add_holder", { position_id, person_id: p.id,
+    starts_on: null, ends_on: null, replaces_current: false });
+  const power = (position_id: number | undefined, action: string) => change("add_power", { position_id,
+    action, subject: "technical_connection" });
+
+  await change("set_limits", { step_limit_days: 3, use_limit_days: 7, working_week: "1111100",
+    time_zone: "Europe/Paris" });
+  await change("add_position", { title: `Head ${label}`, above_id: await id("Top position (fixture)"),
+    department_id: null, step_limit_days: null });
+  const head = await id(`Head ${label}`);
+  await change("add_position", { title: `IT ${label}`, above_id: head, department_id: null, step_limit_days: 2 });
+  const place = await id(`IT ${label}`);
+  await holder(head, above);
+  await holder(place, it);
+  await power(head, "approve");
+  await power(place, "propose");
+
+  // the IT admin proposes; they are offered no approval
+  await reload(it);
+  await open(it, "Technical connections", "Connectors");
+  const connectors = it.page.getByRole("region", { name: "Connectors" });
+  const form = connectors.getByRole("form", { name: "Propose a connection" });
+  await form.getByLabel("Mailbox").fill("intake@fixture-org.example");
+  await form.getByLabel("Hosts it may reach").fill("imap.fixture-mail.example");
+  await form.getByLabel("Name of the secret, never its value").fill("test-mail-secret");
+  const sent = await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("status"));
+  expect(sent.at(-1)?.body).toMatchObject({ position_id: place, expected_version: 0, configuration: { mode: "test",
+    scopes: ["mail-read"] } });
+  const one = connectors.getByRole("article", { name: "mail version 1" });
+  await expect(one).toContainText("waiting for approval");
+  await expect(one.getByRole("row", { name: new RegExp(`^Head ${label} 3 `) })).toContainText("has the turn");
+  await expect(one.getByRole("button")).toHaveCount(0);
+  const nobody = await setUpOk<{ decide: unknown[] }>(it, "GET", "/api/v1/connections");
+  expect(nobody.decide).toEqual([]);
+
+  // the holder above sees it, in full, and approves exactly the digest shown
+  await reload(above);
+  await expect(above.page.getByRole("button", { name: "Connectors" })).toHaveCount(0);
+  await open(above, "Technical connections", "Waiting for me");
+  const waiting = above.page.getByRole("region", { name: "Waiting for me" });
+  const mine = waiting.getByRole("article", { name: "mail version 1" });
+  await expect(mine).toContainText("imap.fixture-mail.example");
+  await expect(mine).toContainText("(Europe/Paris)");
+  const approve = mine.getByRole("form", { name: "Approve version 1" });
+  const digest = await approve.locator("code").textContent() ?? "";
+  expect(digest).toMatch(HEX64);
+  const said = await press(above, approve.getByRole("button", { name: "Approve" }), waiting.getByRole("status"));
+  expect(said.at(-1)).toEqual({ path: "/api/v1/connections/mail/versions/1/approve", body: { digest } });
+
+  // put into use by the IT admin
+  await connectors.getByRole("button", { name: "Refresh" }).click();
+  await expect(one).toContainText("approved, not in use yet");
+  await press(it, one.getByRole("button", { name: "Put into use" }), connectors.getByRole("status"));
+  await expect(one).toContainText("approved and in use");
+
+  // the position loses the power: paused at once, and given back it stays paused until approved again
+  const detail = await setUpOk<{ powers: { id: number; state: string }[] }>(admin, "GET",
+    `${PATH}/positions/${String(head)}`);
+  await setUpOk(admin, "POST", `${PATH}/powers/${String(detail.powers.find((p) => p.state === "current")?.id)}/end`);
+  await power(head, "approve");
+  await connectors.getByRole("button", { name: "Refresh" }).click();
+  await expect(one).toContainText("paused: nothing is fetched");
+  const direct = await setUp(it, "POST", "/api/v1/connections/mail/versions/1/resume", { digest });
+  expect([direct.status, direct.body.reason]).toEqual([403, "self"]);
+  await waiting.getByRole("button", { name: "Refresh" }).click();
+  await press(above, mine.getByRole("button", { name: "Approve again" }), waiting.getByRole("status"));
+  await expect(mine).toContainText("Approved again after a pause");
+
+  // a rejection needs a reason, and ends the newer version
+  await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("article",
+    { name: "mail version 2" }));
+  await waiting.getByRole("button", { name: "Refresh" }).click();
+  const two = waiting.getByRole("article", { name: "mail version 2" });
+  const reject = two.getByRole("form", { name: "Reject version 2" });
+  await expect(reject.getByRole("button", { name: "Reject" })).toBeDisabled();
+  await reject.getByLabel("Reason").fill("Not needed (fixture)");
+  await reject.getByRole("button", { name: "Reject" }).click();
+  await expect(two).toHaveCount(0);
+  await connectors.getByRole("button", { name: "Refresh" }).click();
+  await expect(connectors.getByRole("article", { name: "mail version 2" })).toContainText("Not needed (fixture)");
+  await press(it, one.getByRole("button", { name: "Revoke" }), connectors.getByRole("status"));
+  await expect(one).toContainText("revoked");
+  await done(it, above);
+  await boss.close();
+  await admin.close();
+});

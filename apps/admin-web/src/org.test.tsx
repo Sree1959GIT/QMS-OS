@@ -25,7 +25,7 @@ const SESSION = {
   user: { id: 1, name: "Fixture Org Admin", email: "oa@fixture-org.example", role: "VIEWER" },
   step_up_fresh: true,
   hints: { org_admin: true, account_admin: false, workflow_author: false,
-  position_holder: false },
+  position_holder: false, connection_approver: false },
   csrf_token: "token-from-the-session",
 };
 

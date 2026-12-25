@@ -36,14 +36,16 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..auth.permissions import holds_org_admin
 from ..auth.service import ACCOUNT_ADMIN, locked_person
+from ..connectors.authority import changing_rights
 from ..models import (
     Department,
     Holiday,
@@ -77,7 +79,7 @@ FIELDS: dict[str, frozenset[str]] = {
     "add_deputy": frozenset({"position_id", "person_id", "starts_on", "ends_on"}),
     "end_deputy": frozenset({"position_id", "deputy_id"}),
     "add_power": frozenset({"position_id", "action", "subject"}),
-    "set_limits": frozenset({"step_limit_days", "use_limit_days", "working_week"}),
+    "set_limits": frozenset({"step_limit_days", "use_limit_days", "working_week", "time_zone"}),
     "set_holidays": frozenset({"add", "remove"}),
     "give_role": frozenset({"person_id", "role", "current_role"}),
     "name_head": frozenset({"department_id", "person_id", "current_head_id"}),
@@ -142,6 +144,12 @@ def week(value: Any) -> str:
     return value
 
 
+def time_zone(value: Any) -> str:
+    if not R.known_zone(value):
+        raise RuleViolation("time_zone must be the name of a time zone, such as Region/City, or UTC")
+    return value
+
+
 def _fields(kind: Any, given: Any) -> dict:
     """The canonical fields of a change, or a refusal that names the rule."""
     if not isinstance(kind, str) or kind not in FIELDS:
@@ -178,7 +186,7 @@ def _fields(kind: Any, given: Any) -> dict:
         out |= {"action": given["action"], "subject": given["subject"]}
     if kind == "set_limits":
         out |= {"use_limit_days": days(given["use_limit_days"], "use_limit_days"),
-                "working_week": week(given["working_week"])}
+                "working_week": week(given["working_week"]), "time_zone": time_zone(given["time_zone"])}
     if kind == "set_holidays":
         out |= holiday_lists(given["add"], given["remove"])
     return out
@@ -270,14 +278,22 @@ def department(s: Session, department_id: int | None) -> int | None:
     return department_id
 
 
-def midnight(value: str) -> datetime:
-    return datetime.combine(date.fromisoformat(value), time(tzinfo=UTC))
+def zone(s: Session) -> ZoneInfo:
+    """The organisation's time zone, or the refusal: no day means anything before it is saved (R-160)."""
+    try:
+        return R.zone(s)
+    except R.LimitsNotSet as e:
+        raise Conflict(e.reason, f"{e}: a change with a date needs it") from None
 
 
-def period(starts_on: str | None, ends_on: str | None, at: datetime) -> tuple[datetime, datetime | None]:
-    """From the first moment of ``starts_on`` (or from ``at``, if that is later) until the end of ``ends_on``."""
-    start = at if starts_on is None else max(at, midnight(starts_on))
-    end = None if ends_on is None else midnight(ends_on) + timedelta(days=1)
+def period(s: Session, starts_on: str | None, ends_on: str | None, at: datetime) -> tuple[datetime, datetime | None]:
+    """From the first moment of ``starts_on`` (or from ``at``, if that is later) until the end of ``ends_on``, both
+    days in the organisation's time zone."""
+    if starts_on is None and ends_on is None:
+        return at, None
+    where = zone(s)
+    start = at if starts_on is None else max(at, R.midnight(date.fromisoformat(starts_on), where))
+    end = None if ends_on is None else R.midnight(date.fromisoformat(ends_on) + timedelta(days=1), where)
     if end is not None and end <= start:
         raise Conflict("expired", "the period has already ended, or ends before it starts")
     return start, end
@@ -364,6 +380,9 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
     if kind in PERSON_KINDS:
         return _check_person(s, kind, f, at)
     if kind in ("set_limits", "set_holidays"):
+        if kind == "set_limits" and "time_zone" not in f:
+            raise Conflict("conflict", "this was proposed before the time zone was part of the limits: reject it, and "
+                                       "have it proposed again")
         if kind == "set_holidays":
             known = {h.isoformat() for h in s.scalars(select(Holiday.day).where(Holiday.removed_at.is_(None)))}
             if any(h["day"] in known for h in f["add"]) or any(d not in known for d in f["remove"]):
@@ -395,7 +414,7 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
         return Touched(changed, frozenset(R.above(s, p.id)))      # it is taken from under every position above it
     elif kind == "add_holder":
         u = person(s, f["person_id"])
-        start, end = period(f["starts_on"], f["ends_on"], at)
+        start, end = period(s, f["starts_on"], f["ends_on"], at)
         current = _held_now(s, p.id, at)
         if f["replaces_current"] and (current is None or current.person_id == u.id):
             raise Conflict("conflict", "there is no current holder to replace, or it is the same person")
@@ -409,7 +428,7 @@ def _check(s: Session, kind: str, f: dict, at: datetime) -> Touched:
         return Touched(changed, people=frozenset({u.id}))
     elif kind == "add_deputy":
         u = person(s, f["person_id"])
-        start, end = period(f["starts_on"], f["ends_on"], at)
+        start, end = period(s, f["starts_on"], f["ends_on"], at)
         if any(d.person_id == u.id for model in (OrgPositionHolder, OrgPositionDeputy)
                for d in overlapping(s, model, p.id, start, end)):
             raise Conflict("overlap", "that person already holds or stands in for the position in that period")
@@ -463,8 +482,8 @@ def add_holding(s: Session, position_id: int, person_id: int, start: datetime, e
 
 
 def save_limits(row: OrgStructure, f: dict) -> None:
-    row.step_limit_days, row.use_limit_days, row.working_week = (f["step_limit_days"], f["use_limit_days"],
-                                                                 f["working_week"])
+    row.step_limit_days, row.use_limit_days, row.working_week, row.time_zone = (
+        f["step_limit_days"], f["use_limit_days"], f["working_week"], f["time_zone"])
 
 
 def save_holidays(s: Session, f: dict, at: datetime) -> None:
@@ -536,14 +555,14 @@ def _apply(s: Session, row: OrgStructure, kind: str, f: dict, at: datetime) -> i
             _close_all(s, model, p.id, at)
         p.closed_at = at
     elif kind == "add_holder":
-        start, end = period(f["starts_on"], f["ends_on"], at)
+        start, end = period(s, f["starts_on"], f["ends_on"], at)
         current = _held_now(s, p.id, at)
         if f["replaces_current"] and current is not None:
             current.closed_at = at
             s.flush()                         # before the new holding: the index allows one without an end
         add_holding(s, p.id, f["person_id"], start, end)
     elif kind == "add_deputy":
-        start, end = period(f["starts_on"], f["ends_on"], at)
+        start, end = period(s, f["starts_on"], f["ends_on"], at)
         s.add(OrgPositionDeputy(position_id=p.id, person_id=f["person_id"], starts_at=start, ends_at=end))
     elif kind == "end_deputy":
         deputy = s.get(OrgPositionDeputy, f["deputy_id"])
@@ -598,7 +617,7 @@ def propose(s: Session, actor: Any, kind: Any, fields: Any) -> OrgStructureChang
     row = lock(s)
     at = utcnow()
     try:
-        if f.get("starts_on") is not None and date.fromisoformat(f["starts_on"]) < at.date():
+        if f.get("starts_on") is not None and date.fromisoformat(f["starts_on"]) < at.astimezone(zone(s)).date():
             raise Conflict("expired", "a holding or a deputy's term cannot start in the past", 422)
         _own(s, admin.id, _check(s, kind, f, at), at, approver=False)
     except Conflict as c:
@@ -652,7 +671,8 @@ def approve(s: Session, actor: Any, change_id: int, *, given_digest: str, expect
         _own(s, user.id, touched, at, approver=True)
     except Conflict as e:
         raise _refused(e, user, "approve", ENTITY, c.id) from None
-    c.position_id = _apply(s, row, c.kind, f, at)
+    with changing_rights(s):
+        c.position_id = _apply(s, row, c.kind, f, at)
     _log_person(s, user, c, f)
     row.version += 1
     c.status, c.decided_by_id, c.decided_at = APPROVED, user.id, at
@@ -690,7 +710,8 @@ def end_now(s: Session, actor: Any, what: str, row_id: int) -> int:
         _own(s, admin.id, Touched(frozenset({p.id})), at, approver=False)
     except Conflict as c:
         raise _refused(c, admin, f"end_{what}", POSITION, found.position_id) from None
-    found.closed_at = at
+    with changing_rights(s):
+        found.closed_at = at
     row.version += 1
     s.flush()
     log(s, admin, f"org.structure.{what}_ended", POSITION, p.id, row_id=found.id, version=row.version)
@@ -767,7 +788,7 @@ def overview(s: Session, user: User) -> dict:
             user.platform_role != ACCOUNT_ADMIN,
             "limits": None if row is None or row.working_week is None else {
                 "step_limit_days": row.step_limit_days, "use_limit_days": row.use_limit_days,
-                "working_week": row.working_week},
+                "working_week": row.working_week, "time_zone": row.time_zone},
             "suggested": SUGGESTED,
             "holidays": [{"day": h.day, "name": h.name} for h in s.scalars(
                 select(Holiday).where(Holiday.removed_at.is_(None)).order_by(Holiday.day))]}

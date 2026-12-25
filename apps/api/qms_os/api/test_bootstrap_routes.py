@@ -20,6 +20,9 @@ refuse the account.
 An optional ``{"topmost": true}`` (MVP-4 slice 13b, R-158) makes the new account the holder of the topmost position of
 the organisation's structure, by the operator's own function, and gives it no admin permission: the browser tests use it
 to approve a change to the structure. Without a structure the route answers 422.
+
+An optional ``{"account_admin": true}`` (MVP-4 slice 14a, R-160) makes the new account an account admin (IT admin) and
+no org admin, since nobody is both (R-40): the browser tests use it to propose a technical connection.
 """
 from __future__ import annotations
 
@@ -50,6 +53,7 @@ class BootstrapIn(BaseModel):
     role: Literal["MA", "AUDITOR", "AUDITEE", "MD", "VIEWER"] = "VIEWER"
     delegation: StrictBool = False
     topmost: StrictBool = False
+    account_admin: StrictBool = False
 
 
 @router.post("/bootstrap")
@@ -64,7 +68,8 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
     password = secrets.token_urlsafe(24)
     secret = T.new_secret()
     now = ctx.now()
-    user = User(name=f"E2E Admin {label}", email=f"e2e-{label}@fixture-org.example", role=role)
+    user = User(name=f"E2E Admin {label}", email=f"e2e-{label}@fixture-org.example", role=role,
+                platform_role=AS.ACCOUNT_ADMIN if body.account_admin else "none")
     s.add(user)
     s.flush()
     s.add(UserCredential(user_id=user.id, status="active", password_hash=PW.hash_password(password, ctx.hasher),
@@ -74,7 +79,7 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
     if body.topmost:
         s.flush()
         OP.set_holder(s, user.email)
-    else:
+    elif not body.account_admin:
         s.add(PlatformPermission(user_id=user.id, permission=ORG_ADMIN))
     if body.delegation:
         md = s.scalar(select(User).where(User.role == Role.MD.value, User.id != user.id).order_by(User.id))
@@ -82,5 +87,6 @@ def bootstrap(request: Request, body: BootstrapIn | None = None, _: None = Depen
             raise NotFound("the synthetic fixture has no managing director to delegate to")
         s.add(Delegation(from_user_id=user.id, to_user_id=md.id, starts_at=now, ends_at=now + timedelta(days=1)))
     AS.event(s, "test.bootstrap_account", user.id, actor_id=None, actor_kind="test", channel="test",
-             permission=None if body.topmost else ORG_ADMIN, role=role, delegation=body.delegation)
+             permission=None if body.topmost or body.account_admin else ORG_ADMIN, role=role,
+             delegation=body.delegation)
     return {"email": user.email, "password": password, "totp_secret": secret}
