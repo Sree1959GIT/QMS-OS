@@ -16,13 +16,18 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
   ``test_every_refusal_of_the_parser_has_its_mutation`` keeps the list complete, and
   ``test_mutation_a_message_no_longer_refused_is_stored_and_caught`` does the same up to the evidence store. The wider
   hand mutations are recorded in docs/HANDOFF.md.
+
+Malformed headers on which the ``email`` package raises an error instead of reporting a defect (R-164): *headers the
+email package fails on* below; in a mailbox, ``tests/test_mail_sync.py``.
 """
 from __future__ import annotations
 
 import ast
 import base64
+import dataclasses
 import hashlib
 import inspect
+import random
 import re
 import subprocess
 import sys
@@ -308,6 +313,14 @@ def _inquiry(old: bytes, new: bytes) -> bytes:
     return data.replace(old, new, 1)
 
 
+def _with_header(name: str, value: bytes, times: int = 1) -> bytes:
+    """The inquiry with this header, ``times`` over, in place of its own."""
+    head, body = F.message("inquiry").split(b"\r\n\r\n", 1)
+    line = name.encode() + b": " + value
+    kept = [h for h in head.split(b"\r\n") if not h.lower().startswith(name.lower().encode() + b":")]
+    return b"\r\n".join([line] * times + kept) + b"\r\n\r\n" + body
+
+
 def _multipart(subtype: str, inner: bytes) -> bytes:
     return _inquiry(b"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n",
                     f'Content-Type: multipart/{subtype}; boundary="=_b"\r\n'.encode()).split(b"\r\n\r\n")[0] \
@@ -332,6 +345,7 @@ REFUSALS = {
     "a line over 998 bytes": (lambda: F.message("inquiry") + b"x" * 999 + b"\r\n", "line_too_long"),
     "a non-ASCII header": (lambda: _inquiry(b"Subject: Delivery", b"Subject: Deliv\xc3\xa9ry"), "non_ascii_header"),
     "an unparseable date": (lambda: _inquiry(b"Tue, 01 Dec 2026 09:00:00 +0000", b"not a date"), "parse_defect"),
+    "a malformed address header": (lambda: _with_header("Cc", b", :@>"), "parse_defect"),
     "a multipart with no boundary": (lambda: _inquiry(b"text/plain; charset=utf-8", b"multipart/mixed"),
                                      "parse_defect"),
     "bad base64": (lambda: _inquiry(b"Content-Transfer-Encoding: 7bit", b"Content-Transfer-Encoding: base64")
@@ -387,20 +401,108 @@ def test_every_message_refusal_reason_is_exercised():
     assert {reason for _, reason in REFUSALS.values()} == set(P.MESSAGE_REASONS)
 
 
-def test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch):
-    """The package can raise instead of reporting a defect. Forced here for one header, so that the case does not
-    depend on a fault of one Python version."""
+# ---------- headers the email package fails on (R-164) ----------
+# On some malformed headers the package raises an error of its own instead of reporting a defect; which headers, and
+# which error, depends on the Python version. Every such message is refused as ``parse_defect``.
+
+ADDRESS_HEADERS = ("From", "To", "Cc", "Reply-To", "Sender")
+MALFORMED = (b'"', b"a@", b'"a" <', b", :@>")
+PACKAGE_ERRORS = (IndexError, AttributeError, TypeError, UnboundLocalError)       # each seen from the package
+
+
+def _outcome(data: bytes) -> str:
+    """"parsed", the reason of the refusal, or the error that escaped the parser, which must never be."""
+    try:
+        P.parse(data)
+    except P.MailRefused as e:
+        return e.reason
+    except Exception as e:
+        return f"escaped: {type(e).__name__}"
+    return "parsed"
+
+
+def _fail_on(monkeypatch, header: str, error: type[Exception]) -> None:
+    """The email package raises ``error`` whenever it reads ``header``, on every Python version."""
     read = P._POLICY.header_factory
 
     def failing(name, value):
-        if name.lower() == "bcc":
-            raise IndexError("the email package failed (test)")
+        if name.lower() == header.lower():
+            raise error("the email package failed (test)")
         return read(name, value)
 
     monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=failing))
-    with pytest.raises(P.MailRefused) as e:
-        P.parse(_inquiry(b"MIME-Version", b"Bcc: x@customer-a.example\r\nMIME-Version"))
-    assert (e.value.reason, str(e.value)) == ("parse_defect", "a header has a defect: IndexError")
+
+
+@pytest.mark.parametrize("value", MALFORMED, ids=repr)
+@pytest.mark.parametrize("header", ADDRESS_HEADERS)
+def test_a_malformed_address_header_is_refused_or_read_and_never_another_error(header, value):
+    assert _outcome(_with_header(header, value)) in ("parsed", *P.MESSAGE_REASONS)
+
+
+@pytest.mark.parametrize("error", PACKAGE_ERRORS)
+@pytest.mark.parametrize("header", (*ADDRESS_HEADERS, "Bcc", "Message-ID", "Subject", "Content-Type"))
+def test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, header, error):
+    own = {"Message-ID": b"<inquiry.0001@customer-a.example>", "Content-Type": b"text/plain; charset=utf-8"}
+    data = _with_header(header, own.get(header, b"x@customer-a.example"))
+    assert _outcome(data) == "parsed"                           # nothing is wrong with the message itself
+    _fail_on(monkeypatch, header, error)
+    assert _outcome(data) == "parse_defect"
+
+
+@pytest.mark.parametrize("error", PACKAGE_ERRORS)
+def test_a_header_of_a_part_the_email_package_fails_on_is_a_defect(monkeypatch, error):
+    data = _with_attachment(["Content-Type: text/plain", 'Content-Disposition: attachment; filename="a.txt"'], b"x")
+    assert _outcome(data) == "parsed"
+    _fail_on(monkeypatch, "Content-Disposition", error)
+    assert _outcome(data) == "parse_defect"
+
+
+def test_a_repeated_header_is_found_without_reading_it(monkeypatch):
+    _fail_on(monkeypatch, "Cc", IndexError)
+    assert _outcome(_with_header("Cc", b"x@customer-a.example", times=2)) == "duplicate_header"
+
+
+def test_random_malformed_headers_never_give_another_error():
+    """Seeded, so every run tries the same headers; 2,000 short ones, most of them address headers."""
+    rnd = random.Random(20261226)
+    pieces = (b'"', b"<", b">", b"@", b"(", b")", b"[", b"]", b":", b";", b",", b".", b"\\", b" ", b"\t", b"a", b"1",
+              b"a@b.example", b"=?utf-8?q?", b"?=", b"=?utf-8?q?=ff?=", b"=?utf-8?b?!!?=", b"=?nope?q?=41?=", b"=",
+              b"*", b"*0*=", b"%ff", b"''", b"name", b"text/plain", b"multipart/mixed", b"/")
+    others = ("Bcc", "Subject", "Date", "Message-ID", "References", "Content-Type", "Content-Disposition",
+              "Content-Transfer-Encoding")
+    outcomes: dict[str, list[tuple[str, bytes]]] = {}
+    for _ in range(2000):
+        header = rnd.choice(ADDRESS_HEADERS if rnd.random() < 0.75 else others)
+        value = b"".join(rnd.choice(pieces) for _ in range(rnd.randint(1, 6)))
+        outcomes.setdefault(_outcome(_with_header(header, value)), []).append((header, value))
+    assert {o: cases for o, cases in outcomes.items() if o.startswith("escaped")} == {}
+    assert len(outcomes["parsed"]) > 20 and len(outcomes["parse_defect"]) > 200          # it tried both kinds
+
+
+DIGESTS = {                                                 # of the parsed form, as it was before R-164
+    "inquiry": "c0333c464ee3df4a9137e7eb3aaf0a471f0b754e703a2f4ab989b823445dab66",
+    "reply_quoting": "39260567631011bc58bac1505f370534b8f27cc70d2f442e7e7774326a9338c9",
+    "reply_original_marker": "b9ec3a108965612f3cf953b96bd403d890786a024064b51d36df2c12da516f5c",
+    "attachments": "29d60be68b234fe8549771ad2474d93fbd35721044f22a1f933286d0681af30f",
+    "html_alternative": "a0bac2917500987bf6151da6033f9d0e80392a598b3cfd4c5b0e194cb5005dc3",
+    "html_only": "1f3fca993e7d498e4c164f7b0fe1adda87d1a17334aff643a98aecf6dd4a59a7",
+    "encoded": "c22b2173795741d0a706229ac03080b14b0602c8b4049f54ea514f4711001e64",
+    "injection": "57bd37bc776b23ac1350174961defb745b28342c6f6f846836c826a0ca39c244",
+}
+
+
+def _digest(data: bytes) -> str:
+    """The digest of the parsed form. With a DOCX in the message, its hash and the original's are left out: the fixture
+    is built on the spot and a ZIP records the system it was made on, so they differ between Windows and Linux."""
+    parsed = P.parse(data)
+    if any(a.declared_type == DOCX_TYPE for a in parsed.attachments):
+        parsed = dataclasses.replace(parsed, original_sha256="", attachments=tuple(
+            dataclasses.replace(a, sha256="") if a.declared_type == DOCX_TYPE else a for a in parsed.attachments))
+    return parsed.digest
+
+
+def test_what_was_accepted_before_gives_the_same_digest():
+    assert {name: _digest(F.message(name)) for name in F.BUILDERS} == DIGESTS
 
 
 # ---------- mutations of the parser's refusals are caught (ADR 0011, slice 1; R-163) ----------
@@ -466,7 +568,7 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
                                     "a multipart with no boundary", ACCEPTED),
     "_check_headers non_ascii_header 1": ("pass", "a non-ASCII header", ACCEPTED),
     "_check_headers duplicate_header 1": ("pass", "two Subject headers", ACCEPTED),
-    "_check_headers parse_defect 1": ("defects = []", "", ACCEPTED),
+    "_check_headers parse_defect 1": ("defects = []", "", re.escape("assert 'parsed' == 'parse_defect'")),
     "_check_headers parse_defect 2": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
     "_ids bad_message_id 1": ("pass", "text beside the ids in References", ACCEPTED),
     "_addresses bad_address 1": ("pass", "an address without a user", ACCEPTED),
@@ -512,7 +614,35 @@ def test_mutation_removing_a_refusal_is_caught(site, monkeypatch):
         elif site.startswith("require_synthetic"):
             test_a_non_example_address_or_message_id_is_refused_as_not_synthetic()
         else:
-            test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch)
+            test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, "Bcc", IndexError)
+
+
+def _changed(monkeypatch, function: str, old: str, new: str) -> None:
+    """The parser's ``function`` with one piece of its source replaced."""
+    source = inspect.getsource(getattr(P, function))
+    assert source.count(old) == 1
+    changed: dict = {}
+    exec(compile("from __future__ import annotations\n" + source.replace(old, new), "<changed parser>", "exec"),
+         vars(P), changed)
+    monkeypatch.setattr(P, function, changed[function])
+
+
+@pytest.mark.parametrize("error", PACKAGE_ERRORS)
+@pytest.mark.parametrize("function, header", [("_check_headers", "Cc"), ("_parse_bytes", "Content-Type")])
+def test_mutation_catching_fewer_errors_is_caught(monkeypatch, function, header, error):
+    """Every error but one is still caught (R-164)."""
+    others = ", ".join(["errors.MessageError", "ValueError", *(e.__name__ for e in PACKAGE_ERRORS if e is not error)])
+    _changed(monkeypatch, function, "except Exception as e:", f"except ({others}) as e:")
+    with pytest.raises(AssertionError, match=re.escape(f"assert 'escaped: {error.__name__}' == 'parse_defect'")):
+        test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, header, error)
+
+
+@pytest.mark.parametrize("error", PACKAGE_ERRORS)
+def test_mutation_counting_headers_with_get_all_is_caught(monkeypatch, error):
+    """``get_all`` parses each value outside the ``try`` (R-164)."""
+    _changed(monkeypatch, "_check_headers", "names.count(name) > 1", "len(part.get_all(name) or []) > 1")
+    with pytest.raises(AssertionError, match=re.escape(f"assert 'escaped: {error.__name__}' == 'parse_defect'")):
+        test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, "Cc", error)
 
 
 # ---------- the evidence store ----------
@@ -563,6 +693,7 @@ def test_each_fixture_is_stored_once_by_hash_as_message_rfc822(mx):
 REFUSED_BEFORE_STORING = {
     "over the size limit": ("too_large", REFUSALS["over the size limit"][0]),
     "a NUL byte": ("nul_byte", REFUSALS["a NUL byte"][0]),
+    "a malformed address header": ("parse_defect", REFUSALS["a malformed address header"][0]),
     "a multipart with no boundary": ("parse_defect", REFUSALS["a multipart with no boundary"][0]),
     "multipart/signed": ("unsupported_multipart", REFUSALS["multipart/signed"][0]),
     "not synthetic": ("not_synthetic",
