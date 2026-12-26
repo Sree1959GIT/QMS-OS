@@ -22,7 +22,8 @@ What is read:
 
 What refuses the whole message before anything is stored (``MailRefused``, ``MESSAGE_REASONS``): over
 ``MAIL_MAX_BYTES``; a NUL byte; a line over 998 bytes; a non-ASCII byte in any header; any defect the ``email``
-package reports (including a missing multipart boundary and bad base64); a missing or repeated single header; a
+package reports (including a missing multipart boundary and bad base64) and any error it raises while reading a header
+(R-164: on some malformed headers it fails instead of reporting a defect); a missing or repeated single header; a
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
 ``MAX_PARTS`` parts or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
@@ -167,7 +168,7 @@ def _preflight(data: bytes) -> None:
 def _parse_bytes(data: bytes) -> EmailMessage:
     try:
         msg = BytesParser(policy=_POLICY).parsebytes(data)
-    except (errors.MessageError, ValueError, LookupError, UnicodeError) as e:
+    except Exception as e:          # it already reads the Content-Type header here (R-164)
         raise MailRefused("parse_defect", f"the message has a defect: {type(e).__name__}") from None
     assert isinstance(msg, EmailMessage)
     return msg
@@ -177,13 +178,14 @@ def _check_headers(part: EmailMessage, single: tuple[str, ...]) -> None:
     for name, raw in part.raw_items():
         if not (name + raw).isascii():
             raise MailRefused("non_ascii_header", f"the {name} header holds a non-ASCII byte")
+    names = [name.lower() for name, _ in part.raw_items()]      # counted unread: get_all() would parse each value
     for name in single:
-        if len(part.get_all(name) or []) > 1:
+        if names.count(name) > 1:
             raise MailRefused("duplicate_header", f"the {name} header appears more than once")
     try:                            # Message-ID is checked by ``_ids`` instead: the same rule on every Python version
         defects = [d for name, value in part.items() if name.lower() != "message-id"
                    for d in getattr(value, "defects", ())]
-    except (errors.MessageError, ValueError, LookupError, UnicodeError) as e:
+    except Exception as e:          # whatever the package raises on a malformed header (R-164)
         raise MailRefused("parse_defect", f"a header has a defect: {type(e).__name__}") from None
     if defects:
         raise MailRefused("parse_defect", f"a header has a defect: {type(defects[0]).__name__}")

@@ -18,6 +18,7 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 3), test by test:
 R-143 (choices ADR 0011 leaves open): ``test_only_the_owner_of_an_active_scope_syncs_it``,
 ``test_folders_outside_the_scope_are_neither_fetched_nor_stored``,
 ``test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored``,
+``test_a_message_with_a_malformed_header_never_stops_the_mailbox`` (R-164),
 ``test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing``,
 ``test_the_mail_provider_registry_takes_only_the_simulated_provider_and_its_faults_only_in_demo_or_test``,
 ``test_the_simulated_provider_opens_no_network_connection``, ``test_sync_bodies_carry_no_message_content``,
@@ -42,6 +43,7 @@ from qms_os.db import make_sessionmaker
 from qms_os.evidence import local as L
 from qms_os.evidence.contract import MAIL
 from qms_os.mail import fixtures as F
+from qms_os.mail import parser as P
 from qms_os.mail import provider as MP
 from qms_os.main import create_app
 from qms_os.models import (
@@ -463,6 +465,45 @@ def test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored(ms,
     assert not ms.store.verify(_sha(real))           # refused before anything was stored
     ms.provider.replay_from(0)
     assert _full(ms, sid)["refused"] == 0 and ms.count(MailSyncMessage) == 2
+
+
+@pytest.mark.parametrize("failure", ["a real malformed header", IndexError, AttributeError, TypeError,
+                                     UnboundLocalError])
+def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypatch, failure):
+    """R-164: such a message in the middle of a mailbox is recorded once as refused, what comes after it is stored, and
+    the next sync does not repeat it. The forced errors do not depend on what one Python version fails on."""
+    forced = not isinstance(failure, str)
+    header = b"X-Fixture-Broken: x" if forced else b"Cc: , :@>"
+    if forced:
+        read = P._POLICY.header_factory
+
+        def failing(name, value):
+            if name == "X-Fixture-Broken":
+                raise failure("the email package failed (test)")
+            return read(name, value)
+        monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=failing))
+    broken = F.message("inquiry").replace(b"MIME-Version", header + b"\r\nMIME-Version", 1)
+    log = tuple(MP.Change(m, "r1", "Inbox") for m in ("fx-msg-0001", "fx-broken-01", "fx-msg-0002", "fx-msg-0003",
+                                                      "fx-msg-0004"))
+    original = MP.fixture_bytes
+    monkeypatch.setattr(MP, "fixture_bytes", lambda m, r: broken if m == "fx-broken-01" else original(m, r))
+    ms.use(MP.SimulatedMailProvider(changes=log))
+    sid = ms.activate()
+    body = _full(ms, sid)
+    assert (body["seen"], body["stored"], body["refused"], body["more"]) == (5, 4, 1, False)
+    with ms.session() as s:
+        rows = {m.provider_message_id: (m.outcome, m.reason, m.sha256) for m in s.scalars(select(MailSyncMessage))}
+        assert rows.pop("fx-broken-01") == ("refused", "parse_defect", None)
+        assert rows == {c.message_id: ("stored", None, _sha(original(c.message_id, "r1"))) for c in log
+                        if c.message_id != "fx-broken-01"}
+        assert s.get(EvidenceObject, _sha(broken)) is None
+    assert not ms.store.verify(_sha(broken))
+    before, fetches = ms.state(), ms.provider.fetches
+    assert _full(ms, sid)["batches"] == 0 and (ms.state(), ms.provider.fetches) == (before, fetches)
+    ms.provider.replay_from(0)                       # delivered again: known, neither fetched nor refused again
+    again = _full(ms, sid)
+    assert (again["already_present"], again["refused"], ms.provider.fetches) == (5, 0, fetches)
+    assert ms.count(MailSyncMessage) == 5
 
 
 def test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing(ms):
