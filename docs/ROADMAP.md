@@ -40,7 +40,7 @@ and 10 merged, slice 9 deferred by the Admin; exit evidence in `docs/MVP3-EXIT.m
 2026-12-12; Accepted via pull request #67)**, with slice 9 an open item, not claimed. MVP-4: slices 1 to 14b merged,
 14c, 15 and 16 not started and not claimed; exit evidence in `docs/MVP4-EXIT.md`; **declared met (R-162,
 Admin, 2026-12-25; Accepted via pull request #98, merged as `9cc5de0`, 2026-12-26)**. A clean-up slice (two screens and
-committed mutation tests; R-163 Proposed) is on `feat/mvp4-cleanup`. A local demo guide is
+committed mutation tests; R-163 Accepted, Admin, 2026-12-26, via pull request #99) is on `feat/mvp4-cleanup`. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
@@ -364,7 +364,7 @@ items are placed by R-140. No dates. Slice 1 is merged (pull request #69, `fc23f
 | 15 | WeKnora spike (gated) | R-139 A | [MVP3-EXIT] | As MVP-2 slice 8 (R-84). Not an exit item; starts only after its three conditions |
 | 16 | Hindsight evaluation (gated) | R-132 A | [SPEC] | Behind the slice 8 interface: K1 to K4 pass with Hindsight underneath, or the failure is recorded; C-106 verified or recorded as not. Starts only after authorised image pulls, an embedding model and R-27. Not an exit item |
 | 17 | MVP-4 exit evidence (`docs/MVP4-EXIT.md`) | R-125 A | [ROADMAP] | An evidence row per exit criterion and scope item with test names, the PostgreSQL runs, CI runs and what is not verified; the Admin decides. **Merged via pull request #98 (`9cc5de0`, 2026-12-26); R-162 Accepted (Admin, 2026-12-25), option B: the mutation tests of the memory bank check are in the same pull request. MVP-4 is declared met** |
-| Clean-up (after the exit) | Screens for slice 11's two actions; committed mutation tests for slices 1, 4 and 5 | R-138 A, R-151 | [NEW] | Component and browser tests of both flows with their refusals; each mutation test fails when its mutation is neutralised or replaced by a crash. Not an exit item. **Built on `feat/mvp4-cleanup` (2026-12-26; mode `test`, synthetic data only); R-163 Proposed** |
+| Clean-up (after the exit) | Screens for slice 11's two actions; committed mutation tests for slices 1, 4 and 5 | R-138 A, R-151 | [NEW] | Component and browser tests of both flows with their refusals; each mutation test fails when its mutation is neutralised or replaced by a crash. Not an exit item. **Built on `feat/mvp4-cleanup` (2026-12-26; mode `test`, synthetic data only); R-163 Accepted (Admin, 2026-12-26, via pull request #99)** |
 
 **Accepted (Admin, 2026-12-24; `docs/adr/0012-organisation-structure-and-connection-approval.md`, R-154 to R-157):** a
 slice of its own before slice 14, called 13b, for the organisation structure (positions, reporting lines, dated

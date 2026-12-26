@@ -124,7 +124,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mvp4-cleanup`: the MVP-4 clean-up slice (two screens and committed mutation tests; **R-163
-  Proposed**); no API product code. It waits for the Admin's review; nobody but the Admin merges it.
+  Accepted**, Admin, 2026-12-26, via pull request #99); no API product code. It waits for the Admin's merge; nobody but
+  the Admin merges it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -153,7 +154,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 clean-up slice (2026-12-26): built on `feat/mvp4-cleanup`; R-163 Proposed; mode `test`, synthetic data only; not an exit item.**
+- **MVP-4 clean-up slice (2026-12-26): built on `feat/mvp4-cleanup`; R-163 Accepted (Admin, 2026-12-26, via pull request #99); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
   - Screens (`apps/admin-web/src`): `ScopeProposals.tsx` (on *My mailbox scopes*: the proposals of one active scope with
@@ -201,7 +202,7 @@ Each item says how it was verified.
     script, each caught).
   - Not started, not claimed and not evidence for the exit: slices 14c, 15 and 16.
   - Noted then: the mutation tests of ADR 0011's slice 5 (order of the gates) were done by hand only (R-145). They are
-    committed since the clean-up slice (R-163, Proposed).
+    committed since the clean-up slice (R-163, Accepted).
 - **MVP-4 slice 14b (2026-12-24): merged as `fc00768` (pull request #97); R-161 Accepted (Admin, 2026-12-25); mode `test`, against a local fake only; not an exit item.**
   The Gmail adapter (R-157), and the approval a sync needs (R-155). No live mailbox, no credential, no call to Google.
   - Built: `qms_os/mail/gmail.py` (`GmailProvider`: `GET` only, `127.0.0.1` only, no credential; no setting offers it);
@@ -2695,8 +2696,8 @@ Each item says how it was verified.
   pauses the connections that stand on their approval.
 - **Slice 14b (R-161, Accepted, Admin, 2026-12-25): its open choice is decided as built:** a mailbox scope must cover
   all places of a message with several Gmail labels, not only one of them.
-- **R-163 (MVP-4 clean-up slice): Proposed, for the Admin to decide.** The choices made while building the two screens and
-  the mutation tests; the one to look at first is that a short quote of a mail now appears on its owner's screen.
+- **R-163 (MVP-4 clean-up slice): Accepted (Admin, 2026-12-26, via pull request #99) as built, with all its choices**,
+  among them that a short quote of a mail now appears on its owner's screen (narrows R-152).
 - **To decide before slice 14c: a malformed address header stops the mail sync (found 2026-12-26, not corrected).** A
   header such as `Cc: "` makes the Python email package raise an error that `apps/api/qms_os/mail/parser.py` does not
   turn into a refusal, so the sync stops at that message each time and stores nothing of that page. One badly formed mail
@@ -2841,7 +2842,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
      R-entry of their own.
    - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
-     **built on `feat/mvp4-cleanup` (2026-12-26; R-163 Proposed)**, waiting for the Admin's review. Still not on the
+     **built on `feat/mvp4-cleanup` (2026-12-26; R-163 Accepted, Admin, via pull request #99)**, waiting for the Admin's merge. Still not on the
      screens: syncing a mailbox, reading its messages, and the plain accept and discard of a proposal.
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
@@ -2872,7 +2873,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    (R-131).
 41. Done: pull request #98 merged (`9cc5de0`; MVP-4 slice 17, exit evidence; R-162 Accepted, Admin, 2026-12-25). MVP-4 is
    declared met.
-42. **The Admin reviews the pull request of `feat/mvp4-cleanup` and decides R-163.** After that: the parser's crash on a
+42. **The Admin merges pull request #99** (MVP-4 clean-up slice, `feat/mvp4-cleanup`; R-163 Accepted). After that: the parser's crash on a
    malformed address header (*Open decisions*), before slice 14c. Slices 14c, 15 and 16 are not started and not claimed;
    no slice starts before the Admin says so.
 

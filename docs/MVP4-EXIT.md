@@ -31,7 +31,8 @@ slices 1 (the parser's refusals), 4 (mail text reaching an approval or grant ser
 done partly or only by hand: the repository held the tests that catch them, but no test that makes the change and requires
 the failure. Those tests are now committed, in `apps/api/tests/test_mail.py`, `test_mail_proposals.py` and
 `test_routing.py`; the database-backed ones also run on PostgreSQL. The same slice adds the two screens that this file
-names as missing (*Scope*, *Accepted for MVP-4* and *Needed for later stages*). See R-163 (Proposed).
+names as missing (*Scope*, *Accepted for MVP-4* and *Needed for later stages*). See R-163 (Accepted, Admin,
+2026-12-26, via pull request #99).
 
 ## How the evidence was gathered (2026-12-25)
 
