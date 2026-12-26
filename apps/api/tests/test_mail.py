@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import dataclasses
 import hashlib
 import inspect
 import random
@@ -482,7 +483,7 @@ DIGESTS = {                                                 # of the parsed form
     "inquiry": "c0333c464ee3df4a9137e7eb3aaf0a471f0b754e703a2f4ab989b823445dab66",
     "reply_quoting": "39260567631011bc58bac1505f370534b8f27cc70d2f442e7e7774326a9338c9",
     "reply_original_marker": "b9ec3a108965612f3cf953b96bd403d890786a024064b51d36df2c12da516f5c",
-    "attachments": "cd4dd91a78542788a0d62600ffb8f67b857b54640a2e8b6129c27abf6d3c9578",
+    "attachments": "29d60be68b234fe8549771ad2474d93fbd35721044f22a1f933286d0681af30f",
     "html_alternative": "a0bac2917500987bf6151da6033f9d0e80392a598b3cfd4c5b0e194cb5005dc3",
     "html_only": "1f3fca993e7d498e4c164f7b0fe1adda87d1a17334aff643a98aecf6dd4a59a7",
     "encoded": "c22b2173795741d0a706229ac03080b14b0602c8b4049f54ea514f4711001e64",
@@ -490,8 +491,18 @@ DIGESTS = {                                                 # of the parsed form
 }
 
 
+def _digest(data: bytes) -> str:
+    """The digest of the parsed form. With a DOCX in the message, its hash and the original's are left out: the fixture
+    is built on the spot and a ZIP records the system it was made on, so they differ between Windows and Linux."""
+    parsed = P.parse(data)
+    if any(a.declared_type == DOCX_TYPE for a in parsed.attachments):
+        parsed = dataclasses.replace(parsed, original_sha256="", attachments=tuple(
+            dataclasses.replace(a, sha256="") if a.declared_type == DOCX_TYPE else a for a in parsed.attachments))
+    return parsed.digest
+
+
 def test_what_was_accepted_before_gives_the_same_digest():
-    assert {name: P.parse(F.message(name)).digest for name in F.BUILDERS} == DIGESTS
+    assert {name: _digest(F.message(name)) for name in F.BUILDERS} == DIGESTS
 
 
 # ---------- mutations of the parser's refusals are caught (ADR 0011, slice 1; R-163) ----------

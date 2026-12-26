@@ -174,6 +174,9 @@ Each item says how it was verified.
     to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 424 passed
     (the whole PostgreSQL suite is left to the pull request's CI). ruff, mypy (167 files), housekeeping and gitleaks on
     `docs` and `apps/api`: no finding. The admin web is unchanged and was not run.
+  - The pull request's first CI run (51942255558) failed on one new test, in `test`, `test-py311` and `postgres-suite`: it
+    pinned the digest of a fixture whose DOCX has other bytes on Linux than on Windows. The parser was not at fault (the
+    old one gives the same digest); the test now leaves those two hashes out.
 - **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
