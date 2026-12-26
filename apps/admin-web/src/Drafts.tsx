@@ -3,7 +3,7 @@
 // attachments by SHA-256, the original it answers) with its version and its full digest; approving or discarding sends
 // exactly that digest and version (digestForm.tsx). Both are offered while the server says the draft is a `draft`; the
 // server decides everything else and returns only the person's own drafts. Writing and revising a draft are not on
-// this screen (R-152), nor is drafting the reply to a complaint (slice 11's action, left out by the Admin). Approving
+// this screen (R-152); the reply to a complaint is drafted on the complaint (ComplaintReply.tsx, R-163). Approving
 // queues the message for the `simulated` sender: nothing leaves QMS OS.
 import { useCallback, useEffect, useState } from "react";
 

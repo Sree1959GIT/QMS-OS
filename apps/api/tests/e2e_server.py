@@ -14,9 +14,12 @@ and the process died with a segmentation fault (CI ``main`` run #100; pull reque
 file gives each worker thread its own connection, as the demo and production SQLite path already do.
 
 Records for the record screens (MVP-3 slice 7; R-112 A, R-122): the database also holds the controlled-document
-corpus FXD-01 to FXD-07 (``load_documents``, without originals: this server has no evidence store) and, made through
+corpus FXD-01 to FXD-07 (``load_documents``, without originals) and, made through
 the skills service as the fixture people (not through any route), an approved skill version from FXD-01 rev B, a
 proposed one from FXD-06 rev 1 (confidential) and a proposed quality role profile. Synthetic only.
+
+Mail (MVP-4 clean-up slice, R-163): an empty evidence store in the same folder, so that a test can sync the simulated
+provider's fixture mail into a scoped mailbox through the owner's own route and the owner can open its proposals.
 
 Crash evidence (R-98): with ``QMS_E2E_SERVER_LOG`` set, the server writes its versions, its warnings and errors, and
 any fatal-signal traceback of every thread (``faulthandler``) to that file; CI uploads it when the job fails.
@@ -40,9 +43,11 @@ import uvicorn
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from qms_os.auth.keys import git_work_tree_of
 from qms_os.auth.limits import AuthLimits
 from qms_os.db import create_all, make_engine, make_sessionmaker
 from qms_os.documents.fixtures import load_documents
+from qms_os.evidence import local as L
 from qms_os.fixtures import load
 from qms_os.main import admin_web_dist, create_app
 from qms_os.models import DocumentRevision, User
@@ -102,11 +107,26 @@ def build_engine(directory: Path):
     return engine
 
 
+def evidence_store(directory: Path) -> L.LocalContentStore:
+    """An empty store in ``directory``. scripts\\env.bat may keep the temporary folder in the repository's git-ignored
+    ``.tmp``, where the store refuses to open; a workstation run may use it there, as tests/test_evidence.py does."""
+    if git_work_tree_of(directory) is not None:
+        L.git_work_tree_of = lambda _p: None
+    return L.LocalContentStore(L.init_store(directory / "evidence", "test"), qms_mode="test")
+
+
+def remove(folder: Path) -> None:
+    """Delete this server's folder. The store keeps its originals read-only, which Windows does not delete."""
+    for path in folder.rglob("*"):
+        path.chmod(0o700 if path.is_dir() else 0o600)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def fresh_folder(port: int) -> Path:
     """``<TEMP>/qms-e2e-<port>``, emptied first. Playwright kills the server without a graceful shutdown on Windows,
     so the exit clean-up may not run; a fixed name per port bounds what is left to one folder."""
     folder = Path(tempfile.gettempdir()) / f"qms-e2e-{port}"
-    shutil.rmtree(folder, ignore_errors=True)
+    remove(folder)
     folder.mkdir(parents=True)
     return folder
 
@@ -133,12 +153,13 @@ def main() -> None:
     log = open_server_log(os.environ.get("QMS_E2E_SERVER_LOG"))
     folder = fresh_folder(port)
     engine = build_engine(folder)
-    app = create_app(engine=engine, mode="test", env={}, auth_limits=AuthLimits(step_up_window=STEP_UP_WINDOW))
+    app = create_app(engine=engine, mode="test", env={}, auth_limits=AuthLimits(step_up_window=STEP_UP_WINDOW),
+                     evidence_store=evidence_store(folder))
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
     finally:
         engine.dispose()
-        shutil.rmtree(folder, ignore_errors=True)
+        remove(folder)
         if log is not None:
             log.write("e2e server stopped\n")
 

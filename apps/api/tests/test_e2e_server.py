@@ -98,7 +98,7 @@ def test_server_log_receives_the_fatal_signal_traceback(tmp_path: Path) -> None:
 
 def test_the_database_holds_the_records_the_record_screens_show(tmp_path: Path) -> None:
     """MVP-3 slice 7 (R-122): FXD-01 to FXD-07 and, made through the skills service, an approved and a proposed skill
-    version and a proposed role profile; every digest a full SHA-256; no original stored (no evidence store)."""
+    version and a proposed role profile; every digest a full SHA-256; no original stored."""
     engine = e2e_server.build_engine(tmp_path)
     try:
         with make_sessionmaker(engine)() as s:
@@ -112,3 +112,13 @@ def test_the_database_holds_the_records_the_record_screens_show(tmp_path: Path) 
             assert s.scalar(text("select count(*) from evidence_objects")) == 0
     finally:
         engine.dispose()
+
+
+def test_a_run_that_left_mail_originals_does_not_stop_the_next_one(tmp_path: Path, monkeypatch) -> None:
+    """The store keeps its originals read-only and Windows does not delete such files, so a server killed by Playwright
+    would leave a folder in which the next one cannot start (R-163)."""
+    monkeypatch.setattr(e2e_server.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(e2e_server.L, "git_work_tree_of", e2e_server.L.git_work_tree_of)    # put back afterwards
+    folder = e2e_server.fresh_folder(1)
+    e2e_server.evidence_store(folder).put(b"left behind (fixture)")
+    assert e2e_server.fresh_folder(1) == folder and list(folder.iterdir()) == []

@@ -67,4 +67,9 @@ export function Select({ label, value, options, onChange, allowNone }: { label: 
   );
 }
 
+/** One value per line, exactly as typed; empty lines are left out. The server checks every value. */
+export function typedLines(raw: string): string[] {
+  return raw.split("\n").filter((line) => line !== "");
+}
+
 export const plain = (values: string[]) => values.map((v) => ({ value: v, text: v }));

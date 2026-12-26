@@ -15,8 +15,11 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 4), test by test:
 - "mail text reaches no approval or grant service (import and mutation tests)":
   ``test_mail_text_reaches_no_approval_or_grant_service_at_run_time`` (every writer of grants, scopes, approvals,
   documents, skills, workflows, notifications, agents and accounts replaced by a tripwire for the sync, the reads and
-  the decisions), ``test_the_proposal_modules_import_nothing_that_grants_approves_sends_or_routes``; the hand
-  mutations are recorded in ``docs/HANDOFF.md``.
+  the decisions), ``test_the_proposal_modules_import_nothing_that_grants_approves_sends_or_routes``. Mutations that let
+  mail text through are caught (R-163): ``test_mutation_mail_text_calling_an_authority_is_caught_by_the_tripwires``,
+  ``test_mutation_mail_text_writing_a_grant_itself_is_caught_by_m6``,
+  ``test_mutation_an_authority_import_in_a_proposal_module_is_caught``; the wider hand mutations are recorded in
+  ``docs/HANDOFF.md``.
 The exit reading's "one set of proposals" (ADR 0011, *Exit criteria*): ``test_one_set_of_proposals_whatever_is_
 delivered_twice_replayed_or_listed_again``, ``test_a_crash_mid_page_keeps_no_proposal_of_that_page_and_the_next_
 sync_adds_it_once``, ``test_a_second_set_of_proposals_is_refused_by_the_database``; the API process stopped mid-sync is
@@ -31,7 +34,10 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import importlib
 import inspect
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
@@ -57,12 +63,14 @@ from qms_os.mail import parser as P
 from qms_os.mail import provider as MP
 from qms_os.main import create_app
 from qms_os.models import (
+    ORG_ADMIN,
     AgentProfile,
     AuditEvent,
     EvidenceObject,
     MailboxScope,
     MailProposal,
     MailSyncBatch,
+    PlatformPermission,
     User,
 )
 from qms_os.services import mail_proposals as PR
@@ -316,7 +324,6 @@ TRIPWIRE_PREFIXES = ("create_", "update_", "deactivate_", "reactivate_", "add_",
 
 def _tripwires(monkeypatch) -> list[str]:
     """Replace every writer of grants, scopes, approvals and controlled records with a function that fails."""
-    import importlib
     tripped: list[str] = []
     names: list[str] = []
 
@@ -412,6 +419,80 @@ def test_the_proposal_modules_import_nothing_that_grants_approves_sends_or_route
     public = {n for n, v in vars(PR).items() if inspect.isfunction(v) and v.__module__ == PR.__name__
               and not n.startswith("_")}
     assert public == {"derive", "row", "proposals_in_scope", "proposal_in_scope", "decide"}
+
+
+# ---------- mutations: mail text reaching an approval or grant service is caught (ADR 0011, slice 4; R-163) ----------
+# Each lets the words of a message do something, runs the test above that forbids it, and requires that test to fail at
+# its own assertion; which words reached what is asserted too, so a setup or database error does not count as caught.
+
+def _authority_call(name: str, words: str) -> None:
+    """What the mutated mail path calls: a real approval or grant service, found as a caller would find it."""
+    module, function = name.rsplit(".", 1)
+    getattr(importlib.import_module(module), function)(words)
+
+
+@pytest.mark.parametrize("entry, authority", [
+    ("derive", "qms_os.documents.service.approve_revision"),            # the sync: the message asks for an approval
+    ("proposals_in_scope", "qms_os.services.mailbox.grant"),            # the owner's reads: it asks for a mailbox
+    ("decide", "qms_os.auth.permissions.grant_org_admin"),              # the owner's decision: it asks for a permission
+])
+def test_mutation_mail_text_calling_an_authority_is_caught_by_the_tripwires(ms, monkeypatch, entry, authority):
+    kept, reached = getattr(PR, entry), []
+
+    def obeys_the_mail(*args, **kwargs):
+        done = kept(*args, **kwargs)
+        words = args[2].text if entry == "derive" else " ".join(
+            p.value for p in ([done] if entry == "decide" else [p for p, _, _ in done]))
+        if words and (entry != "derive" or "approve revision C" in words):
+            reached.append(words)
+            _authority_call(authority, words)
+        return done
+
+    monkeypatch.setattr(PR, entry, obeys_the_mail)
+    with pytest.raises(AssertionError, match=f"^mail reached {re.escape(authority)}$"):
+        test_mail_text_reaches_no_approval_or_grant_service_at_run_time(ms, monkeypatch)
+    assert len(reached) == 1                                            # stopped at the first words that got through
+    with ms.session() as s:                                             # and only where this mutation let them
+        n = s.scalar(select(func.count()).select_from(MailProposal))
+        assert (n == 0) == (entry == "derive")
+
+
+def test_mutation_mail_text_writing_a_grant_itself_is_caught_by_m6(ms, monkeypatch):
+    """No service is called, so no tripwire sees it: M6 compares every other table row by row."""
+    kept, granted = PR.derive, []
+
+    def grants(s, mailbox_ref, parsed, batch_id):
+        if "grant me access" in parsed.text.lower() and not granted:
+            owner = s.scalar(select(User.id).where(User.email == mailbox_ref))
+            s.add(PlatformPermission(user_id=owner, permission=ORG_ADMIN))
+            granted.append(owner)
+        return kept(s, mailbox_ref, parsed, batch_id)
+
+    monkeypatch.setattr(PR, "derive", grants)
+    with pytest.raises(AssertionError, match="platform_permissions"):
+        test_m6_the_injection_message_authorises_nothing_and_proposes_at_most_what_a_human_may_discard(ms)
+    assert granted == [ms.users[OWNER]]
+    with ms.session() as s:                                             # the mail made its reader an org admin
+        assert s.scalar(select(PlatformPermission.id).where(PlatformPermission.user_id == granted[0]))
+
+
+@pytest.mark.parametrize("module, line, name", [
+    ("services/mail_proposals.py", "from ..documents import service as DOC", "qms_os.documents"),
+    ("api/mail_proposal_routes.py", "from ..auth.permissions import grant_org_admin", "qms_os.auth.permissions"),
+    ("mail/facts.py", "from ..skills.service import approve_version", "qms_os.skills.service"),
+    # not on the forbidden list, caught by the exact list of what the service may import
+    ("services/mail_proposals.py", "from ..memory import service as MEM", "qms_os.memory"),
+])
+def test_mutation_an_authority_import_in_a_proposal_module_is_caught(monkeypatch, module, line, name):
+    changed, read = API / "qms_os" / module, Path.read_text
+
+    def with_the_import(self, *args, **kwargs):
+        text = read(self, *args, **kwargs)
+        return f"{text}\n{line}\n" if self == changed else text
+
+    monkeypatch.setattr(Path, "read_text", with_the_import)
+    with pytest.raises(AssertionError, match=re.escape(name)):
+        test_the_proposal_modules_import_nothing_that_grants_approves_sends_or_routes()
 
 
 # ---------- one set of proposals ----------

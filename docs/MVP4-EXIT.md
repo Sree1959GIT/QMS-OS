@@ -26,6 +26,14 @@ How the marks are used here:
 items, in the plan*, and nothing in *Exit criteria* rests on them. Slices 14c (the live mailbox), 15 (WeKnora) and 16
 (Hindsight) have not started.
 
+**Note, 2026-12-26 (after the exit; no criterion and no mark is changed).** At the exit, the mutations ADR 0011 asks for in
+slices 1 (the parser's refusals), 4 (mail text reaching an approval or grant service) and 5 (the gates reordered) had been
+done partly or only by hand: the repository held the tests that catch them, but no test that makes the change and requires
+the failure. Those tests are now committed, in `apps/api/tests/test_mail.py`, `test_mail_proposals.py` and
+`test_routing.py`; the database-backed ones also run on PostgreSQL. The same slice adds the two screens that this file
+names as missing (*Scope*, *Accepted for MVP-4* and *Needed for later stages*). See R-163 (Accepted, Admin,
+2026-12-26, via pull request #99).
+
 ## How the evidence was gathered (2026-12-25)
 
 - **Baseline:** `main` at `fc007680d6736f9e5699377a1b1f3b95a0b6356d` (squash merge of pull request #97, 2026-12-25

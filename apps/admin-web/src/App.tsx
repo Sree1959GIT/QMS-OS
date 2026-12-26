@@ -4,7 +4,7 @@
 // every request (R-68). Each screen loads its data when it opens and keeps nothing after it closes (docs/ROADMAP.md,
 // Slice 10 steps). The record screens (MVP-3 slices 7 and 8; R-112, R-122, R-123) are offered to every signed-in
 // person: the server decides which rows each person sees and every review or approval. So are the screens for
-// complaints, CAPAs, message drafts and a person's own mailbox scopes (MVP-4 slice 12; R-138, R-152).
+// complaints, CAPAs, message drafts and a person's own mailbox scopes (MVP-4 slice 12; R-138, R-152, R-163).
 import { useCallback, useEffect, useState } from "react";
 
 import { type ApiError, loadSession, type SessionInfo, setStepUpHandler, signOut } from "./api";

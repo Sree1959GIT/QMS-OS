@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `fc00768` (pull request #97 merged 2026-12-25 06:22:25 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `9cc5de0` (pull request #98 merged 2026-12-26 09:24:10 UTC, read with `gh pr view
+  98`: MVP-4 slice 17, the exit evidence; **R-162 Accepted with it** (Admin, 2026-12-25), so **MVP-4 is declared met**;
+  head `6ce9731`; squash-merged; the pull request's CI run 51804366935, all ten checks `pass`; `main` run 51927817524 on
+  `9cc5de0` `success` with `gh run view`, all ten jobs), on top of `fc00768` (pull request #97 merged 2026-12-25 06:22:25 UTC, read with `gh pr view
   97`: MVP-4 slice 14b, the Gmail adapter against a local fake; **R-161 Accepted with it** (Admin, 2026-12-25); head
   `aa2c3b3`; squash-merged; the pull request's CI run 51730227046, all ten checks `pass`; `main` run 51738915411 on
   `fc00768` `success` with `gh run view`, all ten jobs, `postgres-tests` 9 min 27 s, `postgres-suite` 14 min 3 s),
@@ -120,9 +123,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `docs/mvp4-exit`: MVP-4 slice 17, the exit evidence `docs/MVP4-EXIT.md` with **R-162 (Accepted,
-  Admin, 2026-12-25, via pull request #98)**; documentation, tests and one read-only script, no product code. It waits
-  for the Admin's merge.
+  progress: branch `feat/mvp4-cleanup`: the MVP-4 clean-up slice (two screens and committed mutation tests; **R-163
+  Accepted**, Admin, 2026-12-26, via pull request #99); no API product code. It waits for the Admin's merge; nobody but
+  the Admin merges it.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -143,7 +146,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   merged (pull request #67, `ac3093f`). **MVP-3 declared met (R-124, Admin, 2026-12-12, Accepted via pull request
   #67)** on the evidence in `docs/MVP3-EXIT.md`, with the accepted gaps named there (`simulated` speech, `test`
   Telegram, no host reboot) and slice 9 an open item, not claimed. **MVP-4 approved** (ADR 0011 and R-125 to R-140
-  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it); slice 11 merged (pull request #84, `8cf1318`; R-151 Accepted with it); slice 12 merged (pull request #88, `e0baacf`; R-152 Accepted with it); slices 13, 13b, 13c, 14a and 14b merged (pull requests #90 and #94 to #97; not exit items). **MVP-4 declared met with R-162 (Accepted, Admin, 2026-12-25) once pull request #98 merges with all ten checks passed**, on the evidence in `docs/MVP4-EXIT.md`, with the accepted gaps named there; slices 14c, 15 and 16 are not started and not claimed.
+  Accepted, Admin, 2026-12-12, via pull request #68, merged as `283aece`; option A for each); slice 1 merged (pull request #69, `fc23f2a`; R-141 Accepted with it); slice 2 merged (pull request #70, `9d5054c`; R-142 Accepted with it); slice 3 merged (pull request #71, `1562cf4`; R-143 Accepted with it); slice 4 merged (pull request #72, `58d0bbb`; R-144 Accepted with it); slice 5 merged (pull request #73, `9d8cb25`; R-145 Accepted with it); slice 6 merged (pull request #74, `281b2e3`; R-146 Accepted with it); slice 7 merged (pull request #75, `5521962`; R-147 Accepted with it); slice 8 merged (pull request #77, `351cff5`; R-148 Accepted with it); slice 9 merged (pull request #80, `39e9bc5`; R-149 Accepted with it); slice 10 merged (pull request #82, `357fc70`; R-150 Accepted with it); slice 11 merged (pull request #84, `8cf1318`; R-151 Accepted with it); slice 12 merged (pull request #88, `e0baacf`; R-152 Accepted with it); slices 13, 13b, 13c, 14a and 14b merged (pull requests #90 and #94 to #97; not exit items). **MVP-4 declared met with R-162 (Accepted, Admin, 2026-12-25; pull request #98 merged as `9cc5de0`, 2026-12-26, all ten checks passed)**, on the evidence in `docs/MVP4-EXIT.md`, with the accepted gaps named there; slices 14c, 15 and 16 are not started and not claimed.
 - Mode: synthetic only. No live connectors, staff accounts or model credentials are configured in this repository,
   and none has been verified; do not claim they are configured.
 
@@ -151,7 +154,36 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 slice 17 (2026-12-25): exit evidence on `docs/mvp4-exit`; R-162 Accepted (Admin, 2026-12-25, via pull request #98), option B; MVP-4 is declared met once #98 merges with all ten checks passed.**
+- **MVP-4 clean-up slice (2026-12-26): built on `feat/mvp4-cleanup`; R-163 Accepted (Admin, 2026-12-26, via pull request #99); mode `test`, synthetic data only; not an exit item.**
+  Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
+  migration or product code of the API is changed (`apps/api/qms_os` is untouched).
+  - Screens (`apps/admin-web/src`): `ScopeProposals.tsx` (on *My mailbox scopes*: the proposals of one active scope with
+    their short quote, and a complaint in the owner's own words from a complaint proposal still to be decided);
+    `ComplaintReply.tsx` (on a complaint with mail evidence: recipients, subject, body and the message it answers; saved
+    under *Message drafts*, nothing sent, nothing shown on the complaint). `mvp4Screens.json` lists 65 routes.
+  - Browser tests (`apps/admin-web/e2e/mailToDraft.spec.ts`): both flows from proposal to draft; a cancelled step-up; a
+    proposal already decided; a person who can read the complaint but not the mail; a person who may not read the
+    complaint. `tests/e2e_server.py` now has an evidence store in its temporary folder.
+  - Mutation tests, each failing at the existing test's own assertion, never by a crash:
+
+    | Slice | Tests | What is changed |
+    |---|---|---|
+    | 1 | `test_mail.py::test_mutation_removing_a_refusal_is_caught` (30 cases), `test_every_refusal_of_the_parser_has_its_mutation`, `test_mutation_a_message_no_longer_refused_is_stored_and_caught` (3) | each place where the parser refuses, removed on its own; three of them up to the evidence store |
+    | 4 | `test_mail_proposals.py::test_mutation_mail_text_calling_an_authority_is_caught_by_the_tripwires` (3), `test_mutation_mail_text_writing_a_grant_itself_is_caught_by_m6`, `test_mutation_an_authority_import_in_a_proposal_module_is_caught` (4) | mail text calls an approval, a mailbox grant or a permission grant; writes a permission itself; a proposal module imports such a service |
+    | 5 | `test_routing.py::test_mutation_running_the_gates_in_another_order_is_caught` (5), `test_mutation_declaring_another_order_is_caught`, `test_mutation_the_router_before_the_gates_is_caught` | every other order of the gates; the router before them |
+
+  - Proof, on scratch copies: with the mutation neutralised all 48 fail, and with a crash in its place all 48 fail.
+  - Strengthened: three refusals of the parser had no test at all, so their mutation was not caught; each has a case now
+    (R-163).
+  - Found, not corrected (product code): a malformed address header stops the sync; see *Open decisions*.
+  - Local checks (2026-12-26): whole SQLite suite, 77 files: 2,341 passed, 39 skipped, no failure. PostgreSQL, only
+    `test_mail.py`, `test_mail_proposals.py`, `test_routing.py` and the same tests in `test_postgres.py`: 220 passed (the
+    whole PostgreSQL suite is left to the pull request's CI). Component tests 270 passed; browser tests 22 passed; ruff,
+    mypy (167 files), ESLint, tsc, build, bundle and licence checks pass; `pnpm audit` reports the two known moderate
+    findings; gitleaks on `docs`, `apps/api`, `apps/admin-web/src` and `apps/admin-web/e2e`: no leaks.
+  - Found by a second browser run and fixed: the test server could not delete the read-only originals of a run before it
+    on Windows, so it did not start (`test_e2e_server.py::test_a_run_that_left_mail_originals_does_not_stop_the_next_one`).
+- **MVP-4 slice 17 (2026-12-25): merged as `9cc5de0` (pull request #98, 2026-12-26); R-162 Accepted (Admin, 2026-12-25), option B; MVP-4 is declared met.**
   `docs/MVP4-EXIT.md` marks each exit criterion, scope item and case (M1 to M9, K1 to K4), as R-125 A reads the exit.
   - Result: the three criteria are marked met in that reading, on `simulated` and `test` parts only. No row
     is marked not met.
@@ -169,7 +201,8 @@ Each item says how it was verified.
     `apps/api/tests/test_superadmin.py::test_the_claims_register_scans_the_mvp4_exit_document`; three hand mutations of the
     script, each caught).
   - Not started, not claimed and not evidence for the exit: slices 14c, 15 and 16.
-  - Noted for later: the mutation tests of ADR 0011's slice 5 (order of the gates) were done by hand only (R-145).
+  - Noted then: the mutation tests of ADR 0011's slice 5 (order of the gates) were done by hand only (R-145). They are
+    committed since the clean-up slice (R-163, Accepted).
 - **MVP-4 slice 14b (2026-12-24): merged as `fc00768` (pull request #97); R-161 Accepted (Admin, 2026-12-25); mode `test`, against a local fake only; not an exit item.**
   The Gmail adapter (R-157), and the approval a sync needs (R-155). No live mailbox, no credential, no call to Google.
   - Built: `qms_os/mail/gmail.py` (`GmailProvider`: `GET` only, `127.0.0.1` only, no credential; no setting offers it);
@@ -2663,9 +2696,14 @@ Each item says how it was verified.
   pauses the connections that stand on their approval.
 - **Slice 14b (R-161, Accepted, Admin, 2026-12-25): its open choice is decided as built:** a mailbox scope must cover
   all places of a message with several Gmail labels, not only one of them.
-- **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B:** the mutation tests of
-  the memory bank check are added in that pull request, and MVP-4 is declared met when the Admin merges it with all ten
-  checks passed. If a check fails, MVP-4 is not met.
+- **R-163 (MVP-4 clean-up slice): Accepted (Admin, 2026-12-26, via pull request #99) as built, with all its choices**,
+  among them that a short quote of a mail now appears on its owner's screen (narrows R-152).
+- **To decide before slice 14c: a malformed address header stops the mail sync (found 2026-12-26, not corrected).** A
+  header such as `Cc: "` makes the Python email package raise an error that `apps/api/qms_os/mail/parser.py` does not
+  turn into a refusal, so the sync stops at that message each time and stores nothing of that page. One badly formed mail
+  could block a mailbox; nothing is disclosed or granted. It needs a small product change with its own approval.
+- **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
+  merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
   as `283aece`), option A for each. Still owed by the Admin, by decision,
   only before the slice each gates: R-130 two real account admins for real use; R-131 the mail
@@ -2800,11 +2838,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    jobs, not to raise the limit again.
 30. Done: pull request #88 merged (`e0baacf`; MVP-4 slice 12, admin web screens, R-138 A; R-152 Accepted, Admin,
    2026-12-17), mode `test`, synthetic data only, not an exit item; results under *Verified state*.
-31. Open follow-ups from slice 12; none is started, and each waits for the Admin's word:
+31. Open follow-ups from slice 12; each waits for the Admin's word, and only the one marked is built:
    - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
      R-entry of their own.
    - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
-     left out of slice 12 by the Admin (2026-12-17); they can be a small slice of their own.
+     **built on `feat/mvp4-cleanup` (2026-12-26; R-163 Accepted, Admin, via pull request #99)**, waiting for the Admin's merge. Still not on the
+     screens: syncing a mailbox, reading its messages, and the plain accept and discard of a proposal.
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
@@ -2832,8 +2871,11 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 40. Done: pull request #97 merged (`fc00768`; MVP-4 slice 14b, Gmail adapter against a local fake; R-161 Accepted, Admin,
    2026-12-25), mode `test`, not an exit item; results under *Verified state*. Slice 14c waits for what the Admin owes
    (R-131).
-41. **The Admin merges pull request #98** (MVP-4 slice 17, R-162 Accepted). MVP-4 is declared met with that merge, not
-   before. Slices 14c, 15 and 16 are not started and not claimed; no slice starts before the Admin says so.
+41. Done: pull request #98 merged (`9cc5de0`; MVP-4 slice 17, exit evidence; R-162 Accepted, Admin, 2026-12-25). MVP-4 is
+   declared met.
+42. **The Admin merges pull request #99** (MVP-4 clean-up slice, `feat/mvp4-cleanup`; R-163 Accepted). After that: the parser's crash on a
+   malformed address header (*Open decisions*), before slice 14c. Slices 14c, 15 and 16 are not started and not claimed;
+   no slice starts before the Admin says so.
 
 ## Binding design decisions
 
