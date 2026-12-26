@@ -10,15 +10,20 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
   ``test_the_mail_package_imports_no_html_parser_no_network_and_no_authority``.
 - "an attachment of a type not allowed is refused with its reason":
   ``test_attachments_are_kept_or_refused_with_a_reason``, ``test_each_attachment_rule``.
-- "mutations of the parser's refusals are caught": ``test_each_refusal_gives_its_reason`` with
-  ``test_every_message_refusal_reason_is_exercised`` (each reason has a case, so removing a check fails its case),
-  plus the hand mutations recorded in docs/HANDOFF.md.
+- "mutations of the parser's refusals are caught": ``test_mutation_removing_a_refusal_is_caught`` removes every place
+  where the parser refuses, one at a time, and requires ``test_each_refusal_gives_its_reason``,
+  ``test_each_attachment_rule`` or the test named there to fail (R-163);
+  ``test_every_refusal_of_the_parser_has_its_mutation`` keeps the list complete, and
+  ``test_mutation_a_message_no_longer_refused_is_stored_and_caught`` does the same up to the evidence store. The wider
+  hand mutations are recorded in docs/HANDOFF.md.
 """
 from __future__ import annotations
 
 import ast
 import base64
 import hashlib
+import inspect
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -260,23 +265,37 @@ def _with_attachment(header_lines: list[str], payload: bytes) -> bytes:
             + "".join(f"{h}\r\n" for h in header_lines).encode() + b"\r\n" + payload + f"\r\n--{b}--\r\n".encode())
 
 
-@pytest.mark.parametrize("headers, payload, reason", [
-    (["Content-Type: text/markdown", 'Content-Disposition: attachment; filename="notes.txt"'], b"x",
-     "name_not_allowed"),
-    (["Content-Type: text/plain", "Content-Disposition: attachment"], b"x", "name_not_allowed"),
-    (["Content-Type: text/plain", 'Content-Disposition: attachment; filename="a/b.txt"'], b"x", "name_not_allowed"),
-    (["Content-Type: image/png", 'Content-Disposition: attachment; filename="a.png"'], b"\x89PNG", "type_not_allowed"),
-    (["Content-Type: application/octet-stream", 'Content-Disposition: attachment; filename="a.txt"'], b"x",
-     "type_not_allowed"),
-    (["Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="a.docx"'],
-     base64.b64encode(b"PK not a real package"), "content_refused"),
-    (["Content-Type: text/plain", "Content-Transfer-Encoding: base64",
-      'Content-Disposition: attachment; filename="a.txt"'], base64.b64encode(b"a\x00b"), "content_refused"),
-    (["Content-Type: text/plain", 'Content-Disposition: attachment; filename="a.TXT"'], b"plain", None),
-    (["Content-Type: text/plain; name=\"inline.txt\""], b"named inline text is an attachment", None),
-])
-def test_each_attachment_rule(headers, payload, reason):
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+ATTACHMENT_RULES = {                                # label: (the part's headers, its payload, the reason or None)
+    "another type's extension": (["Content-Type: text/markdown",
+                                  'Content-Disposition: attachment; filename="notes.txt"'], b"x", "name_not_allowed"),
+    "no file name": (["Content-Type: text/plain", "Content-Disposition: attachment"], b"x", "name_not_allowed"),
+    "a path in the file name": (["Content-Type: text/plain", 'Content-Disposition: attachment; filename="a/b.txt"'],
+                                b"x", "name_not_allowed"),
+    "an image": (["Content-Type: image/png", 'Content-Disposition: attachment; filename="a.png"'], b"\x89PNG",
+                 "type_not_allowed"),
+    "an unnamed type": (["Content-Type: application/octet-stream",
+                         'Content-Disposition: attachment; filename="a.txt"'], b"x", "type_not_allowed"),
+    "an attached message": (["Content-Type: message/rfc822", 'Content-Disposition: attachment; filename="a.eml"'],
+                            b"Subject: inner (fixture)\r\n\r\nx", "type_not_allowed"),
+    "a DOCX that is none": ([f"Content-Type: {DOCX_TYPE}", "Content-Transfer-Encoding: base64",
+                             'Content-Disposition: attachment; filename="a.docx"'],
+                            base64.b64encode(b"PK not a real package"), "content_refused"),
+    "a NUL character in text": (["Content-Type: text/plain", "Content-Transfer-Encoding: base64",
+                                 'Content-Disposition: attachment; filename="a.txt"'], base64.b64encode(b"a\x00b"),
+                                "content_refused"),
+    "text that is not UTF-8": (["Content-Type: text/plain", "Content-Transfer-Encoding: base64",
+                                'Content-Disposition: attachment; filename="a.txt"'], base64.b64encode(b"a\xffb"),
+                               "content_refused"),
+    "an upper-case extension": (["Content-Type: text/plain", 'Content-Disposition: attachment; filename="a.TXT"'],
+                                b"plain", None),
+    "named inline text": (['Content-Type: text/plain; name="inline.txt"'], b"named inline text is an attachment", None),
+}
+
+
+@pytest.mark.parametrize("rule", list(ATTACHMENT_RULES))
+def test_each_attachment_rule(rule):
+    headers, payload, reason = ATTACHMENT_RULES[rule]
     (a,) = P.parse(_with_attachment(headers, payload)).attachments
     assert (a.kept, a.reason) == (reason is None, reason)
 
@@ -331,6 +350,8 @@ REFUSALS = {
                                                             b"MIME-Version"), "bad_message_id"),
     "two From addresses": (lambda: _inquiry(b"Fixture Buyer A <buyer.a@customer-a.example>",
                                             b"a@customer-a.example, b@customer-a.example"), "bad_address"),
+    "an address without a user": (lambda: _inquiry(b"<buyer.a@customer-a.example>", b'<""@customer-a.example>'),
+                                  "bad_address"),
     "a date without a time zone": (lambda: _inquiry(b"+0000", b"-0000"), "bad_date"),
     "multipart/signed": (lambda: _multipart("signed", _part(1) + b"--=_b--\r\n"), "unsupported_multipart"),
     "too many parts": (lambda: _multipart("mixed", b"".join(_part(n) for n in range(P.MAX_PARTS)) + b"--=_b--\r\n"),
@@ -341,6 +362,9 @@ REFUSALS = {
                                  "unsupported_transfer_encoding"),
     "a Latin-1 body": (lambda: _inquiry(b"charset=utf-8", b"charset=iso-8859-1"), "unsupported_charset"),
     "a body that is not UTF-8": (lambda: _inquiry(b"Hello Sales", b"H\xffllo Sales"), "undecodable_text"),
+    "a NUL character in an encoded body": (lambda: _inquiry(b"Content-Transfer-Encoding: 7bit",
+                                                            b"Content-Transfer-Encoding: base64").split(b"\r\n\r\n")[0]
+                                           + b"\r\n\r\n" + base64.b64encode(b"a\x00b") + b"\r\n", "undecodable_text"),
 }
 
 
@@ -361,6 +385,134 @@ def test_each_refusal_gives_its_reason(case):
 
 def test_every_message_refusal_reason_is_exercised():
     assert {reason for _, reason in REFUSALS.values()} == set(P.MESSAGE_REASONS)
+
+
+def test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch):
+    """The package can raise instead of reporting a defect. Forced here for one header, so that the case does not
+    depend on a fault of one Python version."""
+    read = P._POLICY.header_factory
+
+    def failing(name, value):
+        if name.lower() == "bcc":
+            raise IndexError("the email package failed (test)")
+        return read(name, value)
+
+    monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=failing))
+    with pytest.raises(P.MailRefused) as e:
+        P.parse(_inquiry(b"MIME-Version", b"Bcc: x@customer-a.example\r\nMIME-Version"))
+    assert (e.value.reason, str(e.value)) == ("parse_defect", "a header has a defect: IndexError")
+
+
+# ---------- mutations of the parser's refusals are caught (ADR 0011, slice 1; R-163) ----------
+# A refusal is a ``raise MailRefused(...)`` or a refused attachment's ``return``. Each is removed on its own from the
+# parser's source; the function with that one change replaces the parser's own, and the test above that guards the
+# refusal must fail at its own assertion: the message is accepted, or another check refuses it with another reason. A
+# crash is not a catch.
+
+ACCEPTED = "DID NOT RAISE .*MailRefused"
+KEPT = "return Attachment(filename, declared, size, sha, True, None, None)"
+
+
+def _reason_of(node: ast.AST) -> str | None:
+    call = node.exc if isinstance(node, ast.Raise) else node.value if isinstance(node, ast.Return) else None
+    if not isinstance(call, ast.Call):
+        return None
+    names = {"SYNTHETIC_REASON": P.SYNTHETIC_REASON}
+    given = [a.value if isinstance(a, ast.Constant) else names.get(getattr(a, "id", "")) for a in call.args]
+    return next((g for g in given if g in {*P.MESSAGE_REASONS, *P.ATTACHMENT_REASONS, P.SYNTHETIC_REASON}), None)
+
+
+def _refusals_of(function: ast.FunctionDef) -> list[tuple[str, ast.stmt]]:
+    """(site, statement) in source order; a site is "function reason n", the n-th refusal with that reason in it."""
+    found = sorted(((n.lineno, _reason_of(n), n) for n in ast.walk(function) if _reason_of(n)), key=lambda f: f[0])
+    reasons = [r for _, r, _ in found]
+    return [(f"{function.name} {r} {reasons[:i + 1].count(r)}", n) for i, (_, r, n) in enumerate(found)]
+
+
+def _parser_functions() -> list[ast.FunctionDef]:
+    return [n for n in ast.parse(inspect.getsource(P)).body if isinstance(n, ast.FunctionDef)]
+
+
+def _without(monkeypatch, site: str, instead: str) -> None:
+    """The parser with the refusal at ``site`` replaced by the statement ``instead``."""
+    function = next(f for f in _parser_functions() if f.name == site.split()[0])
+    refusal = dict(_refusals_of(function))[site]
+
+    class Remove(ast.NodeTransformer):
+        def generic_visit(self, node):
+            return ast.parse(instead).body if node is refusal else super().generic_visit(node)
+
+    future = ast.ImportFrom("__future__", [ast.alias("annotations")], 0)
+    module = ast.fix_missing_locations(ast.Module([future, Remove().visit(function)], []))
+    changed: dict = {}
+    exec(compile(module, "<parser without one refusal>", "exec"), vars(P), changed)
+    monkeypatch.setattr(P, function.name, changed[function.name])
+
+
+def _then(later: str, reason: str) -> str:
+    return re.escape(f"assert '{later}' == '{reason}'")
+
+
+def _kept(reason: str) -> str:
+    return re.escape(f"assert (True, None) == (False, '{reason}')")
+
+
+# site: (what stands there instead, the case of the test that must fail, how it fails)
+MUTATIONS: dict[str, tuple[str, str, str]] = {
+    "_preflight too_large 1": ("pass", "over the size limit", ACCEPTED),
+    "_preflight nul_byte 1": ("pass", "a NUL byte", _then("undecodable_text", "nul_byte")),
+    "_preflight line_too_long 1": ("pass", "a line over 998 bytes", ACCEPTED),
+    "_parse_bytes parse_defect 1": ("msg = BytesParser(policy=policy.default).parsebytes(data)",
+                                    "a multipart with no boundary", ACCEPTED),
+    "_check_headers non_ascii_header 1": ("pass", "a non-ASCII header", ACCEPTED),
+    "_check_headers duplicate_header 1": ("pass", "two Subject headers", ACCEPTED),
+    "_check_headers parse_defect 1": ("defects = []", "", ACCEPTED),
+    "_check_headers parse_defect 2": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
+    "_ids bad_message_id 1": ("pass", "text beside the ids in References", ACCEPTED),
+    "_addresses bad_address 1": ("pass", "an address without a user", ACCEPTED),
+    "_thread bad_message_id 1": ("pass", "two ids in Message-ID", ACCEPTED),
+    "_thread bad_message_id 2": ("pass", "a reply to itself", ACCEPTED),
+    "_date bad_date 1": ("pass", "a date without a time zone", ACCEPTED),
+    "_leaves too_many_parts 1": ("pass", "too many parts", ACCEPTED),
+    "_leaves unsupported_multipart 1": ("pass", "multipart/signed", ACCEPTED),
+    "_leaves too_deep 1": ("pass", "nested too deep", ACCEPTED),
+    "_payload unsupported_transfer_encoding 1": ("pass", "binary transfer encoding", ACCEPTED),
+    "_payload parse_defect 1": ("data = b''", "bad base64", ACCEPTED),
+    "_charset unsupported_charset 1": ("pass", "a Latin-1 body", ACCEPTED),
+    "_attachment type_not_allowed 1": (KEPT.replace("size, sha", "None, None"), "an attached message",
+                                       _kept("type_not_allowed")),
+    "_attachment type_not_allowed 2": (KEPT, "an image", _kept("type_not_allowed")),
+    "_attachment name_not_allowed 1": (KEPT, "a path in the file name", _kept("name_not_allowed")),
+    "_attachment content_refused 1": (KEPT, "a DOCX that is none", _kept("content_refused")),
+    "_attachment content_refused 2": (KEPT, "text that is not UTF-8", _kept("content_refused")),
+    "_attachment content_refused 3": (KEPT, "a NUL character in text", _kept("content_refused")),
+    "parse missing_header 1": ("pass", "no From", _then("bad_address", "missing_header")),
+    "parse bad_address 1": ("pass", "two From addresses", ACCEPTED),
+    "parse undecodable_text 1": ("decoded = data_part.decode(charset, 'replace')", "a body that is not UTF-8",
+                                 ACCEPTED),
+    "parse undecodable_text 2": ("pass", "a NUL character in an encoded body", ACCEPTED),
+    "require_synthetic not_synthetic 1": ("pass", "", ACCEPTED),
+}
+
+
+def test_every_refusal_of_the_parser_has_its_mutation():
+    """A refusal added to the parser without a mutation here fails this test."""
+    assert [site for f in _parser_functions() for site, _ in _refusals_of(f)] == list(MUTATIONS)
+
+
+@pytest.mark.parametrize("site", list(MUTATIONS))
+def test_mutation_removing_a_refusal_is_caught(site, monkeypatch):
+    instead, case, failure = MUTATIONS[site]
+    _without(monkeypatch, site, instead)
+    with pytest.raises((pytest.fail.Exception, AssertionError), match=failure):
+        if case in REFUSALS:
+            test_each_refusal_gives_its_reason(case)
+        elif case in ATTACHMENT_RULES:
+            test_each_attachment_rule(case)
+        elif site.startswith("require_synthetic"):
+            test_a_non_example_address_or_message_id_is_refused_as_not_synthetic()
+        else:
+            test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch)
 
 
 # ---------- the evidence store ----------
@@ -424,6 +576,19 @@ def test_a_refused_original_is_refused_before_anything_is_stored(mx, case):
     with pytest.raises(RuleViolation, match=rf"the message is refused \({reason}\)"):
         mx.put(build())
     assert mx.rows() == [] and list(mx.store.iter_hashes()) == [] and mx.stored_events() == 0
+
+
+@pytest.mark.parametrize("site, case", [
+    ("_parse_bytes parse_defect 1", "a multipart with no boundary"),
+    ("_leaves unsupported_multipart 1", "multipart/signed"),
+    ("require_synthetic not_synthetic 1", "not synthetic"),
+])
+def test_mutation_a_message_no_longer_refused_is_stored_and_caught(mx, site, case, monkeypatch):
+    _without(monkeypatch, site, MUTATIONS[site][0])
+    with pytest.raises(pytest.fail.Exception, match="DID NOT RAISE .*RuleViolation"):
+        test_a_refused_original_is_refused_before_anything_is_stored(mx, case)
+    assert [sha for sha, _, _ in mx.rows()] == [_sha(REFUSED_BEFORE_STORING[case][1]())]      # what the check held back
+    assert mx.stored_events() == 1
 
 
 def test_another_message_type_is_still_refused_by_the_store(mx):

@@ -1,15 +1,17 @@
 // Mailbox scopes (MVP-4 slice 12; ADR 0011 (m), (b); R-138 A, R-127 A, R-142): the org admin's half (list, grant,
 // revoke through /api/v1/org/mailbox-scopes) and the owner's half (list, opt in, withdraw through
 // /api/v1/mailbox-scopes). A scope reads nothing until both have acted; the server decides every step, the owner's
-// opt-in needs a fresh step-up, and revoking and withdrawing are final. No screen here shows a message, a subject or a
-// sender (R-152). These routes keep the reason code of a refusal out of their answers (R-142), so a 403 stays generic
-// here (R-72); any other refusal is shown with the server's own words.
+// opt-in needs a fresh step-up, and revoking and withdrawing are final. The owner opens the
+// proposals of an active scope (ScopeProposals.tsx, R-163), whose short quotes are the only mail text on any screen: no
+// message, subject or sender is shown (R-152). These routes keep the reason code of a refusal out of their answers
+// (R-142), so a 403 stays generic here (R-72); any other refusal is shown with the server's own words.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
 import { get, post } from "./api";
 import type { Person } from "./People";
 import { show } from "./Records";
-import { ErrorMessage, Select, useRows } from "./ui";
+import { ScopeProposals } from "./ScopeProposals";
+import { ErrorMessage, Select, typedLines, useRows } from "./ui";
 
 const ORG_SCOPES = "/api/v1/org/mailbox-scopes";
 const PEOPLE = "/api/v1/org/people";
@@ -21,11 +23,6 @@ export type Scope = { id: number; owner_id: number; mailbox_ref: string; folders
 
 const covers = (s: Scope) => (s.folders === null ? "the whole mailbox" : `folders: ${s.folders.join("; ")}`);
 const isOpen = (s: Scope) => s.state === "awaiting_owner" || s.state === "active";
-
-/** One folder name per line, exactly as typed; empty lines are left out. The server checks every name. */
-export function folderLines(raw: string): string[] {
-  return raw.split("\n").filter((line) => line !== "");
-}
 
 export function MailboxScopes() {
   const load = useCallback(async () => {
@@ -50,7 +47,7 @@ export function MailboxScopes() {
   async function grant(e: FormEvent) {
     e.preventDefault();
     if (await act(() => post(ORG_SCOPES, { owner_id: Number(owner), mailbox_ref: mailbox,
-      folders: extent === "mailbox" ? null : folderLines(folders) }))) {
+      folders: extent === "mailbox" ? null : typedLines(folders) }))) {
       setOwner("");
       setMailbox("");
       setExtent("folders");
@@ -104,7 +101,9 @@ export function MailboxScopes() {
 export function MyMailboxScopes() {
   const load = useCallback(() => get<Scope[]>(MY_SCOPES), []);
   const { rows, error, busy, reload, act } = useRows(load);
+  const [proposalsOf, setProposalsOf] = useState<number | null>(null);
   useEffect(() => { void reload(); }, [reload]);
+  const open = rows?.find((s) => s.id === proposalsOf && s.state === "active");
   return (
     <section aria-label="My mailbox scopes">
       <h2>My mailbox scopes</h2>
@@ -124,6 +123,9 @@ export function MyMailboxScopes() {
                 <td>{s.granted_at} by person {show(s.granted_by_id)}</td><td>{show(s.opted_in_at)}</td>
                 <td>{show(s.opted_out_at)}</td><td>{show(s.revoked_at)}</td>
                 <td>
+                  {s.state === "active" && <button type="button"
+                    aria-label={`Open the proposals of mailbox scope ${String(s.id)}`}
+                    onClick={() => setProposalsOf(s.id)}>Open proposals</button>}
                   {s.state === "awaiting_owner" && <button type="button" disabled={busy}
                     aria-label={`Opt in to mailbox scope ${String(s.id)}`}
                     onClick={() => void act(() => post(`${MY_SCOPES}/${String(s.id)}/opt-in`, {}))}>Opt in</button>}
@@ -137,6 +139,7 @@ export function MyMailboxScopes() {
           </tbody>
         </table>
       )}
+      {open && <ScopeProposals key={open.id} scopeId={open.id} />}
     </section>
   );
 }

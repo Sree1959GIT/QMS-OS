@@ -4,12 +4,14 @@
 // against the API's own tables by apps/api/tests/test_mvp4_screens.py), to everyone who can open the record: the
 // server decides who may act and every refusal (`self`, `not_qualified`, `stale_version`, `capa_open`, ...), and the
 // screen shows it as returned. Each action sends the version and the full digest shown, and its own fields
-// (digestForm.tsx). Not here (R-152): registering a complaint; and, left out by the Admin, accepting a mail proposal
-// into a complaint and drafting the reply to one (slice 11). People and evidence are shown by id, as on the record
-// screens (R-122).
+// (digestForm.tsx). A complaint that rests on mail also has the form that drafts a reply to it (ComplaintReply.tsx,
+// R-163); the complaint never shows that a reply exists (R-151). Not here: registering a complaint by hand (R-152);
+// registering one from a mail proposal is on the mailbox owner's own screen (ScopeProposals.tsx). People and evidence
+// are shown by id, as on the record screens (R-122).
 import { useCallback, useEffect, useState } from "react";
 
 import { get } from "./api";
+import { ReplyForm } from "./ComplaintReply";
 import { type Act, DigestForm } from "./digestForm";
 import screens from "./mvp4Screens.json" with { type: "json" };
 import { Done, listOf, show } from "./Records";
@@ -108,6 +110,8 @@ function ItemView({ kind, id, onChanged }: { kind: Kind; id: number; onChanged: 
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => { void reload(); }, [reload]);
   const i = rows?.item;
+  const mail = kind === "complaint" ? (i?.evidence ?? []).filter((e) => e.kind === "mail_message") : [];
+  const doing: Act = (action) => { setMessage(null); return act(action); };
   const title = `${kind === "capa" ? "CAPA" : "Complaint"} ${String(id)}`;
   return (
     <article aria-label={title}>
@@ -144,9 +148,9 @@ function ItemView({ kind, id, onChanged }: { kind: Kind; id: number; onChanged: 
           </dl>
           {offered(kind, i.status).map((action) => (
             <ActionForm key={`${action}-${String(i.version)}`} kind={kind} item={i} action={action} busy={busy}
-              act={(a) => { setMessage(null); return act(a); }}
-              onDone={(m) => { setMessage(m); onChanged(); }} />
+              act={doing} onDone={(m) => { setMessage(m); onChanged(); }} />
           ))}
+          {mail.length > 0 && <ReplyForm complaintId={id} mail={mail} busy={busy} act={doing} onDone={setMessage} />}
           <History rows={rows.transitions} />
         </>
       )}

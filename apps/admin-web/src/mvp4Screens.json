@@ -1,5 +1,5 @@
 {
-  "about": "What the MVP-4 screens (slices 12, 13b and 14a; R-138 A, R-158, R-160) may send, and when a work-item action is offered. Display data only: the API decides everything. apps/api/tests/test_mvp4_screens.py checks it against the API's own routes, state table and field table.",
+  "about": "What the MVP-4 screens (slices 12, 13b and 14a and the clean-up slice; R-138 A, R-158, R-160, R-163) may send, and when a work-item action is offered. Display data only: the API decides everything. apps/api/tests/test_mvp4_screens.py checks it against the API's own routes, state table and field table.",
   "routes": [
     "GET /api/v1/admin/connectors/{name}",
     "POST /api/v1/admin/connectors/{name}/versions",
@@ -41,6 +41,8 @@
     "POST /api/v1/complaints/{id}/block",
     "POST /api/v1/complaints/{id}/unblock",
     "POST /api/v1/complaints/{id}/raise-capa",
+    "POST /api/v1/complaints/{id}/reply-drafts",
+    "POST /api/v1/complaints/from-mail-proposal",
     "GET /api/v1/capas",
     "GET /api/v1/capas/{id}",
     "GET /api/v1/capas/{id}/transitions",
@@ -59,6 +61,7 @@
     "GET /api/v1/mailbox-scopes",
     "POST /api/v1/mailbox-scopes/{id}/opt-in",
     "POST /api/v1/mailbox-scopes/{id}/opt-out",
+    "GET /api/v1/mailbox-scopes/{id}/proposals",
     "GET /api/v1/org/people",
     "GET /api/v1/org/mailbox-scopes",
     "POST /api/v1/org/mailbox-scopes",

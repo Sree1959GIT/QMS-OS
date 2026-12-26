@@ -1,7 +1,7 @@
 // The complaint and CAPA screens (MVP-4 slice 12; ADR 0011 (m); R-138 A, R-146, R-152): lists, details with their
 // transitions, and one form per action the record's status offers; each sends exactly the digest and version shown and
 // the action's own fields to its own route; every refusal shown is the server's, with its code; registering a
-// complaint and the two slice 11 actions are not offered; no request outside the screens' list (testApi.ts) is made.
+// complaint by hand is not offered (from mail: scopeProposals.test.tsx; replies: complaintReply.test.tsx); no request outside the screens' list (testApi.ts) is made.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -221,7 +221,7 @@ describe("lists and details", () => {
     expect(posts(calls)).toEqual([]);
   });
 
-  it("offer no way to register a complaint, accept a mail proposal or draft a reply (R-152)", async () => {
+  it("offer no way to register a complaint by hand (R-152) or from mail (R-163: on the owner's own screen)", async () => {
     stub("complaint", complaint());
     render(<Complaints />);
     await screen.findByRole("table", { name: "Complaints list" });

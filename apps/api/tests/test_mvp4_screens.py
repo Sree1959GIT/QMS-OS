@@ -1,15 +1,17 @@
-"""The admin web's MVP-4 screens against the API (MVP-4 slices 12, 13b and 14a; ADR 0011 (m); R-138 A,
-R-152, R-158, R-160). Synthetic only.
+"""The admin web's MVP-4 screens against the API (MVP-4 slices 12, 13b and 14a and the clean-up slice; ADR 0011 (m);
+R-138 A, R-152, R-158, R-160, R-163). Synthetic only.
 
 The screens for message drafts, complaints, CAPAs and mailbox scopes call existing routes and decide nothing. What
 they may send, and when a complaint or CAPA action is offered, is data in ``apps/admin-web/src/mvp4Screens.json``; the
-component tests (``drafts.test.tsx``, ``workItems.test.tsx``, ``mailboxScopes.test.tsx``, ``structure.test.tsx``) and
-the browser tests check that no screen sends anything else. Here that file is checked against the API itself:
+component tests (``drafts.test.tsx``, ``workItems.test.tsx``, ``mailboxScopes.test.tsx``, ``scopeProposals.test.tsx``,
+``complaintReply.test.tsx``, ``structure.test.tsx``) and the browser tests check that no screen sends anything else.
+Here that file is checked against the API itself:
 
 - every request on the list is a route of the application, and every write but the owner's withdrawal (R-142) needs a
   fresh step-up from a signed-in person;
-- what slice 12 leaves out is not on the list: registering a complaint, writing or revising a draft and reading a
-  scope's messages (R-152), and slice 11's two actions (the Admin, 2026-12-17);
+- what the screens leave out is not on the list: registering a complaint by hand, writing a draft that answers no
+  complaint or revising one, reading a scope's messages (R-152), and accepting or discarding a mail proposal on its own
+  or syncing a mailbox (R-163). Slice 11's two actions are on it since the clean-up slice;
 - the states an action is offered from and the fields it takes are the API's own tables (``complaints/states.py``,
   ``complaints/service.py``), for both kinds, so the screens cannot drift from them;
 - each refusal code the screens show as refused is one the API makes public, and every code the complaint, CAPA and
@@ -23,6 +25,7 @@ import re
 from test_test_bootstrap import _walk
 
 from qms_os.api.deps import account_admin, org_admin, step_up_user
+from qms_os.api.journey_routes import FromMailProposalIn, ReplyDraftIn
 from qms_os.complaints import service as CS
 from qms_os.complaints import states as ST
 from qms_os.main import admin_web_dist
@@ -33,11 +36,14 @@ SCREENS = json.loads((SRC / "mvp4Screens.json").read_text(encoding="utf-8"))
 LISTED = [r.replace("{name}", "{id}") for r in SCREENS["routes"]]
 PATHS = {"complaint": "/api/v1/complaints", "capa": "/api/v1/capas"}
 NEW_SOURCES = ("Drafts.tsx", "WorkItems.tsx", "MailboxScopes.tsx", "digestForm.tsx", "Structure.tsx",
-               "StructureChanges.tsx", "StructureLimits.tsx", "Connections.tsx")
-LEFT_OUT = ("POST /api/v1/complaints", "POST /api/v1/complaints/from-mail-proposal",
-            "POST /api/v1/complaints/{id}/reply-drafts", "POST /api/v1/message-drafts",
+               "StructureChanges.tsx", "StructureLimits.tsx", "Connections.tsx", "ScopeProposals.tsx",
+               "ComplaintReply.tsx")
+LEFT_OUT = ("POST /api/v1/complaints", "POST /api/v1/message-drafts",
             "POST /api/v1/message-drafts/{id}/revise", "GET /api/v1/mailbox-scopes/{id}/messages",
-            "GET /api/v1/mailbox-scopes/{id}/messages/{id}")
+            "GET /api/v1/mailbox-scopes/{id}/messages/{id}", "POST /api/v1/mailbox-scopes/{id}/sync",
+            "POST /api/v1/mailbox-scopes/{id}/proposals/{id}/accept",
+            "POST /api/v1/mailbox-scopes/{id}/proposals/{id}/discard")
+MAIL_JOURNEY = {"POST /api/v1/complaints/from-mail-proposal", "POST /api/v1/complaints/{id}/reply-drafts"}   # R-151
 
 
 def _routes(api) -> dict[str, object]:
@@ -51,7 +57,7 @@ def _depends_on(dependant, wanted) -> bool:
 
 def test_every_request_the_screens_may_send_is_an_existing_route(api):
     routes = _routes(api)
-    assert len(LISTED) == len(set(LISTED)) == 62
+    assert len(LISTED) == len(set(LISTED)) == 65
     assert [r for r in LISTED if r not in routes] == []
     writes = [r for r in LISTED if not r.startswith("GET ")]
     without_step_up = [r for r in writes
@@ -59,10 +65,23 @@ def test_every_request_the_screens_may_send_is_an_existing_route(api):
     assert without_step_up == ["POST /api/v1/mailbox-scopes/{id}/opt-out"]
 
 
-def test_what_slice_12_leaves_out_exists_in_the_api_but_not_on_the_screens(api):
+def test_what_the_screens_leave_out_exists_in_the_api_but_not_on_them(api):
     routes = _routes(api)
     for r in LEFT_OUT:
         assert r in routes and r not in LISTED, r
+
+
+def test_the_mail_journey_forms_send_the_api_s_fields_and_nothing_of_the_quote():
+    """R-163: the two forms name exactly the fields of their routes (attachments are left out), and the complaint form
+    is given ids only, so no quote or value of a proposal can reach it."""
+    proposals = (SRC / "ScopeProposals.tsx").read_text(encoding="utf-8")
+    reply = (SRC / "ComplaintReply.tsx").read_text(encoding="utf-8")
+    assert "{ scope_id: scopeId, proposal_id: proposalId, summary, detail }" in proposals
+    assert "{ recipients: typedLines(recipients), subject, body, in_reply_to: chosen?.sha256 }" in reply
+    assert set(FromMailProposalIn.model_fields) == {"scope_id", "proposal_id", "summary", "detail"}
+    assert set(ReplyDraftIn.model_fields) == {"recipients", "subject", "body", "in_reply_to", "attachments"}
+    given = re.search(r"<ComplaintForm ([^>]*?)busy=", proposals)
+    assert given and given.group(1).split() == ["key={open.id}", "scopeId={scopeId}", "proposalId={open.id}"]
 
 
 def test_the_screens_source_names_no_other_path():
@@ -83,7 +102,7 @@ def test_each_action_is_offered_from_the_api_s_states_with_the_api_s_fields():
         assert set(spec["from"]) == set(ST.ACTIONS[name][0]), name
         assert spec["fields"] == CS.FIELDS[name], name
     for kind, allowed in (("complaint", ST.COMPLAINT_ACTIONS), ("capa", ST.CAPA_ACTIONS)):
-        on_screen = {r for r in LISTED if r.startswith(f"POST {PATHS[kind]}/")}
+        on_screen = {r for r in LISTED if r.startswith(f"POST {PATHS[kind]}/")} - MAIL_JOURNEY
         assert on_screen == {f"POST {PATHS[kind]}/{{id}}/{a.replace('_', '-')}" for a in allowed}
 
 

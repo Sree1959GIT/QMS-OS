@@ -2147,6 +2147,7 @@ from test_mail import (  # noqa: E402,F401
     test_a_refused_original_is_refused_before_anything_is_stored,
     test_another_message_type_is_still_refused_by_the_store,
     test_each_fixture_is_stored_once_by_hash_as_message_rfc822,
+    test_mutation_a_message_no_longer_refused_is_stored_and_caught,
 )
 
 # Rule-based proposals from mail (MVP-4 slice 4; R-129 A, R-144): the module on PostgreSQL (one set of proposals
@@ -2165,6 +2166,8 @@ from test_mail_proposals import (  # noqa: E402,F401
     test_m5_attachments_html_subject_and_headers_are_never_read_by_the_rules,
     test_m6_the_injection_message_authorises_nothing_and_proposes_at_most_what_a_human_may_discard,
     test_mail_text_reaches_no_approval_or_grant_service_at_run_time,
+    test_mutation_mail_text_calling_an_authority_is_caught_by_the_tripwires,
+    test_mutation_mail_text_writing_a_grant_itself_is_caught_by_m6,
     test_one_set_of_proposals_whatever_is_delivered_twice_replayed_or_listed_again,
     test_only_the_owner_reads_a_scopes_proposals_and_everyone_else_gets_the_404_of_a_missing_scope,
     test_the_owner_accepts_or_discards_once_and_nothing_else_changes,
@@ -2311,6 +2314,9 @@ from test_routing import (  # noqa: E402,F401
     test_a_route_grants_assigns_creates_or_sends_nothing,
     test_an_agent_gets_its_persons_route_and_its_ceiling_is_unchanged,
     test_each_fixture_request_gets_the_expected_typed_route,
+    test_mutation_declaring_another_order_is_caught,
+    test_mutation_running_the_gates_in_another_order_is_caught,
+    test_mutation_the_router_before_the_gates_is_caught,
     test_the_audit_trail_never_holds_the_requests_text,
     test_the_gates_run_in_their_order_and_the_first_refusal_decides,
     test_words_in_other_forms_are_statements_and_pass_the_high_risk_gate,

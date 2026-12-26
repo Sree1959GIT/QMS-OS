@@ -1,13 +1,15 @@
 // The mailbox scope screens (MVP-4 slice 12; ADR 0011 (m), (b); R-138 A, R-142, R-152): the org admin lists, grants and
 // revokes; the owner lists, opts in and withdraws. The whole mailbox is granted only when chosen; the server's words are
 // shown when it refuses, and a 403 stays generic (R-72); no message, subject or sender is asked for or shown.
+// The proposals of an active scope: scopeProposals.test.tsx (R-163).
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetCsrfToken } from "./api";
 import { App } from "./App";
-import { folderLines, MailboxScopes, MyMailboxScopes } from "./MailboxScopes";
+import { MailboxScopes, MyMailboxScopes } from "./MailboxScopes";
 import { type Call, ok, posts, refusal, type Reply, session, STALE, stubApi, unlisted } from "./testApi";
+import { typedLines } from "./ui";
 
 const ORG = "/api/v1/org/mailbox-scopes";
 const MINE = "/api/v1/mailbox-scopes";
@@ -115,7 +117,7 @@ describe("the owner's screen", () => {
     render(<MyMailboxScopes />);
     const table = await screen.findByRole("table", { name: "My mailbox scope list" });
     expect(actionsOf(table)).toEqual(["Opt in to mailbox scope 1", "Withdraw from mailbox scope 1",
-      "Withdraw from mailbox scope 2"]);
+      "Open the proposals of mailbox scope 2", "Withdraw from mailbox scope 2"]);
     expect(within(table).getAllByRole("row")[1]?.textContent).toContain("folders: Complaints; Inbox");
   });
 
@@ -168,9 +170,9 @@ describe("in the shell", () => {
     });
 });
 
-describe("folderLines", () => {
+describe("typedLines", () => {
   it("keeps every name as typed and drops empty lines", () => {
-    expect(folderLines("")).toEqual([]);
-    expect(folderLines("Inbox\n\nA b \n")).toEqual(["Inbox", "A b "]);
+    expect(typedLines("")).toEqual([]);
+    expect(typedLines("Inbox\n\nA b \n")).toEqual(["Inbox", "A b "]);
   });
 });
