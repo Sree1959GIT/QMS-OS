@@ -157,32 +157,42 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 Each item says how it was verified.
 
 - **Mail parser fix (2026-12-26): built on `fix/mail-header-crash`; R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
-  Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`, except for
-  the narrow gap under *Open decisions* (a second reading of the addresses); before, it
+  Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`; before, it
   stopped the mailbox's sync at that message every time. Changed product code: `apps/api/qms_os/mail/parser.py` only
-  (three places; the third is Claude Code's addition, and real headers need it: the Admin's review found two
-  `Content-Type` headers of 900 and 950 `(` characters that raised a `RecursionError` there; see R-164). No migration, route or permission check.
+  (four places, see R-164). The third is Claude Code's addition, and real headers need it: the Admin's review found two
+  `Content-Type` headers of 900 and 950 `(` characters that raised a `RecursionError` there. The fourth is a fixed limit
+  (2026-12-27): a structured header whose comments nest deeper than 20 is refused before the package reads it. No
+  migration, route or permission check. One gap is left, in mail attached to a mail: see *Open decisions*.
   - Tests in `tests/test_mail.py`: the malformed examples in From, To, Cc, Reply-To and Sender; five errors forced for
     nine headers and for a part's header; 2,000 seeded random headers; the three headers of 900 or 950 `(` characters
-    from the Admin's review (all three fail with the old parser); a repeated header counted unread; the digests of
+    from the Admin's review (all three fail with the old parser); 20 nested comments read and 21 refused in ten places,
+    every depth from 200 to 520, the same result from a shallow and a deep call stack, escaped and quoted brackets; a repeated header counted unread; the digests of
     the fixture messages unchanged; the evidence store refuses such an original and stores nothing.
-  - `tests/test_mail_sync.py::test_a_message_with_a_malformed_header_never_stops_the_mailbox` (six cases, also on
+  - `tests/test_mail_sync.py::test_a_message_with_a_malformed_header_never_stops_the_mailbox` (seven cases, also on
     PostgreSQL): recorded once as refused, the messages after it stored, the next sync repeats nothing.
   - Kept mutation tests: `test_mutation_catching_fewer_errors_is_caught` (10) and
     `test_mutation_counting_headers_with_get_all_is_caught` (5). On scratch copies all 15 fail with the mutation
     neutralised and with a crash in its place. With the parser of `a4c2674`, 85 of these 100 cases fail
-    (the 15 mutation cases among them, because the code they change is not there).
-  - By hand, old and new parser side by side: 18,604 messages (Python 3.12.7 and 3.14.5), none accepted or refused
-    differently except those that crashed before.
-  - Local checks (2026-12-27, with the three added headers): whole SQLite suite, 77 files: 2,439 passed,
+    (the 15 mutation cases among them, because the code they change is not there). For the limit: the new refusal is in
+    the kept list (`test_mutation_removing_a_refusal_is_caught`), and `test_mutation_removing_the_comment_limit_is_caught`
+    and `test_mutation_counting_the_comments_wrongly_is_caught` (2) fail when neutralised. With the parser of `67a5a83`,
+    33 of the 44 cases that test the limit fail.
+  - By hand, before the limit was added, old and new parser side by side: 18,604 messages (Python 3.12.7 and 3.14.5), none accepted or refused
+    differently except those that crashed before; with the limit, 9,454 more with the same result. For the limit: over 339,000 random header values compared with the
+    package's own nesting (Python 3.12.7 and 3.14.5); the count was never more than one below it (an escaped bracket
+    outside a comment, which the package still takes as the start of one).
+  - Changed reasons: a Message-ID, In-Reply-To, References or transfer encoding with more than 20 nested comments was
+    already refused for its own reason and is now a `parse_defect`. A mail accepted and stored earlier with more than 20
+    would no longer open; only synthetic fixtures are stored, and none has them.
+  - Local checks (2026-12-27, with the limit): whole SQLite suite, 77 files: 2,484 passed,
     39 skipped, no failure. PostgreSQL, limited
-    to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 442 passed
+    to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 489 passed
     (the whole PostgreSQL suite is left to the pull request's CI). ruff, mypy (167 files), housekeeping and gitleaks on
     `docs` and `apps/api`: no finding. The admin web is unchanged and was not run.
   - The pull request's first CI run (51942255558) failed on one new test, in `test`, `test-py311` and `postgres-suite`: it
     pinned the digest of a fixture whose DOCX has other bytes on Linux than on Windows. The parser was not at fault (the
     old one gives the same digest); the test now leaves those two hashes out. CI run 51944408512 on `e2fc459`: all ten
-    checks `pass`.
+    checks `pass`; run 52070777328 on `67a5a83`: all ten `pass`.
 - **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
@@ -2730,13 +2740,15 @@ Each item says how it was verified.
   among them that a short quote of a mail now appears on its owner's screen (narrows R-152).
 - **R-164 (mail parser, headers the `email` package fails on): Accepted (Admin, 2026-12-26, via pull request #100)**,
   including the third place. It closes the open decision of 2026-12-26 (a malformed address header stopped the mail
-  sync), except for the next item.
-- **To decide before slice 14c: a narrow gap left by R-164 (found 2026-12-27, product code, not corrected).** From, To,
-  Cc and Reply-To are read a second time after the check of the headers (`_addresses`, `apps/api/qms_os/mail/parser.py:202`),
-  outside any `try` and slightly deeper in the call stack. Comments nested to exactly the depth the check still manages
-  raise a `RecursionError` there, and the sync stops at that message every time (test sync, Python 3.12: 484 and 485
-  nested comments in `Cc`; 483 stored, 486 refused). Proposed: refuse as `parse_defect` there too, with a test that
-  finds the depth itself.
+  sync) and that of 2026-12-27 (the second reading of the addresses): the fourth place, a limit of 20 nested comments,
+  was accepted by the Admin on 2026-12-27.
+- **To decide before slice 14c: a header inside an attached mail can still stop the sync at one exact depth (found by
+  Claude Code, 2026-12-27; product code, not corrected).** The package reads the `Content-Type` of a mail attached as
+  `message/rfc822` while it splits the message; the parser itself never reads an attached mail, so R-164's limit does
+  not see that header. With comments nested to one exact depth (484 in a test sync on Python 3.12; 483 stored, 485
+  refused) the sync's own reading succeeds, the evidence store's second one, deeper in the call stack, refuses, and the
+  sync stops there every time. It was there before R-164 too. Proposed: apply the same limit in the policy's
+  `header_factory`, which the package calls for every header it reads, attached mails included.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged

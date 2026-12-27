@@ -467,13 +467,15 @@ def test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored(ms,
     assert _full(ms, sid)["refused"] == 0 and ms.count(MailSyncMessage) == 2
 
 
-@pytest.mark.parametrize("failure", ["a real malformed header", IndexError, AttributeError, TypeError,
-                                     UnboundLocalError, RecursionError])
+@pytest.mark.parametrize("failure", ["a real malformed header", "comments nested too deep", IndexError,
+                                     AttributeError, TypeError, UnboundLocalError, RecursionError])
 def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypatch, failure):
     """R-164: such a message in the middle of a mailbox is recorded once as refused, what comes after it is stored, and
     the next sync does not repeat it. The forced errors do not depend on what one Python version fails on."""
     forced = not isinstance(failure, str)
-    header = b"X-Fixture-Broken: x" if forced else b"Cc: , :@>"
+    header = {"a real malformed header": b"Cc: , :@>",
+              "comments nested too deep": b"Cc: " + b"(" * 21 + b")" * 21 + b" x@customer-a.example",
+              }.get(failure, b"X-Fixture-Broken: x")
     if forced:
         read = P._POLICY.header_factory
 

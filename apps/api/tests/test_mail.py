@@ -18,7 +18,7 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
   hand mutations are recorded in docs/HANDOFF.md.
 
 Malformed headers on which the ``email`` package raises an error instead of reporting a defect (R-164): *headers the
-email package fails on* below; in a mailbox, ``tests/test_mail_sync.py``.
+email package fails on* below, with the limit on nested comments; in a mailbox, ``tests/test_mail_sync.py``.
 """
 from __future__ import annotations
 
@@ -321,6 +321,11 @@ def _with_header(name: str, value: bytes, times: int = 1) -> bytes:
     return b"\r\n".join([line] * times + kept) + b"\r\n\r\n" + body
 
 
+def _comments(depth: int, inside: str = "") -> str:
+    """Comments nested ``depth`` deep and closed again, folded over two lines so that each stays short."""
+    return "(" * depth + inside + "\r\n " + ")" * depth
+
+
 def _multipart(subtype: str, inner: bytes) -> bytes:
     return _inquiry(b"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 7bit\r\n",
                     f'Content-Type: multipart/{subtype}; boundary="=_b"\r\n'.encode()).split(b"\r\n\r\n")[0] \
@@ -346,6 +351,8 @@ REFUSALS = {
     "a non-ASCII header": (lambda: _inquiry(b"Subject: Delivery", b"Subject: Deliv\xc3\xa9ry"), "non_ascii_header"),
     "an unparseable date": (lambda: _inquiry(b"Tue, 01 Dec 2026 09:00:00 +0000", b"not a date"), "parse_defect"),
     "a malformed address header": (lambda: _with_header("Cc", b", :@>"), "parse_defect"),
+    "comments nested too deep": (lambda: _with_header("Cc", (_comments(21) + " x@customer-a.example").encode()),
+                                 "parse_defect"),
     "a multipart with no boundary": (lambda: _inquiry(b"text/plain; charset=utf-8", b"multipart/mixed"),
                                      "parse_defect"),
     "bad base64": (lambda: _inquiry(b"Content-Transfer-Encoding: 7bit", b"Content-Transfer-Encoding: base64")
@@ -450,6 +457,80 @@ def test_a_header_of_deeply_nested_comments_is_refused_or_read_and_never_another
     data = NESTED_COMMENTS[case]()
     assert max(len(line) for line in data.split(b"\r\n")) < 998
     assert _outcome(data) in ("parsed", *P.MESSAGE_REASONS)
+
+
+# Comments nested deeper than ``MAX_COMMENT_DEPTH`` are refused before the package reads them: it calls itself for each
+# one, so whether it could read them, now or a second time, would depend on the caller's stack.
+
+def _in_header(name: str, value: str):
+    return lambda c: _with_header(name, value.replace("@@", c).encode())
+
+
+def _in_part(*headers: str):
+    return lambda c: _with_attachment([h.replace("@@", c) for h in headers], b"x")
+
+
+COMMENTED = {                                               # where the comments stand; without them each is accepted
+    **{name: _in_header(name, "@@ x@customer-a.example") for name in ADDRESS_HEADERS},
+    "Date": _in_header("Date", "Tue, 01 Dec 2026 09:00:00 +0000 @@"),
+    "Content-Type": _in_header("Content-Type", "text/plain @@; charset=utf-8"),
+    "Content-Disposition": _in_header("Content-Disposition", "inline @@"),
+    "a part's Content-Type": _in_part("Content-Type: text/plain @@",
+                                      'Content-Disposition: attachment; filename="a.txt"'),
+    "a part's Content-Disposition": _in_part("Content-Type: text/plain",
+                                             'Content-Disposition: attachment @@; filename="a.txt"'),
+}
+
+
+def _from_depth(frames: int, data: bytes) -> str:
+    return _outcome(data) if frames == 0 else _from_depth(frames - 1, data)
+
+
+@pytest.mark.parametrize("place", list(COMMENTED))
+def test_twenty_nested_comments_are_read_and_twenty_one_are_refused(place):
+    assert P.MAX_COMMENT_DEPTH >= 20
+    assert _outcome(COMMENTED[place](_comments(20))) == "parsed"
+    assert _outcome(COMMENTED[place](_comments(21))) == "parse_defect"
+
+
+@pytest.mark.parametrize("place", list(COMMENTED))
+def test_no_depth_of_nested_comments_gives_another_error(place):
+    """Every depth from 200 to 520: at one of them the package used to fail on its second reading only."""
+    assert {_outcome(COMMENTED[place](_comments(n))) for n in range(200, 521)} == {"parse_defect"}
+
+
+@pytest.mark.parametrize("place", list(COMMENTED))
+def test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place):
+    for depth in (0, 20, 21, 300):
+        data = COMMENTED[place](_comments(depth))
+        assert _from_depth(450, data) == _from_depth(0, data)
+
+
+BRACKETS = {                                                # label: (the header, its value, the result)
+    "escaped brackets in one comment": ("From", "(" + "\\(" * 30 + ") x@customer-a.example", "parsed"),
+    "nesting after quoted closing brackets": ("From", '"' + ")" * 30 + '" ' + _comments(21) + " <x@customer-a.example>",
+                                              "parse_defect"),
+    "nesting around escaped closing brackets": ("From", "(\\)" * 21 + "\r\n " + ")" * 21 + " x@customer-a.example",
+                                                "parse_defect"),
+    "an escaped backslash before each bracket": ("From", "(" + "\\\\(" * 20 + "\r\n " + ")" * 21
+                                                 + " x@customer-a.example", "parse_defect"),
+    "comments side by side": ("From", "(a) " * 30 + "x@customer-a.example", "parsed"),
+    "a Subject": ("Subject", "(" * 30, "parsed"),
+    "an unknown header": ("X-Fixture-Note", "(" * 30, "parsed"),
+}
+
+
+@pytest.mark.parametrize("case", list(BRACKETS))
+def test_only_brackets_that_nest_are_counted(case):
+    header, value, result = BRACKETS[case]
+    assert _outcome(_with_header(header, value.encode())) == result
+
+
+def test_the_limited_headers_are_those_the_package_does_not_read_as_text():
+    assert P._STRUCTURED == {
+        "from", "to", "cc", "bcc", "reply-to", "sender", "date", "orig-date", "message-id", "in-reply-to", "references",
+        "resent-from", "resent-to", "resent-cc", "resent-bcc", "resent-sender", "resent-date", "mime-version",
+        "content-type", "content-disposition", "content-transfer-encoding"}
 
 
 @pytest.mark.parametrize("error", PACKAGE_ERRORS)
@@ -581,8 +662,9 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
                                     "a multipart with no boundary", ACCEPTED),
     "_check_headers non_ascii_header 1": ("pass", "a non-ASCII header", ACCEPTED),
     "_check_headers duplicate_header 1": ("pass", "two Subject headers", ACCEPTED),
-    "_check_headers parse_defect 1": ("defects = []", "", re.escape("assert 'parsed' == 'parse_defect'")),
-    "_check_headers parse_defect 2": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
+    "_check_headers parse_defect 1": ("pass", "comments nested too deep", ACCEPTED),
+    "_check_headers parse_defect 2": ("defects = []", "", re.escape("assert 'parsed' == 'parse_defect'")),
+    "_check_headers parse_defect 3": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
     "_ids bad_message_id 1": ("pass", "text beside the ids in References", ACCEPTED),
     "_addresses bad_address 1": ("pass", "an address without a user", ACCEPTED),
     "_thread bad_message_id 1": ("pass", "two ids in Message-ID", ACCEPTED),
@@ -650,6 +732,32 @@ def test_mutation_catching_fewer_errors_is_caught(monkeypatch, function, header,
         test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, header, error)
 
 
+def test_mutation_removing_the_comment_limit_is_caught(monkeypatch):
+    """Without the limit the result depends on the caller's stack again (R-164)."""
+    monkeypatch.setattr(P, "MAX_COMMENT_DEPTH", 10**6)
+    for place in COMMENTED:
+        with pytest.raises(AssertionError, match=re.escape("assert 'parsed' == 'parse_defect'")):
+            test_twenty_nested_comments_are_read_and_twenty_one_are_refused(place)
+        if place == "Date":                                 # the package skips a date's comments without nesting calls
+            continue
+        with pytest.raises(AssertionError, match=re.escape("assert 'parse_defect' == 'parsed'")):
+            test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place)
+
+
+@pytest.mark.parametrize("mutation, failure", [
+    ("a closing bracket goes below zero", "assert 'parsed' == 'parse_defect'"),
+    ("an escaped bracket is counted", "assert 'parse_defect' == 'parsed'"),
+])
+def test_mutation_counting_the_comments_wrongly_is_caught(monkeypatch, mutation, failure):
+    if mutation == "an escaped bracket is counted":
+        monkeypatch.setattr(P, "_COMMENT_MARKS", re.compile(r"[()]"))
+    else:
+        _changed(monkeypatch, "_comment_depth", "max(depth - 1, 0)", "depth - 1")
+    with pytest.raises(AssertionError, match=re.escape(failure)):
+        for case in BRACKETS:
+            test_only_brackets_that_nest_are_counted(case)
+
+
 @pytest.mark.parametrize("error", PACKAGE_ERRORS)
 def test_mutation_counting_headers_with_get_all_is_caught(monkeypatch, error):
     """``get_all`` parses each value outside the ``try`` (R-164)."""
@@ -707,6 +815,7 @@ REFUSED_BEFORE_STORING = {
     "over the size limit": ("too_large", REFUSALS["over the size limit"][0]),
     "a NUL byte": ("nul_byte", REFUSALS["a NUL byte"][0]),
     "a malformed address header": ("parse_defect", REFUSALS["a malformed address header"][0]),
+    "comments nested too deep": ("parse_defect", REFUSALS["comments nested too deep"][0]),
     "a multipart with no boundary": ("parse_defect", REFUSALS["a multipart with no boundary"][0]),
     "multipart/signed": ("unsupported_multipart", REFUSALS["multipart/signed"][0]),
     "not synthetic": ("not_synthetic",
