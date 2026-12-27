@@ -468,7 +468,7 @@ def test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored(ms,
 
 
 @pytest.mark.parametrize("failure", ["a real malformed header", IndexError, AttributeError, TypeError,
-                                     UnboundLocalError])
+                                     UnboundLocalError, RecursionError])
 def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypatch, failure):
     """R-164: such a message in the middle of a mailbox is recorded once as refused, what comes after it is stored, and
     the next sync does not repeat it. The forced errors do not depend on what one Python version fails on."""

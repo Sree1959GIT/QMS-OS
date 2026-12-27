@@ -41,7 +41,7 @@ and 10 merged, slice 9 deferred by the Admin; exit evidence in `docs/MVP3-EXIT.m
 14c, 15 and 16 not started and not claimed; exit evidence in `docs/MVP4-EXIT.md`; **declared met (R-162,
 Admin, 2026-12-25; Accepted via pull request #98, merged as `9cc5de0`, 2026-12-26)**. A clean-up slice (two screens and
 committed mutation tests; R-163 Accepted, Admin, 2026-12-26) is merged as `a4c2674` (pull request #99). A correction of the mail
-parser (a malformed address header stopped the sync; R-164 Proposed) is on `fix/mail-header-crash`. A local demo guide is
+parser (a malformed address header stopped the sync; R-164 Accepted, Admin, 2026-12-26, via pull request #100) is on `fix/mail-header-crash`. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0

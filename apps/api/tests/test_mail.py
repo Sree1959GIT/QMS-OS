@@ -407,7 +407,13 @@ def test_every_message_refusal_reason_is_exercised():
 
 ADDRESS_HEADERS = ("From", "To", "Cc", "Reply-To", "Sender")
 MALFORMED = (b'"', b"a@", b'"a" <', b", :@>")
-PACKAGE_ERRORS = (IndexError, AttributeError, TypeError, UnboundLocalError)       # each seen from the package
+# each seen from the package
+PACKAGE_ERRORS = (IndexError, AttributeError, TypeError, UnboundLocalError, RecursionError)
+NESTED_COMMENTS = {              # the package reads a comment in a comment by calling itself; each line under 998 bytes
+    "Content-Type of the message": lambda: _with_header("Content-Type", b"(" * 950),              # in _parse_bytes
+    "Content-Type of a part": lambda: _with_attachment(["Content-Type: text/plain; " + "(" * 900], b"x"),    # there too
+    "To": lambda: _with_header("To", b"(" * 900),                                                 # in _check_headers
+}
 
 
 def _outcome(data: bytes) -> str:
@@ -437,6 +443,13 @@ def _fail_on(monkeypatch, header: str, error: type[Exception]) -> None:
 @pytest.mark.parametrize("header", ADDRESS_HEADERS)
 def test_a_malformed_address_header_is_refused_or_read_and_never_another_error(header, value):
     assert _outcome(_with_header(header, value)) in ("parsed", *P.MESSAGE_REASONS)
+
+
+@pytest.mark.parametrize("case", list(NESTED_COMMENTS))
+def test_a_header_of_deeply_nested_comments_is_refused_or_read_and_never_another_error(case):
+    data = NESTED_COMMENTS[case]()
+    assert max(len(line) for line in data.split(b"\r\n")) < 998
+    assert _outcome(data) in ("parsed", *P.MESSAGE_REASONS)
 
 
 @pytest.mark.parametrize("error", PACKAGE_ERRORS)
