@@ -192,7 +192,10 @@ Each item says how it was verified.
   - The pull request's first CI run (51942255558) failed on one new test, in `test`, `test-py311` and `postgres-suite`: it
     pinned the digest of a fixture whose DOCX has other bytes on Linux than on Windows. The parser was not at fault (the
     old one gives the same digest); the test now leaves those two hashes out. CI run 51944408512 on `e2fc459`: all ten
-    checks `pass`; run 52070777328 on `67a5a83`: all ten `pass`.
+    checks `pass`; run 52070777328 on `67a5a83`: all ten `pass`. Run
+    52081149963 on `ecd22b8` failed on one new mutation test, in `test-py311` only: a nested comment takes three stack
+    frames on Python 3.11 and two on 3.12, so the one depth it tried showed no difference there. The parser was not at
+    fault; the test now tries several depths (checked here by imitating 3.11's frames; no Python 3.11 on this computer).
 - **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).

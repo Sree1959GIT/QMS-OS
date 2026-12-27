@@ -501,9 +501,10 @@ def test_no_depth_of_nested_comments_gives_another_error(place):
 
 @pytest.mark.parametrize("place", list(COMMENTED))
 def test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place):
-    for depth in (0, 20, 21, 300):
+    """Several depths, because a nested comment takes two or three stack frames, depending on the Python version."""
+    for depth in (0, 20, 21, 100, 150, 200, 250, 300):
         data = COMMENTED[place](_comments(depth))
-        assert _from_depth(450, data) == _from_depth(0, data)
+        assert _from_depth(550, data) == _from_depth(0, data)
 
 
 BRACKETS = {                                                # label: (the header, its value, the result)
@@ -740,7 +741,7 @@ def test_mutation_removing_the_comment_limit_is_caught(monkeypatch):
             test_twenty_nested_comments_are_read_and_twenty_one_are_refused(place)
         if place == "Date":                                 # the package skips a date's comments without nesting calls
             continue
-        with pytest.raises(AssertionError, match=re.escape("assert 'parse_defect' == 'parsed'")):
+        with pytest.raises(AssertionError, match="assert '(parse_defect|escaped: RecursionError)' == 'parsed'"):
             test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place)
 
 
