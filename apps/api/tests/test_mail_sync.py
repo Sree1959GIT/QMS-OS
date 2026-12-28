@@ -18,6 +18,8 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 3), test by test:
 R-143 (choices ADR 0011 leaves open): ``test_only_the_owner_of_an_active_scope_syncs_it``,
 ``test_folders_outside_the_scope_are_neither_fetched_nor_stored``,
 ``test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored``,
+``test_a_message_with_a_malformed_header_never_stops_the_mailbox`` and
+``test_no_depth_of_an_attached_mail_stops_the_mailbox`` (R-164),
 ``test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing``,
 ``test_the_mail_provider_registry_takes_only_the_simulated_provider_and_its_faults_only_in_demo_or_test``,
 ``test_the_simulated_provider_opens_no_network_connection``, ``test_sync_bodies_carry_no_message_content``,
@@ -28,6 +30,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import socket
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -35,6 +38,7 @@ from conftest import _As
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from test_mail import NESTED, _comments, _mails_in_mails, _on_the_callers_thread, around_the_boundary
 
 from qms_os.auth.keys import git_work_tree_of
 from qms_os.auth.testing import TestIdentityProvider
@@ -42,6 +46,7 @@ from qms_os.db import make_sessionmaker
 from qms_os.evidence import local as L
 from qms_os.evidence.contract import MAIL
 from qms_os.mail import fixtures as F
+from qms_os.mail import parser as P
 from qms_os.mail import provider as MP
 from qms_os.main import create_app
 from qms_os.models import (
@@ -463,6 +468,120 @@ def test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored(ms,
     assert not ms.store.verify(_sha(real))           # refused before anything was stored
     ms.provider.replay_from(0)
     assert _full(ms, sid)["refused"] == 0 and ms.count(MailSyncMessage) == 2
+
+
+@pytest.mark.parametrize("failure", ["a real malformed header", "comments nested too deep", IndexError,
+                                     AttributeError, TypeError, UnboundLocalError, RecursionError])
+def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypatch, failure):
+    """R-164: such a message in the middle of a mailbox is recorded once as refused, what comes after it is stored, and
+    the next sync does not repeat it. The forced errors do not depend on what one Python version fails on."""
+    forced = not isinstance(failure, str)
+    header = {"a real malformed header": b"Cc: , :@>",
+              "comments nested too deep": b"Cc: " + b"(" * 21 + b")" * 21 + b" x@customer-a.example",
+              }.get(failure, b"X-Fixture-Broken: x")
+    if forced:
+        read = P._POLICY.header_factory
+
+        def failing(name, value):
+            if name == "X-Fixture-Broken":
+                raise failure("the email package failed (test)")
+            return read(name, value)
+        monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=failing))
+    broken = F.message("inquiry").replace(b"MIME-Version", header + b"\r\nMIME-Version", 1)
+    log = tuple(MP.Change(m, "r1", "Inbox") for m in ("fx-msg-0001", "fx-broken-01", "fx-msg-0002", "fx-msg-0003",
+                                                      "fx-msg-0004"))
+    original = MP.fixture_bytes
+    monkeypatch.setattr(MP, "fixture_bytes", lambda m, r: broken if m == "fx-broken-01" else original(m, r))
+    ms.use(MP.SimulatedMailProvider(changes=log))
+    sid = ms.activate()
+    body = _full(ms, sid)
+    assert (body["seen"], body["stored"], body["refused"], body["more"]) == (5, 4, 1, False)
+    with ms.session() as s:
+        rows = {m.provider_message_id: (m.outcome, m.reason, m.sha256) for m in s.scalars(select(MailSyncMessage))}
+        assert rows.pop("fx-broken-01") == ("refused", "parse_defect", None)
+        assert rows == {c.message_id: ("stored", None, _sha(original(c.message_id, "r1"))) for c in log
+                        if c.message_id != "fx-broken-01"}
+        assert s.get(EvidenceObject, _sha(broken)) is None
+    assert not ms.store.verify(_sha(broken))
+    before, fetches = ms.state(), ms.provider.fetches
+    assert _full(ms, sid)["batches"] == 0 and (ms.state(), ms.provider.fetches) == (before, fetches)
+    ms.provider.replay_from(0)                       # delivered again: known, neither fetched nor refused again
+    again = _full(ms, sid)
+    assert (again["already_present"], again["refused"], ms.provider.fetches) == (5, 0, fetches)
+    assert ms.count(MailSyncMessage) == 5
+
+
+def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: range) -> None:
+    """One mailbox with a message of every one of these depths, each followed by an ordinary one."""
+    deep = {f"fx-deep-{n:04}": build(n) for n in depths}
+    original, log = MP.fixture_bytes, []
+    for i, message_id in enumerate(deep):
+        log += [MP.Change(message_id, "r1", "Inbox"), MP.Change(f"fx-after-{i:03}", "r1", "Inbox")]
+    monkeypatch.setattr(MP, "fixture_bytes", lambda m, r: deep.get(m) or original("fx-msg-0001", "r1"))
+    ms.use(MP.SimulatedMailProvider(changes=tuple(log)))
+    sid = ms.activate()
+    body = _full(ms, sid)
+    refused = sum(n >= first_refused for n in depths)
+    assert 0 < refused < len(depths)
+    assert (body["seen"], body["stored"], body["refused"]) == (len(log), len(log) - refused, refused)
+    assert body["more"] is False
+    with ms.session() as s:
+        rows = {m.provider_message_id: (m.outcome, m.reason, m.sha256) for m in s.scalars(select(MailSyncMessage))}
+    assert ms.count(MailSyncMessage) == len(log)
+    for n, (message_id, data) in zip(depths, deep.items(), strict=True):
+        stored = n < first_refused
+        assert rows.pop(message_id) == (("stored", None, _sha(data)) if stored else ("refused", "parse_defect", None))
+        assert bool(ms.store.verify(_sha(data))) is stored
+    assert set(rows.values()) == {("stored", None, _sha(original("fx-msg-0001", "r1")))}
+    before, fetches = ms.state(), ms.provider.fetches
+    assert _full(ms, sid)["batches"] == 0 and (ms.state(), ms.provider.fetches) == (before, fetches)
+
+
+ATTACHED = ("comments in an attached mail", "mails attached inside each other")
+
+
+@pytest.mark.parametrize("case", ATTACHED)
+def test_no_depth_of_an_attached_mail_stops_the_mailbox(ms, monkeypatch, case):
+    """R-164: the sync reads a message, then the evidence store reads it again deeper in the call stack. At every depth
+    around the one where Python stops, both agree: the message is stored, or recorded once as refused, and the ordinary
+    message after it is stored."""
+    _sync_every_depth(ms, monkeypatch, NESTED[case][0], *around_the_boundary(case))
+
+
+def _depth_that_stops_a_sync(ms, monkeypatch, sid: int, build, refused: int) -> int | None:
+    """Tried one message at a time in another person's mailbox, between a depth that is stored and one refused."""
+    read = 1
+    while refused - read > 1:
+        depth = (read + refused) // 2
+        data = build(depth)
+        with monkeypatch.context() as m:
+            m.setattr(MP, "fixture_bytes", lambda message_id, r, data=data: data)
+            ms.use(MP.SimulatedMailProvider(changes=(*ms.provider.log, MP.Change(_sha(data)[:20], "r1", "Inbox"))))
+            r = ms.sync(sid, "pur_head")
+        if r.status_code != 200:
+            return depth
+        read, refused = (depth, refused) if r.json()["stored"] else (read, depth)
+    return None
+
+
+@pytest.mark.parametrize("case", ATTACHED)
+def test_mutation_parsing_on_the_callers_thread_stops_the_mailbox_and_is_caught(ms, monkeypatch, case):
+    """The mailbox stops at a depth that the sync's reading accepts and the evidence store's refuses. The two may be
+    only two stack frames apart, and a comment takes two or three of them, depending on the Python version, so the
+    comments are tried inside one, two and three mails, which moves the boundary by a frame each time."""
+    _on_the_callers_thread(monkeypatch)
+
+    def commented(n: int, around: int) -> bytes:
+        return _mails_in_mails(around, b"Content-Type: text/plain " + _comments(n).encode() + b"\r\n\r\nx")
+
+    build, refused = NESTED[case]
+    builds = [build] if case.startswith("mails") else [partial(commented, around=n) for n in (1, 2, 3)]
+    sid = ms.activate("pur_head", "pur_head@fixture-org.example")
+    ms.use(MP.SimulatedMailProvider(changes=()))
+    found = ((b, _depth_that_stops_a_sync(ms, monkeypatch, sid, b, refused)) for b in builds)
+    build, depth = next((b, d) for b, d in found if d is not None)
+    with pytest.raises(AssertionError, match=r"the message is refused \(parse_defect\)"):
+        _sync_every_depth(ms, monkeypatch, build, depth, range(depth - 4, depth + 4))
 
 
 def test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing(ms):

@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `9cc5de0` (pull request #98 merged 2026-12-26 09:24:10 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `a4c2674` (pull request #99 merged 2026-12-26 11:04:42 UTC, read with `gh pr view
+  99`: the MVP-4 clean-up slice; **R-163 Accepted with it** (Admin, 2026-12-26); head `ea49c74`, whose tree is the same
+  as `a4c2674`'s; squash-merged; the pull request's CI run 51936808406, all ten checks `pass`; `main` run 51938617366 on
+  `a4c2674` `success` with `gh run view`, all ten jobs), on top of `9cc5de0` (pull request #98 merged 2026-12-26 09:24:10 UTC, read with `gh pr view
   98`: MVP-4 slice 17, the exit evidence; **R-162 Accepted with it** (Admin, 2026-12-25), so **MVP-4 is declared met**;
   head `6ce9731`; squash-merged; the pull request's CI run 51804366935, all ten checks `pass`; `main` run 51927817524 on
   `9cc5de0` `success` with `gh run view`, all ten jobs), on top of `fc00768` (pull request #97 merged 2026-12-25 06:22:25 UTC, read with `gh pr view
@@ -123,9 +126,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mvp4-cleanup`: the MVP-4 clean-up slice (two screens and committed mutation tests; **R-163
-  Accepted**, Admin, 2026-12-26, via pull request #99); no API product code. It waits for the Admin's merge; nobody but
-  the Admin merges it.
+  progress: branch `fix/mail-header-crash`: the mail parser refuses a message whose headers the `email` package fails on
+  (**R-164 Accepted**, Admin, 2026-12-26, via pull request #100). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -154,7 +156,64 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **MVP-4 clean-up slice (2026-12-26): built on `feat/mvp4-cleanup`; R-163 Accepted (Admin, 2026-12-26, via pull request #99); mode `test`, synthetic data only; not an exit item.**
+- **Mail parser fix (2026-12-26): built on `fix/mail-header-crash`; R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
+  Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`; before, it
+  stopped the mailbox's sync at that message every time. Changed product code: `apps/api/qms_os/mail/parser.py` only
+  (five places, see R-164). The third is Claude Code's addition, and real headers need it: the Admin's review found two
+  `Content-Type` headers of 900 and 950 `(` characters that raised a `RecursionError` there. The fourth is a fixed limit
+  (2026-12-27): a structured header whose comments nest deeper than 20 is refused before the package reads it. The fifth:
+  each message is parsed on a thread of its own, and a `RecursionError` refuses it, so the sync and the evidence store
+  always agree. No migration, route or permission check. One gap is left, a stored mail that no longer opens after a
+  restart: see *Open decisions*.
+  - Tests in `tests/test_mail.py`: the malformed examples in From, To, Cc, Reply-To and Sender; five errors forced for
+    nine headers and for a part's header; 2,000 seeded random headers; the three headers of 900 or 950 `(` characters
+    from the Admin's review (all three fail with the old parser); 20 nested comments read and 21 refused in ten places,
+    every depth from 200 to 520, the same result from a shallow and a deep call stack, escaped and quoted brackets; a repeated header counted unread; the digests of
+    the fixture messages unchanged; the evidence store refuses such an original and stores nothing.
+  - `tests/test_mail_sync.py::test_a_message_with_a_malformed_header_never_stops_the_mailbox` (seven cases, also on
+    PostgreSQL): recorded once as refused, the messages after it stored, the next sync repeats nothing.
+  - The fifth place, in `tests/test_mail.py`: for six things that nest without a limit in an attached mail (comments in
+    four kinds of `message/*`, mails, multiparts) the first refused depth is found in the test, and four depths on each
+    side of it give the same result from a shallow and a deep call stack; a `RecursionError` at eight stages of the work
+    is a refusal; any other error is the same object at the caller, with nothing printed; a caller whose own stack is
+    full gets its own error, never a refusal. In `tests/test_mail_sync.py`, also on PostgreSQL:
+    `test_no_depth_of_an_attached_mail_stops_the_mailbox` (comments; mails). With the parser of `440360a`,
+    26 of the 66 new cases fail; the other 40 say that every other error reaches the caller unchanged, as before.
+    Kept mutations: `test_mutation_parsing_on_the_callers_thread_is_caught` (6),
+    `test_mutation_parsing_on_the_callers_thread_stops_the_mailbox_and_is_caught` (2, at a depth where the sync really
+    stops) and `_read parse_defect 1` in the refusal list. Where a `RecursionError` is now caught twice, the earlier
+    mutation tests take away both catches; for the other errors they are unchanged.
+  - Kept mutation tests: `test_mutation_catching_fewer_errors_is_caught` (10) and
+    `test_mutation_counting_headers_with_get_all_is_caught` (5). On scratch copies all 15 fail with the mutation
+    neutralised and with a crash in its place. With the parser of `a4c2674`, 85 of these 100 cases fail
+    (the 15 mutation cases among them, because the code they change is not there). For the limit: the new refusal is in
+    the kept list (`test_mutation_removing_a_refusal_is_caught`), and `test_mutation_removing_the_comment_limit_is_caught`
+    and `test_mutation_counting_the_comments_wrongly_is_caught` (2) fail when neutralised. With the parser of `67a5a83`,
+    33 of the 44 cases that test the limit fail.
+  - By hand, before the limit was added, old and new parser side by side: 18,604 messages (Python 3.12.7 and 3.14.5), none accepted or refused
+    differently except those that crashed before; with the limit, 9,454 more with the same result. For the limit: over 339,000 random header values compared with the
+    package's own nesting (Python 3.12.7 and 3.14.5); the count was never more than one below it (an escaped bracket
+    outside a comment, which the package still takes as the start of one).
+  - Changed reasons: a Message-ID, In-Reply-To, References or transfer encoding with more than 20 nested comments was
+    already refused for its own reason and is now a `parse_defect`. A mail accepted and stored earlier with more than 20
+    would no longer open; only synthetic fixtures are stored, and none has them.
+  - Local checks (2026-12-28, with the thread): whole SQLite suite, 77 files: 2,551 passed,
+    39 skipped, no failure. PostgreSQL, limited
+    to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 560 passed
+    (the whole PostgreSQL suite is left to the pull request's CI). ruff, mypy (167 files), housekeeping and gitleaks on
+    `docs` and `apps/api`: no finding. The admin web is unchanged and was not run.
+  - The pull request's first CI run (51942255558) failed on one new test, in `test`, `test-py311` and `postgres-suite`: it
+    pinned the digest of a fixture whose DOCX has other bytes on Linux than on Windows. The parser was not at fault (the
+    old one gives the same digest); the test now leaves those two hashes out. CI run 51944408512 on `e2fc459`: all ten
+    checks `pass`; run 52070777328 on `67a5a83`: all ten `pass`. Run
+    52081149963 on `ecd22b8` failed on one new mutation test, in `test-py311` only: a nested comment takes three stack
+    frames on Python 3.11 and two on 3.12, so the one depth it tried showed no difference there. The parser was not at
+    fault; the test now tries several depths (checked here by imitating 3.11's frames; no Python 3.11 on this computer).
+    CI run 52083303037 on `440360a`: all ten `pass`.
+  - Not a fault, but known: a large mail built from deeply nested multiparts is slow to read. Measured 5.8 s for 104 KB
+    and 10.6 s for 144 KB (Python 3.12, this computer), so one of 1 MiB would take an estimated two minutes per reading,
+    and a sync reads it twice. It ends, and both readings agree.
+- **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
   - Screens (`apps/admin-web/src`): `ScopeProposals.tsx` (on *My mailbox scopes*: the proposals of one active scope with
@@ -175,7 +234,8 @@ Each item says how it was verified.
   - Proof, on scratch copies: with the mutation neutralised all 48 fail, and with a crash in its place all 48 fail.
   - Strengthened: three refusals of the parser had no test at all, so their mutation was not caught; each has a case now
     (R-163).
-  - Found, not corrected (product code): a malformed address header stops the sync; see *Open decisions*.
+  - Found, not corrected there: a malformed address header stopped the sync. Corrected on `fix/mail-header-crash`
+    (R-164, Accepted).
   - Local checks (2026-12-26): whole SQLite suite, 77 files: 2,341 passed, 39 skipped, no failure. PostgreSQL, only
     `test_mail.py`, `test_mail_proposals.py`, `test_routing.py` and the same tests in `test_postgres.py`: 220 passed (the
     whole PostgreSQL suite is left to the pull request's CI). Component tests 270 passed; browser tests 22 passed; ruff,
@@ -2698,10 +2758,22 @@ Each item says how it was verified.
   all places of a message with several Gmail labels, not only one of them.
 - **R-163 (MVP-4 clean-up slice): Accepted (Admin, 2026-12-26, via pull request #99) as built, with all its choices**,
   among them that a short quote of a mail now appears on its owner's screen (narrows R-152).
-- **To decide before slice 14c: a malformed address header stops the mail sync (found 2026-12-26, not corrected).** A
-  header such as `Cc: "` makes the Python email package raise an error that `apps/api/qms_os/mail/parser.py` does not
-  turn into a refusal, so the sync stops at that message each time and stores nothing of that page. One badly formed mail
-  could block a mailbox; nothing is disclosed or granted. It needs a small product change with its own approval.
+- **R-164 (mail parser, headers the `email` package fails on): Accepted (Admin, 2026-12-26, via pull request #100)**,
+  including the third place. It closes the open decision of 2026-12-26 (a malformed address header stopped the mail
+  sync) and that of 2026-12-27 (the second reading of the addresses): the fourth place, a limit of 20 nested comments,
+  was accepted by the Admin on 2026-12-27.
+  The open decision on mail attached to a mail (2026-12-27) is closed by the fifth place: each message is parsed on a
+  thread of its own. The earlier proposal, the limit in `header_factory`, was not taken: it would have missed mails
+  attached inside each other.
+- **To decide before slice 14c: a stored mail can stop opening after a restart (found by Claude Code, 2026-12-28; product
+  code, not corrected).** Python loads a character set when it is first used, and that takes more room on the call stack
+  than later uses. A mail nested almost to the limit whose innermost header names a character set such as `koi8-r` is
+  therefore accepted while that set is loaded, and refused by a new process that has not loaded it (on Python 3.12: 967
+  and 968 nested mails). No sync stops, because the set stays loaded between the two readings. But when the owner lists
+  the mailbox's messages (`GET /api/v1/mailbox-scopes/{id}/messages`) after a restart, the routes do not expect a
+  refusal: the whole list fails, and so does that message; the other messages still open one by one. A Python upgrade
+  could do the same (R-164, *Limits*). It takes a deliberately built mail; only synthetic fixtures are stored. Proposed:
+  the routes that read stored mail show such a message as not readable instead of failing.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2842,8 +2914,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
      R-entry of their own.
    - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
-     **built on `feat/mvp4-cleanup` (2026-12-26; R-163 Accepted, Admin, via pull request #99)**, waiting for the Admin's merge. Still not on the
-     screens: syncing a mailbox, reading its messages, and the plain accept and discard of a proposal.
+     **done, pull request #99 merged (`a4c2674`, 2026-12-26; R-163 Accepted)**. Still not on the screens: syncing a mailbox, reading its messages, and the plain accept and discard of a proposal.
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
@@ -2873,9 +2944,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    (R-131).
 41. Done: pull request #98 merged (`9cc5de0`; MVP-4 slice 17, exit evidence; R-162 Accepted, Admin, 2026-12-25). MVP-4 is
    declared met.
-42. **The Admin merges pull request #99** (MVP-4 clean-up slice, `feat/mvp4-cleanup`; R-163 Accepted). After that: the parser's crash on a
-   malformed address header (*Open decisions*), before slice 14c. Slices 14c, 15 and 16 are not started and not claimed;
-   no slice starts before the Admin says so.
+42. Done: pull request #99 merged (`a4c2674`; MVP-4 clean-up slice; R-163 Accepted, Admin, 2026-12-26), mode `test`, not
+   an exit item; results under *Verified state*.
+43. **The Admin merges pull request #100** (`fix/mail-header-crash`; R-164 Accepted, Admin, 2026-12-26). Slices 14c, 15 and 16 are not
+   started and not claimed; no slice starts before the Admin says so.
 
 ## Binding design decisions
 

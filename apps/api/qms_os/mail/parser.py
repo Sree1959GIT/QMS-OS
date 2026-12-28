@@ -2,7 +2,8 @@
 
 Standard library only: ``email.parser.BytesParser`` with ``email.policy.default`` set to raise on every defect. The
 same bytes always give the same result (``ParsedMail.digest``), so the parsed form can be rebuilt from the stored
-original at any time and is never the authority: the original is (``original_sha256``).
+original at any time and is never the authority: the original is (``original_sha256``). Each message is parsed on a
+thread of its own (``parse``), so the caller's call stack never decides the result (R-164).
 
 What is read:
 - **Headers**: ``Message-ID``, ``Date`` and ``From`` (required, one each), ``To``, ``Cc``, ``Reply-To``, ``Subject``,
@@ -22,7 +23,10 @@ What is read:
 
 What refuses the whole message before anything is stored (``MailRefused``, ``MESSAGE_REASONS``): over
 ``MAIL_MAX_BYTES``; a NUL byte; a line over 998 bytes; a non-ASCII byte in any header; any defect the ``email``
-package reports (including a missing multipart boundary and bad base64); a missing or repeated single header; a
+package reports (including a missing multipart boundary and bad base64) and any error it raises while reading a header
+(R-164: on some malformed headers it fails instead of reporting a defect); comments nested deeper than
+``MAX_COMMENT_DEPTH`` in a structured header; anything nested so deep that Python stops (``RecursionError``, for
+example mails attached inside each other); a missing or repeated single header; a
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
 ``MAX_PARTS`` parts or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
@@ -35,9 +39,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from dataclasses import asdict, dataclass
 from datetime import UTC
 from email import errors, policy
+from email.headerregistry import HeaderRegistry, UnstructuredHeader
 from email.message import EmailMessage
 from email.parser import BytesParser
 
@@ -49,6 +55,7 @@ QUOTE_RULES = "quote/1"
 MAX_LINE_BYTES = 998                                    # RFC 5322, section 2.1.1
 MAX_PARTS = 50
 MAX_DEPTH = 4                                           # multipart levels below the top-level message
+MAX_COMMENT_DEPTH = 20                                  # comments in comments in one structured header
 MAX_IDS = 100                                           # message ids in one In-Reply-To or References header
 MAX_ID_CHARS = 250
 TRANSFER_ENCODINGS = ("7bit", "8bit", "quoted-printable", "base64")
@@ -68,6 +75,12 @@ ATTACHMENT_REASONS = ("type_not_allowed", "name_not_allowed", "content_refused")
 SYNTHETIC_REASON = "not_synthetic"                      # refused by ``require_synthetic`` (the evidence store, R-54)
 
 _POLICY = policy.default.clone(raise_on_defect=True)
+# The headers the ``email`` package does not read as unstructured text, fixed when this module loads. It reads a comment
+# in a comment by calling itself, and the limit refuses such a header before it is read (R-164). Newer Python
+# versions read the last two as structured as well; named here, they are limited on every version.
+_STRUCTURED = frozenset(name for name, kind in HeaderRegistry().registry.items()
+                        if not issubclass(kind, UnstructuredHeader)) | {"in-reply-to", "references"}
+_COMMENT_MARKS = re.compile(r"\\.|[()]")
 _MSG_ID = re.compile(r"<[^<>\s@]+@[^<>\s@]+>")
 _ATTRIBUTION = re.compile(r"On .{1,200} wrote:")
 _ORIGINAL_MARKER = re.compile(r"-{2,}\s*Original Message\s*-{2,}", re.IGNORECASE)
@@ -167,23 +180,40 @@ def _preflight(data: bytes) -> None:
 def _parse_bytes(data: bytes) -> EmailMessage:
     try:
         msg = BytesParser(policy=_POLICY).parsebytes(data)
-    except (errors.MessageError, ValueError, LookupError, UnicodeError) as e:
+    except Exception as e:          # it already reads the Content-Type header here (R-164)
         raise MailRefused("parse_defect", f"the message has a defect: {type(e).__name__}") from None
     assert isinstance(msg, EmailMessage)
     return msg
+
+
+def _comment_depth(raw: str) -> int:
+    """How deep the comments in a header's raw value nest, counted without recursion. A bracket in quotes counts too, so
+    it may give more than the ``email`` package finds; line breaks are left out, as the package does before it reads."""
+    depth = deepest = 0
+    for mark in _COMMENT_MARKS.findall(raw.replace("\r", "").replace("\n", "")):      # "\\(" and "\\)" are skipped
+        if mark == "(":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif mark == ")":
+            depth = max(depth - 1, 0)
+    return deepest
 
 
 def _check_headers(part: EmailMessage, single: tuple[str, ...]) -> None:
     for name, raw in part.raw_items():
         if not (name + raw).isascii():
             raise MailRefused("non_ascii_header", f"the {name} header holds a non-ASCII byte")
+    names = [name.lower() for name, _ in part.raw_items()]      # counted unread: get_all() would parse each value
     for name in single:
-        if len(part.get_all(name) or []) > 1:
+        if names.count(name) > 1:
             raise MailRefused("duplicate_header", f"the {name} header appears more than once")
+    for name, raw in part.raw_items():
+        if name.lower() in _STRUCTURED and _comment_depth(raw) > MAX_COMMENT_DEPTH:
+            raise MailRefused("parse_defect", f"the {name} header nests comments deeper than {MAX_COMMENT_DEPTH}")
     try:                            # Message-ID is checked by ``_ids`` instead: the same rule on every Python version
         defects = [d for name, value in part.items() if name.lower() != "message-id"
                    for d in getattr(value, "defects", ())]
-    except (errors.MessageError, ValueError, LookupError, UnicodeError) as e:
+    except Exception as e:          # whatever the package raises on a malformed header (R-164)
         raise MailRefused("parse_defect", f"a header has a defect: {type(e).__name__}") from None
     if defects:
         raise MailRefused("parse_defect", f"a header has a defect: {type(defects[0]).__name__}")
@@ -368,9 +398,41 @@ def quoted_spans(text: str) -> tuple[tuple[int, int], ...]:
 
 
 def parse(data: bytes) -> ParsedMail:
-    """Parse one original; ``MailRefused`` if the message as a whole is refused. Deterministic."""
+    """Parse one original; ``MailRefused`` if the message as a whole is refused. Deterministic.
+
+    The work is done on a new thread, which this function waits for. The ``email`` package calls itself for whatever is
+    nested, so on the caller's thread the room left on its call stack would decide whether a deeply nested message is
+    read: the sync's reading and the evidence store's, a little deeper, could disagree (R-164). A new thread always
+    starts with the same room. Every error reaches the caller as it was raised."""
     if not isinstance(data, bytes):
         raise TypeError("a mail original is bytes")
+    parsed: list[ParsedMail] = []
+    failed: list[BaseException] = []
+
+    def work() -> None:
+        try:
+            parsed.append(_read(data))
+        except BaseException as e:                          # raised again below, on the caller's thread
+            failed.append(e)
+
+    thread = threading.Thread(target=work, name="mail-parse")
+    thread.start()
+    thread.join()
+    if failed:
+        raise failed.pop()
+    return parsed[0]
+
+
+def _read(data: bytes) -> ParsedMail:
+    """What ``parse`` runs on the new thread. The ``RecursionError`` is turned into a refusal here and not in ``parse``:
+    there it could also be the caller's own, which says nothing about the message."""
+    try:
+        return _parse_message(data)
+    except RecursionError:
+        raise MailRefused("parse_defect", "the message nests too deep to be read: RecursionError") from None
+
+
+def _parse_message(data: bytes) -> ParsedMail:
     _preflight(data)
     msg = _parse_bytes(data)
     _check_headers(msg, SINGLE_HEADERS)
