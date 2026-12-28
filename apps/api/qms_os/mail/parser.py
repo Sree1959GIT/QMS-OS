@@ -2,7 +2,8 @@
 
 Standard library only: ``email.parser.BytesParser`` with ``email.policy.default`` set to raise on every defect. The
 same bytes always give the same result (``ParsedMail.digest``), so the parsed form can be rebuilt from the stored
-original at any time and is never the authority: the original is (``original_sha256``).
+original at any time and is never the authority: the original is (``original_sha256``). Each message is parsed on a
+thread of its own (``parse``), so the caller's call stack never decides the result (R-164).
 
 What is read:
 - **Headers**: ``Message-ID``, ``Date`` and ``From`` (required, one each), ``To``, ``Cc``, ``Reply-To``, ``Subject``,
@@ -24,7 +25,8 @@ What refuses the whole message before anything is stored (``MailRefused``, ``MES
 ``MAIL_MAX_BYTES``; a NUL byte; a line over 998 bytes; a non-ASCII byte in any header; any defect the ``email``
 package reports (including a missing multipart boundary and bad base64) and any error it raises while reading a header
 (R-164: on some malformed headers it fails instead of reporting a defect); comments nested deeper than
-``MAX_COMMENT_DEPTH`` in a structured header; a missing or repeated single header; a
+``MAX_COMMENT_DEPTH`` in a structured header; anything nested so deep that Python stops (``RecursionError``, for
+example mails attached inside each other); a missing or repeated single header; a
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
 ``MAX_PARTS`` parts or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
@@ -37,6 +39,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from dataclasses import asdict, dataclass
 from datetime import UTC
 from email import errors, policy
@@ -73,7 +76,7 @@ SYNTHETIC_REASON = "not_synthetic"                      # refused by ``require_s
 
 _POLICY = policy.default.clone(raise_on_defect=True)
 # The headers the ``email`` package does not read as unstructured text, fixed when this module loads. It reads a comment
-# in a comment by calling itself, so without a limit the result would depend on the caller's stack (R-164). Newer Python
+# in a comment by calling itself, and the limit refuses such a header before it is read (R-164). Newer Python
 # versions read the last two as structured as well; named here, they are limited on every version.
 _STRUCTURED = frozenset(name for name, kind in HeaderRegistry().registry.items()
                         if not issubclass(kind, UnstructuredHeader)) | {"in-reply-to", "references"}
@@ -395,9 +398,41 @@ def quoted_spans(text: str) -> tuple[tuple[int, int], ...]:
 
 
 def parse(data: bytes) -> ParsedMail:
-    """Parse one original; ``MailRefused`` if the message as a whole is refused. Deterministic."""
+    """Parse one original; ``MailRefused`` if the message as a whole is refused. Deterministic.
+
+    The work is done on a new thread, which this function waits for. The ``email`` package calls itself for whatever is
+    nested, so on the caller's thread the room left on its call stack would decide whether a deeply nested message is
+    read: the sync's reading and the evidence store's, a little deeper, could disagree (R-164). A new thread always
+    starts with the same room. Every error reaches the caller as it was raised."""
     if not isinstance(data, bytes):
         raise TypeError("a mail original is bytes")
+    parsed: list[ParsedMail] = []
+    failed: list[BaseException] = []
+
+    def work() -> None:
+        try:
+            parsed.append(_read(data))
+        except BaseException as e:                          # raised again below, on the caller's thread
+            failed.append(e)
+
+    thread = threading.Thread(target=work, name="mail-parse")
+    thread.start()
+    thread.join()
+    if failed:
+        raise failed.pop()
+    return parsed[0]
+
+
+def _read(data: bytes) -> ParsedMail:
+    """What ``parse`` runs on the new thread. The ``RecursionError`` is turned into a refusal here and not in ``parse``:
+    there it could also be the caller's own, which says nothing about the message."""
+    try:
+        return _parse_message(data)
+    except RecursionError:
+        raise MailRefused("parse_defect", "the message nests too deep to be read: RecursionError") from None
+
+
+def _parse_message(data: bytes) -> ParsedMail:
     _preflight(data)
     msg = _parse_bytes(data)
     _check_headers(msg, SINGLE_HEADERS)

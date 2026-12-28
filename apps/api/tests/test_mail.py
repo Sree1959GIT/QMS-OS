@@ -18,7 +18,8 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
   hand mutations are recorded in docs/HANDOFF.md.
 
 Malformed headers on which the ``email`` package raises an error instead of reporting a defect (R-164): *headers the
-email package fails on* below, with the limit on nested comments; in a mailbox, ``tests/test_mail_sync.py``.
+email package fails on* below, with the limit on nested comments and the thread each message is parsed on; in a
+mailbox, ``tests/test_mail_sync.py``.
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ import random
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -507,6 +509,115 @@ def test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(pl
         assert _from_depth(550, data) == _from_depth(0, data)
 
 
+# Each message is parsed on a thread of its own, so the caller's call stack never decides the result, and nesting on
+# which Python stops refuses it. These six nest without a limit of their own inside an attached mail, which the package
+# splits (and whose Content-Type it reads) before the parser sees any header of it.
+
+RFC822 = b"Content-Type: message/rfc822\r\n\r\n"
+
+
+def _attached(kind: str, before: str = "", after: str = "x"):
+    return lambda n: _with_attachment([f"Content-Type: message/{kind}"], (
+        before + "Content-Type: text/plain " + _comments(n) + "\r\n\r\n" + after).encode())
+
+
+def _mails_in_mails(n: int, innermost: bytes = b"\r\nx") -> bytes:
+    """``n`` mails attached inside each other."""
+    return _with_attachment(["Content-Type: message/rfc822"], RFC822 * (n - 1) + innermost)
+
+
+def _multiparts_in_a_mail(n: int) -> bytes:
+    """``n`` multiparts inside each other in an attached mail. It is itself 800 mails deep, because a thousand
+    multiparts alone would take seconds to read each time."""
+    opened = b"".join(b'Content-Type: multipart/mixed; boundary="=_%d"\r\n\r\n--=_%d\r\n' % (i, i) for i in range(n))
+    return _mails_in_mails(800, opened + b"\r\nx\r\n" + b"".join(b"--=_%d--\r\n" % i for i in reversed(range(n))))
+
+
+NESTED = {                                                  # what nests, and a depth that every Python version refuses
+    "comments in an attached mail": (_attached("rfc822"), 900),
+    "comments in message/external-body": (_attached("external-body"), 900),
+    "comments in message/partial": (_attached("partial"), 900),
+    "comments in the second block of message/delivery-status": (
+        _attached("delivery-status", "Reporting-MTA: dns; mail.customer-a.example\r\n\r\n", after=""), 900),
+    "mails attached inside each other": (_mails_in_mails, 1100),
+    "multiparts inside an attached mail": (_multiparts_in_a_mail, 300),
+}
+
+
+def around_the_boundary(case: str) -> tuple[int, range]:
+    """The first depth that is refused, found here because it depends on the Python version, and four depths on each
+    side of it."""
+    build, refused = NESTED[case]
+    read = 1
+    assert (_outcome(build(read)), _outcome(build(refused))) == ("parsed", "parse_defect")
+    while refused - read > 1:
+        middle = (read + refused) // 2
+        if _outcome(build(middle)) == "parsed":
+            read = middle
+        else:
+            refused = middle
+    return refused, range(refused - 4, refused + 4)
+
+
+@pytest.mark.parametrize("case", list(NESTED))
+def test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(case):
+    first_refused, depths = around_the_boundary(case)
+    for depth in depths:
+        data = NESTED[case][0](depth)
+        assert max(len(line) for line in data.split(b"\r\n")) < 998
+        expected = "parsed" if depth < first_refused else "parse_defect"
+        assert {_from_depth(frames, data) for frames in (0, 550)} == {expected}, depth
+
+
+STAGES = ("_preflight", "_check_headers", "_thread", "_date", "_addresses", "_leaves", "_payload", "quoted_spans")
+
+
+def _stage_raises(monkeypatch, stage: str, error: BaseException) -> None:
+    def failing(*args):
+        raise error
+    monkeypatch.setattr(P, stage, failing)
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_a_recursion_error_anywhere_in_the_work_refuses_the_message(monkeypatch, stage):
+    _stage_raises(monkeypatch, stage, RecursionError("too deep (test)"))
+    assert _outcome(F.message("inquiry")) == "parse_defect"
+
+
+@pytest.mark.parametrize("error", [P.MailRefused("bad_date", "a refusal (test)"), ValueError("our mistake (test)"),
+                                   MemoryError("no memory (test)"), KeyboardInterrupt(), SystemExit(3)], ids=repr)
+@pytest.mark.parametrize("stage", STAGES)
+def test_every_other_error_reaches_the_caller_unchanged_and_nothing_is_printed(monkeypatch, capfd, stage, error):
+    _stage_raises(monkeypatch, stage, error)
+    with pytest.raises(type(error)) as raised:
+        P.parse(F.message("inquiry"))
+    assert raised.value is error
+    assert capfd.readouterr() == ("", "")
+
+
+def test_a_caller_without_room_gets_its_own_error_and_never_a_refusal():
+    """The caller's own RecursionError says nothing about the message, so it must not be recorded as refused."""
+    data, results = F.message("inquiry"), []
+    while results[-3:] != ["escaped: RecursionError"] * 3:
+        try:
+            results.append(_from_depth(700 + len(results), data))
+        except RecursionError:                              # not even the test's own calls fit any more
+            break
+    for thread in threading.enumerate():                    # one whose caller failed while it waited still ends itself
+        if thread.name == "mail-parse" and thread.is_alive():
+            thread.join(60)
+    assert set(results) == {"parsed", "escaped: RecursionError"}
+
+
+def test_each_message_is_parsed_on_a_new_thread_that_is_gone_afterwards(monkeypatch):
+    seen, date = [], P._date
+    monkeypatch.setattr(P, "_date", lambda msg: (seen.append(threading.current_thread()), date(msg))[1])
+    for _ in range(3):
+        P.parse(F.message("inquiry"))
+        assert not seen[-1].is_alive()
+    assert len(set(seen)) == 3 and threading.current_thread() not in seen
+
+
 BRACKETS = {                                                # label: (the header, its value, the result)
     "escaped brackets in one comment": ("From", "(" + "\\(" * 30 + ") x@customer-a.example", "parsed"),
     "nesting after quoted closing brackets": ("From", '"' + ")" * 30 + '" ' + _comments(21) + " <x@customer-a.example>",
@@ -684,11 +795,12 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
     "_attachment content_refused 1": (KEPT, "a DOCX that is none", _kept("content_refused")),
     "_attachment content_refused 2": (KEPT, "text that is not UTF-8", _kept("content_refused")),
     "_attachment content_refused 3": (KEPT, "a NUL character in text", _kept("content_refused")),
-    "parse missing_header 1": ("pass", "no From", _then("bad_address", "missing_header")),
-    "parse bad_address 1": ("pass", "two From addresses", ACCEPTED),
-    "parse undecodable_text 1": ("decoded = data_part.decode(charset, 'replace')", "a body that is not UTF-8",
-                                 ACCEPTED),
-    "parse undecodable_text 2": ("pass", "a NUL character in an encoded body", ACCEPTED),
+    "_read parse_defect 1": ("raise", "", re.escape("assert 'escaped: RecursionError' == 'parse_defect'")),
+    "_parse_message missing_header 1": ("pass", "no From", _then("bad_address", "missing_header")),
+    "_parse_message bad_address 1": ("pass", "two From addresses", ACCEPTED),
+    "_parse_message undecodable_text 1": ("decoded = data_part.decode(charset, 'replace')",
+                                          "a body that is not UTF-8", ACCEPTED),
+    "_parse_message undecodable_text 2": ("pass", "a NUL character in an encoded body", ACCEPTED),
     "require_synthetic not_synthetic 1": ("pass", "", ACCEPTED),
 }
 
@@ -709,6 +821,8 @@ def test_mutation_removing_a_refusal_is_caught(site, monkeypatch):
             test_each_attachment_rule(case)
         elif site.startswith("require_synthetic"):
             test_a_non_example_address_or_message_id_is_refused_as_not_synthetic()
+        elif site.startswith("_read"):
+            test_a_recursion_error_anywhere_in_the_work_refuses_the_message(monkeypatch, "_leaves")
         else:
             test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, "Bcc", IndexError)
 
@@ -723,26 +837,52 @@ def _changed(monkeypatch, function: str, old: str, new: str) -> None:
     monkeypatch.setattr(P, function, changed[function])
 
 
+def _escapes_through_read(monkeypatch, error: type[Exception], header: str) -> None:
+    """A ``RecursionError`` is caught twice: where the package is called, and in ``_read``. So with the first catch
+    gone it is still a refusal, and only without the second one it escapes, as every other error does at once."""
+    if error is RecursionError:
+        with monkeypatch.context() as m:
+            test_a_header_the_email_package_fails_on_is_a_defect(m, header, error)
+        _without(monkeypatch, "_read parse_defect 1", MUTATIONS["_read parse_defect 1"][0])
+
+
+def _on_the_callers_thread(monkeypatch) -> None:
+    """The parser as it was before: it works on the thread, and so on the call stack, of whoever calls it."""
+    _changed(monkeypatch, "parse", "thread.start()\n    thread.join()", "work()")
+
+
 @pytest.mark.parametrize("error", PACKAGE_ERRORS)
 @pytest.mark.parametrize("function, header", [("_check_headers", "Cc"), ("_parse_bytes", "Content-Type")])
 def test_mutation_catching_fewer_errors_is_caught(monkeypatch, function, header, error):
     """Every error but one is still caught (R-164)."""
     others = ", ".join(["errors.MessageError", "ValueError", *(e.__name__ for e in PACKAGE_ERRORS if e is not error)])
     _changed(monkeypatch, function, "except Exception as e:", f"except ({others}) as e:")
+    _escapes_through_read(monkeypatch, error, header)
     with pytest.raises(AssertionError, match=re.escape(f"assert 'escaped: {error.__name__}' == 'parse_defect'")):
         test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, header, error)
 
 
 def test_mutation_removing_the_comment_limit_is_caught(monkeypatch):
-    """Without the limit the result depends on the caller's stack again (R-164)."""
+    """Without the limit such a header is read, and without the thread as well the result depends on the caller's stack
+    again (R-164)."""
     monkeypatch.setattr(P, "MAX_COMMENT_DEPTH", 10**6)
     for place in COMMENTED:
         with pytest.raises(AssertionError, match=re.escape("assert 'parsed' == 'parse_defect'")):
             test_twenty_nested_comments_are_read_and_twenty_one_are_refused(place)
+        test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place)
+    _on_the_callers_thread(monkeypatch)
+    for place in COMMENTED:
         if place == "Date":                                 # the package skips a date's comments without nesting calls
             continue
         with pytest.raises(AssertionError, match="assert '(parse_defect|escaped: RecursionError)' == 'parsed'"):
             test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(place)
+
+
+@pytest.mark.parametrize("case", list(NESTED))
+def test_mutation_parsing_on_the_callers_thread_is_caught(monkeypatch, case):
+    _on_the_callers_thread(monkeypatch)
+    with pytest.raises(AssertionError, match="assert \\{'parse(d|_defect)', 'parse(d|_defect)'\\} == \\{'parsed'\\}"):
+        test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(case)
 
 
 @pytest.mark.parametrize("mutation, failure", [
@@ -763,6 +903,7 @@ def test_mutation_counting_the_comments_wrongly_is_caught(monkeypatch, mutation,
 def test_mutation_counting_headers_with_get_all_is_caught(monkeypatch, error):
     """``get_all`` parses each value outside the ``try`` (R-164)."""
     _changed(monkeypatch, "_check_headers", "names.count(name) > 1", "len(part.get_all(name) or []) > 1")
+    _escapes_through_read(monkeypatch, error, "Cc")
     with pytest.raises(AssertionError, match=re.escape(f"assert 'escaped: {error.__name__}' == 'parse_defect'")):
         test_a_header_the_email_package_fails_on_is_a_defect(monkeypatch, "Cc", error)
 

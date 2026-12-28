@@ -2194,6 +2194,8 @@ from test_mail_sync import (  # noqa: E402,F401
     test_m2_a_replayed_cursor_stores_nothing_new_also_after_a_restart,
     test_m3_an_expired_cursor_lists_the_mailbox_again_adds_only_what_is_missing_and_records_it,
     test_mail_text_reaches_no_authority_and_the_sync_imports_none,
+    test_mutation_parsing_on_the_callers_thread_stops_the_mailbox_and_is_caught,
+    test_no_depth_of_an_attached_mail_stops_the_mailbox,
     test_no_provider_or_no_store_is_a_degraded_state_too,
     test_only_the_owner_of_an_active_scope_syncs_it,
     test_sync_bodies_carry_no_message_content,

@@ -159,10 +159,12 @@ Each item says how it was verified.
 - **Mail parser fix (2026-12-26): built on `fix/mail-header-crash`; R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
   Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`; before, it
   stopped the mailbox's sync at that message every time. Changed product code: `apps/api/qms_os/mail/parser.py` only
-  (four places, see R-164). The third is Claude Code's addition, and real headers need it: the Admin's review found two
+  (five places, see R-164). The third is Claude Code's addition, and real headers need it: the Admin's review found two
   `Content-Type` headers of 900 and 950 `(` characters that raised a `RecursionError` there. The fourth is a fixed limit
-  (2026-12-27): a structured header whose comments nest deeper than 20 is refused before the package reads it. No
-  migration, route or permission check. One gap is left, in mail attached to a mail: see *Open decisions*.
+  (2026-12-27): a structured header whose comments nest deeper than 20 is refused before the package reads it. The fifth:
+  each message is parsed on a thread of its own, and a `RecursionError` refuses it, so the sync and the evidence store
+  always agree. No migration, route or permission check. One gap is left, a stored mail that no longer opens after a
+  restart: see *Open decisions*.
   - Tests in `tests/test_mail.py`: the malformed examples in From, To, Cc, Reply-To and Sender; five errors forced for
     nine headers and for a part's header; 2,000 seeded random headers; the three headers of 900 or 950 `(` characters
     from the Admin's review (all three fail with the old parser); 20 nested comments read and 21 refused in ten places,
@@ -170,6 +172,17 @@ Each item says how it was verified.
     the fixture messages unchanged; the evidence store refuses such an original and stores nothing.
   - `tests/test_mail_sync.py::test_a_message_with_a_malformed_header_never_stops_the_mailbox` (seven cases, also on
     PostgreSQL): recorded once as refused, the messages after it stored, the next sync repeats nothing.
+  - The fifth place, in `tests/test_mail.py`: for six things that nest without a limit in an attached mail (comments in
+    four kinds of `message/*`, mails, multiparts) the first refused depth is found in the test, and four depths on each
+    side of it give the same result from a shallow and a deep call stack; a `RecursionError` at eight stages of the work
+    is a refusal; any other error is the same object at the caller, with nothing printed; a caller whose own stack is
+    full gets its own error, never a refusal. In `tests/test_mail_sync.py`, also on PostgreSQL:
+    `test_no_depth_of_an_attached_mail_stops_the_mailbox` (comments; mails). With the parser of `440360a`,
+    26 of the 66 new cases fail; the other 40 say that every other error reaches the caller unchanged, as before.
+    Kept mutations: `test_mutation_parsing_on_the_callers_thread_is_caught` (6),
+    `test_mutation_parsing_on_the_callers_thread_stops_the_mailbox_and_is_caught` (2, at a depth where the sync really
+    stops) and `_read parse_defect 1` in the refusal list. Where a `RecursionError` is now caught twice, the earlier
+    mutation tests take away both catches; for the other errors they are unchanged.
   - Kept mutation tests: `test_mutation_catching_fewer_errors_is_caught` (10) and
     `test_mutation_counting_headers_with_get_all_is_caught` (5). On scratch copies all 15 fail with the mutation
     neutralised and with a crash in its place. With the parser of `a4c2674`, 85 of these 100 cases fail
@@ -184,9 +197,9 @@ Each item says how it was verified.
   - Changed reasons: a Message-ID, In-Reply-To, References or transfer encoding with more than 20 nested comments was
     already refused for its own reason and is now a `parse_defect`. A mail accepted and stored earlier with more than 20
     would no longer open; only synthetic fixtures are stored, and none has them.
-  - Local checks (2026-12-27, with the limit): whole SQLite suite, 77 files: 2,484 passed,
+  - Local checks (2026-12-28, with the thread): whole SQLite suite, 77 files: 2,551 passed,
     39 skipped, no failure. PostgreSQL, limited
-    to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 489 passed
+    to `test_mail.py`, `test_mail_sync.py` and the mail, proposal, sync and Gmail tests in `test_postgres.py`: 560 passed
     (the whole PostgreSQL suite is left to the pull request's CI). ruff, mypy (167 files), housekeeping and gitleaks on
     `docs` and `apps/api`: no finding. The admin web is unchanged and was not run.
   - The pull request's first CI run (51942255558) failed on one new test, in `test`, `test-py311` and `postgres-suite`: it
@@ -196,6 +209,10 @@ Each item says how it was verified.
     52081149963 on `ecd22b8` failed on one new mutation test, in `test-py311` only: a nested comment takes three stack
     frames on Python 3.11 and two on 3.12, so the one depth it tried showed no difference there. The parser was not at
     fault; the test now tries several depths (checked here by imitating 3.11's frames; no Python 3.11 on this computer).
+    CI run 52083303037 on `440360a`: all ten `pass`.
+  - Not a fault, but known: a large mail built from deeply nested multiparts is slow to read. Measured 5.8 s for 104 KB
+    and 10.6 s for 144 KB (Python 3.12, this computer), so one of 1 MiB would take an estimated two minutes per reading,
+    and a sync reads it twice. It ends, and both readings agree.
 - **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
@@ -2745,13 +2762,18 @@ Each item says how it was verified.
   including the third place. It closes the open decision of 2026-12-26 (a malformed address header stopped the mail
   sync) and that of 2026-12-27 (the second reading of the addresses): the fourth place, a limit of 20 nested comments,
   was accepted by the Admin on 2026-12-27.
-- **To decide before slice 14c: a header inside an attached mail can still stop the sync at one exact depth (found by
-  Claude Code, 2026-12-27; product code, not corrected).** The package reads the `Content-Type` of a mail attached as
-  `message/rfc822` while it splits the message; the parser itself never reads an attached mail, so R-164's limit does
-  not see that header. With comments nested to one exact depth (484 in a test sync on Python 3.12; 483 stored, 485
-  refused) the sync's own reading succeeds, the evidence store's second one, deeper in the call stack, refuses, and the
-  sync stops there every time. It was there before R-164 too. Proposed: apply the same limit in the policy's
-  `header_factory`, which the package calls for every header it reads, attached mails included.
+  The open decision on mail attached to a mail (2026-12-27) is closed by the fifth place: each message is parsed on a
+  thread of its own. The earlier proposal, the limit in `header_factory`, was not taken: it would have missed mails
+  attached inside each other.
+- **To decide before slice 14c: a stored mail can stop opening after a restart (found by Claude Code, 2026-12-28; product
+  code, not corrected).** Python loads a character set when it is first used, and that takes more room on the call stack
+  than later uses. A mail nested almost to the limit whose innermost header names a character set such as `koi8-r` is
+  therefore accepted while that set is loaded, and refused by a new process that has not loaded it (on Python 3.12: 967
+  and 968 nested mails). No sync stops, because the set stays loaded between the two readings. But when the owner lists
+  the mailbox's messages (`GET /api/v1/mailbox-scopes/{id}/messages`) after a restart, the routes do not expect a
+  refusal: the whole list fails, and so does that message; the other messages still open one by one. A Python upgrade
+  could do the same (R-164, *Limits*). It takes a deliberately built mail; only synthetic fixtures are stored. Proposed:
+  the routes that read stored mail show such a message as not readable instead of failing.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
