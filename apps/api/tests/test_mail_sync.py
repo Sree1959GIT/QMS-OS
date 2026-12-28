@@ -20,6 +20,7 @@ R-143 (choices ADR 0011 leaves open): ``test_only_the_owner_of_an_active_scope_s
 ``test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored``,
 ``test_a_message_with_a_malformed_header_never_stops_the_mailbox`` and
 ``test_no_depth_of_an_attached_mail_stops_the_mailbox`` (R-164),
+``test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come`` (R-165),
 ``test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing``,
 ``test_the_mail_provider_registry_takes_only_the_simulated_provider_and_its_faults_only_in_demo_or_test``,
 ``test_the_simulated_provider_opens_no_network_connection``, ``test_sync_bodies_carry_no_message_content``,
@@ -38,7 +39,15 @@ from conftest import _As
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
-from test_mail import NESTED, _comments, _mails_in_mails, _on_the_callers_thread, around_the_boundary
+from test_mail import (
+    ALL_PARTS,
+    NESTED,
+    _comments,
+    _lift_limits,
+    _mails_in_mails,
+    _on_the_callers_thread,
+    around_the_boundary,
+)
 
 from qms_os.auth.keys import git_work_tree_of
 from qms_os.auth.testing import TestIdentityProvider
@@ -511,7 +520,7 @@ def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypat
     assert ms.count(MailSyncMessage) == 5
 
 
-def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: range) -> None:
+def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: range, reason: str = "parse_defect") -> None:
     """One mailbox with a message of every one of these depths, each followed by an ordinary one."""
     deep = {f"fx-deep-{n:04}": build(n) for n in depths}
     original, log = MP.fixture_bytes, []
@@ -530,7 +539,7 @@ def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: range)
     assert ms.count(MailSyncMessage) == len(log)
     for n, (message_id, data) in zip(depths, deep.items(), strict=True):
         stored = n < first_refused
-        assert rows.pop(message_id) == (("stored", None, _sha(data)) if stored else ("refused", "parse_defect", None))
+        assert rows.pop(message_id) == (("stored", None, _sha(data)) if stored else ("refused", reason, None))
         assert bool(ms.store.verify(_sha(data))) is stored
     assert set(rows.values()) == {("stored", None, _sha(original("fx-msg-0001", "r1")))}
     before, fetches = ms.state(), ms.provider.fetches
@@ -544,8 +553,18 @@ ATTACHED = ("comments in an attached mail", "mails attached inside each other")
 def test_no_depth_of_an_attached_mail_stops_the_mailbox(ms, monkeypatch, case):
     """R-164: the sync reads a message, then the evidence store reads it again deeper in the call stack. At every depth
     around the one where Python stops, both agree: the message is stored, or recorded once as refused, and the ordinary
-    message after it is stored."""
+    message after it is stored. The fixed limits of R-165, which refuse these long before, are lifted."""
+    _lift_limits(monkeypatch)
     _sync_every_depth(ms, monkeypatch, NESTED[case][0], *around_the_boundary(case))
+
+
+@pytest.mark.parametrize("case", [*ALL_PARTS, *(c for c in NESTED if c.startswith("comments"))])
+def test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come(ms, monkeypatch, case):
+    """R-165: 98 to 103 parts, or 18 to 23 nested comments in an attached mail; see ``_sync_every_depth``."""
+    if case in ALL_PARTS:
+        _sync_every_depth(ms, monkeypatch, ALL_PARTS[case], 101, range(98, 104), "too_many_parts")
+    else:
+        _sync_every_depth(ms, monkeypatch, NESTED[case][0], 21, range(18, 24))
 
 
 def _depth_that_stops_a_sync(ms, monkeypatch, sid: int, build, refused: int) -> int | None:
@@ -569,6 +588,7 @@ def test_mutation_parsing_on_the_callers_thread_stops_the_mailbox_and_is_caught(
     """The mailbox stops at a depth that the sync's reading accepts and the evidence store's refuses. The two may be
     only two stack frames apart, and a comment takes two or three of them, depending on the Python version, so the
     comments are tried inside one, two and three mails, which moves the boundary by a frame each time."""
+    _lift_limits(monkeypatch)
     _on_the_callers_thread(monkeypatch)
 
     def commented(n: int, around: int) -> bytes:

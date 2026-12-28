@@ -22,10 +22,11 @@ const scope = (id: number, state: string) => ({ id, owner_id: 9, mailbox_ref: "p
 const SCOPES = [scope(1, "awaiting_owner"), scope(2, "active"), scope(3, "withdrawn"), scope(4, "revoked")];
 const proposal = (id: number, over: object = {}) => ({ id, sha256: SHA, rules: "mail-facts/1", parser: "mail-parse/1",
   kind: "complaint", span: [0, 43], value: "late", status: "proposed", decided_by_id: null, decided_at: null,
-  created_at: "2026-12-01T09:05:00+00:00", folder: "Inbox", quote: QUOTE, ...over });
+  created_at: "2026-12-01T09:05:00+00:00", folder: "Inbox", readable: true, quote: QUOTE, ...over });
 const DECIDED = { status: "accepted", decided_by_id: 9, decided_at: "2026-12-01T09:10:00+00:00" };
 const MIXED = [proposal(11), proposal(12, { kind: "commitment", value: "ships", quote: "We will ship it." }),
-  proposal(13, DECIDED), proposal(14, { status: "discarded" }), proposal(15, { quote: null })];
+  proposal(13, DECIDED), proposal(14, { status: "discarded" }), proposal(15, { quote: null }),
+  proposal(16, { sha256: "b".repeat(64), readable: false, quote: null }), proposal(17)];
 
 let calls: Call[] = [];
 function stub(replies: Record<string, Reply[]> = {}) {
@@ -83,9 +84,12 @@ describe("the proposals of a scope", () => {
       "2026-12-01T09:05:00+00:00", "proposed", "no"]);
     expect(rows[2]?.slice(9)).toEqual(["accepted", "2026-12-01T09:10:00+00:00 by person 9"]);
     expect(rows[4]?.[3]).toBe("not available");
+    expect(rows[5]?.slice(0, 6)).toEqual(["16", "complaint", "late", "not readable", "Inbox", "b".repeat(64)]);
+    expect(rows[6]?.[3]).toBe(QUOTE);                                         // the ones after it are still shown
     expect(within(article).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent))
       .toEqual(["Read again", "Write a complaint from mail proposal 11",      // no plain accept, no discard
-        "Write a complaint from mail proposal 15"]);
+        "Write a complaint from mail proposal 15", "Write a complaint from mail proposal 16",
+        "Write a complaint from mail proposal 17"]);
     expect(within(article).queryByRole("form")).toBeNull();
   });
 

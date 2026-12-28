@@ -1,7 +1,8 @@
 """Mail proposal routes (MVP-4 slice 4; ADR 0011 (d); R-129 A, R-144). Mode ``test``.
 
 - ``GET /api/v1/mailbox-scopes/{id}/proposals``: the proposals of the messages one active scope of the caller's own
-  mailbox covers, each with the quote of its span rebuilt from the stored original after the read is decided.
+  mailbox covers, each with the quote of its span rebuilt from the stored original after the read is decided. If the
+  parser refuses that original now, its proposals have no quote and are marked ``readable: false`` (R-165).
 - ``POST /api/v1/mailbox-scopes/{id}/proposals/{proposal_id}/accept`` and ``.../discard``: the owner's decision,
   once and final; it changes the proposal's status and nothing else (``services/mail_proposals.py``).
 
@@ -17,12 +18,12 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from ..evidence import service as EV
-from ..mail import parser as P
 from ..models import User
 from ..services import mail_proposals as PR
 from ..services import mailbox as MB
 from ..services.common import NotFound
 from .deps import DB_SESSION, current_user, step_up_user
+from .mailbox_routes import read_stored
 
 router = APIRouter(prefix="/api/v1/mailbox-scopes")
 
@@ -33,16 +34,16 @@ def scope_proposals(scope_id: int, request: Request, u: User = Depends(current_u
     store = request.app.state.evidence_store
     if found and store is None:
         raise NotFound(MB.NOT_FOUND)
-    texts: dict[str, str] = {}
+    texts: dict[str, str | None] = {}                              # None: the original is not readable any more
     out = []
     for p, m, obj in found:
         if obj.sha256 not in texts:
             _, data = EV.read_content(s, store, u, obj.sha256)     # the evidence rule again: the same scope check
-            parsed = P.parse(data)
-            texts[obj.sha256] = parsed.text if parsed.parser == p.parser else ""
+            parsed = read_stored(data)
+            texts[obj.sha256] = None if parsed is None else parsed.text if parsed.parser == p.parser else ""
         text = texts[obj.sha256]
-        quote = text[p.span_start:p.span_end] if p.span_end <= len(text) else None
-        out.append({**PR.row(p), "folder": m.folder, "quote": quote})
+        quote = text[p.span_start:p.span_end] if text is not None and p.span_end <= len(text) else None
+        out.append({**PR.row(p), "folder": m.folder, "readable": text is not None, "quote": quote})
     return out
 
 

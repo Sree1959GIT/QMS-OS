@@ -19,13 +19,15 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
 
 Malformed headers on which the ``email`` package raises an error instead of reporting a defect (R-164): *headers the
 email package fails on* below, with the limit on nested comments and the thread each message is parsed on; in a
-mailbox, ``tests/test_mail_sync.py``.
+mailbox, ``tests/test_mail_sync.py``. The fixed limits that also count inside attached mails (R-165): *attached mails*.
 """
 from __future__ import annotations
 
 import ast
 import base64
+import codecs
 import dataclasses
+import encodings
 import hashlib
 import inspect
 import random
@@ -33,6 +35,7 @@ import re
 import subprocess
 import sys
 import threading
+from email import message_from_bytes, policy
 from pathlib import Path
 
 import pytest
@@ -380,6 +383,10 @@ REFUSALS = {
     "too many parts": (lambda: _multipart("mixed", b"".join(_part(n) for n in range(P.MAX_PARTS)) + b"--=_b--\r\n"),
                        "too_many_parts"),
     "nested too deep": (lambda: _nested(P.MAX_DEPTH + 1), "too_deep"),
+    "too many parts, attached mails included": (lambda: ALL_PARTS["side by side in an attached mail"](101),
+                                                "too_many_parts"),
+    "comments nested too deep in an attached mail": (lambda: NESTED["comments in an attached mail"][0](21),
+                                                     "parse_defect"),
     "binary transfer encoding": (lambda: _inquiry(b"Content-Transfer-Encoding: 7bit",
                                                   b"Content-Transfer-Encoding: binary"),
                                  "unsupported_transfer_encoding"),
@@ -510,8 +517,8 @@ def test_a_message_gives_the_same_result_from_a_shallow_and_a_deep_call_stack(pl
 
 
 # Each message is parsed on a thread of its own, so the caller's call stack never decides the result, and nesting on
-# which Python stops refuses it. These six nest without a limit of their own inside an attached mail, which the package
-# splits (and whose Content-Type it reads) before the parser sees any header of it.
+# which Python stops refuses it. The fixed limits of R-165 (*attached mails*, below) refuse these six long before that,
+# so the tests of the thread lift them (``_lift_limits``): it must hold on its own, whatever nests next.
 
 RFC822 = b"Content-Type: message/rfc822\r\n\r\n"
 
@@ -544,6 +551,11 @@ NESTED = {                                                  # what nests, and a 
 }
 
 
+def _lift_limits(monkeypatch) -> None:
+    monkeypatch.setattr(P, "MAX_ALL_PARTS", 10**6)
+    monkeypatch.setattr(P, "MAX_COMMENT_DEPTH", 10**6)
+
+
 def around_the_boundary(case: str) -> tuple[int, range]:
     """The first depth that is refused, found here because it depends on the Python version, and four depths on each
     side of it."""
@@ -560,7 +572,8 @@ def around_the_boundary(case: str) -> tuple[int, range]:
 
 
 @pytest.mark.parametrize("case", list(NESTED))
-def test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(case):
+def test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(monkeypatch, case):
+    _lift_limits(monkeypatch)
     first_refused, depths = around_the_boundary(case)
     for depth in depths:
         data = NESTED[case][0](depth)
@@ -616,6 +629,91 @@ def test_each_message_is_parsed_on_a_new_thread_that_is_gone_afterwards(monkeypa
         P.parse(F.message("inquiry"))
         assert not seen[-1].is_alive()
     assert len(set(seen)) == 3 and threading.current_thread() not in seen
+
+
+# ---------- attached mails: fixed limits while the package splits the message (R-165) ----------
+# The package splits an attached mail like the message itself, and reads some of its headers, before the parser sees
+# anything of it. So every part it makes is counted and every structured header it reads is limited, wherever it stands.
+
+def _attached_mail(inner: bytes) -> bytes:
+    """Four parts besides those in ``inner``: the message, its text, the attachment and the mail in it, a multipart."""
+    return _with_attachment(["Content-Type: message/rfc822"],
+                            b'Content-Type: multipart/mixed; boundary="=_b"\r\n\r\n' + inner + b"--=_b--\r\n")
+
+
+def _multiparts(n: int, inside: bytes = b"\r\nx\r\n") -> bytes:
+    return (b"".join(b'Content-Type: multipart/mixed; boundary="=_%d"\r\n\r\n--=_%d\r\n' % (i, i) for i in range(n))
+            + inside + b"".join(b"--=_%d--\r\n" % i for i in reversed(range(n))))
+
+
+ALL_PARTS = {                                               # a message of exactly n parts, the message itself counted
+    "side by side in an attached mail": lambda n: _attached_mail(b"".join(_part(i) for i in range(n - 4))),
+    "mails attached inside each other": lambda n: _mails_in_mails(n - 3),
+    "multiparts nested inside an attached mail": lambda n: _with_attachment(["Content-Type: message/rfc822"],
+                                                                            _multiparts(n - 4)),
+    "blocks of a delivery status": lambda n: _with_attachment(
+        ["Content-Type: message/delivery-status"], b"\r\n".join([b"Action: failed\r\n"] * (n - 3))),
+}
+
+
+def _made(monkeypatch) -> list[int]:
+    """Counts the parts the package makes from here on."""
+    made = [0]
+
+    class Counted(P.EmailMessage):
+        def __init__(self, policy=None):
+            made[0] += 1
+            super().__init__(policy)
+    monkeypatch.setattr(P, "EmailMessage", Counted)
+    return made
+
+
+@pytest.mark.parametrize("case", list(ALL_PARTS))
+def test_a_hundred_parts_are_read_and_a_hundred_and_one_are_refused(case):
+    for n, result in ((99, "parsed"), (100, "parsed"), (101, "too_many_parts"), (300, "too_many_parts")):
+        data = ALL_PARTS[case](n)
+        assert sum(1 for _ in message_from_bytes(data, policy=policy.default).walk()) == n      # counted independently
+        assert _outcome(data) == result
+
+
+def test_the_limits_for_the_messages_own_parts_are_unchanged():
+    assert (P.MAX_ALL_PARTS, P.MAX_PARTS, P.MAX_DEPTH, P.MAX_COMMENT_DEPTH) == (100, 50, 4, 20)
+    for case, words in (("too many parts", "at most 50 parts"), ("nested too deep", "at most 4 levels")):
+        with pytest.raises(P.MailRefused, match=words):
+            P.parse(REFUSALS[case][0]())
+
+
+@pytest.mark.parametrize("case", [c for c in NESTED if c.startswith("comments")])
+def test_twenty_nested_comments_in_an_attached_mail_are_read_and_twenty_one_are_refused(case):
+    results = {n: _outcome(NESTED[case][0](n)) for n in (0, 20, 21, 200, 484, 486, 700)}
+    assert results == {n: "parsed" if n <= 20 else "parse_defect" for n in results}
+
+
+def test_a_message_of_nine_hundred_levels_is_refused_without_being_split_to_the_end(monkeypatch):
+    data = _with_attachment(["Content-Type: message/rfc822"], _multiparts(900))
+    made = _made(monkeypatch)
+    assert _outcome(data) == "too_many_parts"
+    assert made == [P.MAX_ALL_PARTS]                        # of more than 900: the next one was never made
+
+
+def _forget_charset(name: str) -> None:
+    """What a new process has: Python has not loaded this character set yet, and loading it takes more stack frames."""
+    codecs.unregister(encodings.search_function)
+    encodings._cache.clear()
+    sys.modules.pop(f"encodings.{name}", None)
+    codecs.register(encodings.search_function)
+
+
+def test_nothing_that_is_accepted_comes_near_pythons_own_limit(monkeypatch):
+    """The deepest messages the fixed limits let through are read with half of Python's room already used, also by a
+    new process. So neither a restart nor a little less room in a new Python version refuses a stored message."""
+    header = f"Content-Type: text/plain {_comments(20)}; name*=koi8_r''%C1\r\n\r\nx".encode()
+    deepest = [ALL_PARTS[case](100) for case in ALL_PARTS] + [_mails_in_mails(97, header)]
+    assert _outcome(_mails_in_mails(98, header)) == "too_many_parts"
+    _on_the_callers_thread(monkeypatch)
+    for data in deepest:
+        _forget_charset("koi8_r")
+        assert (_from_depth(500, data), _from_depth(0, data)) == ("parsed", "parsed")
 
 
 BRACKETS = {                                                # label: (the header, its value, the result)
@@ -770,13 +868,14 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
     "_preflight too_large 1": ("pass", "over the size limit", ACCEPTED),
     "_preflight nul_byte 1": ("pass", "a NUL byte", _then("undecodable_text", "nul_byte")),
     "_preflight line_too_long 1": ("pass", "a line over 998 bytes", ACCEPTED),
+    "_parse_bytes too_many_parts 1": ("pass", "too many parts, attached mails included", ACCEPTED),
     "_parse_bytes parse_defect 1": ("msg = BytesParser(policy=policy.default).parsebytes(data)",
                                     "a multipart with no boundary", ACCEPTED),
+    "_check_comments parse_defect 1": ("pass", "comments nested too deep", ACCEPTED),
     "_check_headers non_ascii_header 1": ("pass", "a non-ASCII header", ACCEPTED),
     "_check_headers duplicate_header 1": ("pass", "two Subject headers", ACCEPTED),
-    "_check_headers parse_defect 1": ("pass", "comments nested too deep", ACCEPTED),
-    "_check_headers parse_defect 2": ("defects = []", "", re.escape("assert 'parsed' == 'parse_defect'")),
-    "_check_headers parse_defect 3": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
+    "_check_headers parse_defect 1": ("defects = []", "", re.escape("assert 'parsed' == 'parse_defect'")),
+    "_check_headers parse_defect 2": ("pass", "an unparseable date", _then("bad_date", "parse_defect")),
     "_ids bad_message_id 1": ("pass", "text beside the ids in References", ACCEPTED),
     "_addresses bad_address 1": ("pass", "an address without a user", ACCEPTED),
     "_thread bad_message_id 1": ("pass", "two ids in Message-ID", ACCEPTED),
@@ -882,7 +981,46 @@ def test_mutation_removing_the_comment_limit_is_caught(monkeypatch):
 def test_mutation_parsing_on_the_callers_thread_is_caught(monkeypatch, case):
     _on_the_callers_thread(monkeypatch)
     with pytest.raises(AssertionError, match="assert \\{'parse(d|_defect)', 'parse(d|_defect)'\\} == \\{'parsed'\\}"):
-        test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(case)
+        test_what_nests_in_an_attached_mail_gives_the_same_result_from_every_call_stack(monkeypatch, case)
+
+
+@pytest.mark.parametrize("case", [c for c in NESTED if c.startswith("comments")])
+def test_mutation_limiting_the_comments_of_the_message_only_is_caught(monkeypatch, case):
+    """The package's own reading without the limit, as before R-165."""
+    monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=policy.default.header_factory))
+    test_twenty_nested_comments_are_read_and_twenty_one_are_refused("To")                       # still limited there
+    with pytest.raises(AssertionError, match="21: 'parsed'"):
+        test_twenty_nested_comments_in_an_attached_mail_are_read_and_twenty_one_are_refused(case)
+
+
+@pytest.mark.parametrize("old, new, failure", [
+    ("made > MAX_ALL_PARTS", "made >= MAX_ALL_PARTS", "assert 'too_many_parts' == 'parsed'"),
+    ("made += 1", "made += policy is None", "assert 'parsed' == 'too_many_parts'"),
+    ("    except MailRefused:             # one of the two limits, with its own reason\n        raise\n", "",
+     "assert 'parse_defect' == 'too_many_parts'"),
+], ids=["one part too early", "nothing counted", "the refusal becomes a defect"])
+@pytest.mark.parametrize("case", list(ALL_PARTS))
+def test_mutation_counting_the_parts_wrongly_is_caught(monkeypatch, case, old, new, failure):
+    _changed(monkeypatch, "_parse_bytes", old, new)
+    with pytest.raises(AssertionError, match=re.escape(failure)):
+        test_a_hundred_parts_are_read_and_a_hundred_and_one_are_refused(case)
+
+
+def test_mutation_counting_only_after_the_splitting_is_caught(monkeypatch):
+    split = P._parse_bytes
+
+    def late(data: bytes):
+        with monkeypatch.context() as m:
+            m.setattr(P, "MAX_ALL_PARTS", 10**6)
+            msg = split(data)
+        if sum(1 for _ in msg.walk()) > P.MAX_ALL_PARTS:
+            raise P.MailRefused("too_many_parts", "found after the splitting (test)")
+        return msg
+    monkeypatch.setattr(P, "_parse_bytes", late)
+    for case in ALL_PARTS:
+        test_a_hundred_parts_are_read_and_a_hundred_and_one_are_refused(case)                   # the same results
+    with pytest.raises(AssertionError, match=r"assert \[90\d\] == \[100\]"):
+        test_a_message_of_nine_hundred_levels_is_refused_without_being_split_to_the_end(monkeypatch)
 
 
 @pytest.mark.parametrize("mutation, failure", [
@@ -958,6 +1096,10 @@ REFUSED_BEFORE_STORING = {
     "a NUL byte": ("nul_byte", REFUSALS["a NUL byte"][0]),
     "a malformed address header": ("parse_defect", REFUSALS["a malformed address header"][0]),
     "comments nested too deep": ("parse_defect", REFUSALS["comments nested too deep"][0]),
+    "comments nested too deep in an attached mail": (
+        "parse_defect", REFUSALS["comments nested too deep in an attached mail"][0]),
+    "too many parts, attached mails included": (
+        "too_many_parts", REFUSALS["too many parts, attached mails included"][0]),
     "a multipart with no boundary": ("parse_defect", REFUSALS["a multipart with no boundary"][0]),
     "multipart/signed": ("unsupported_multipart", REFUSALS["multipart/signed"][0]),
     "not synthetic": ("not_synthetic",
