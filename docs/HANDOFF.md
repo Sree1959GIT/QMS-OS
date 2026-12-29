@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `a4c2674` (pull request #99 merged 2026-12-26 11:04:42 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `ba55a92` (pull request #100 merged 2026-12-28 06:18:27 UTC, read with `gh pr view
+  100`: the mail parser refuses headers the `email` package fails on; **R-164 Accepted with it** (Admin, 2026-12-26); head
+  `440c4fe`, whose tree is the same as `ba55a92`'s; squash-merged; the pull request's CI run 52218419657, all ten checks
+  `pass`; `main` run 52238307870 on `ba55a92` `success` with `gh run view`, all ten jobs), on top of `a4c2674` (pull request #99 merged 2026-12-26 11:04:42 UTC, read with `gh pr view
   99`: the MVP-4 clean-up slice; **R-163 Accepted with it** (Admin, 2026-12-26); head `ea49c74`, whose tree is the same
   as `a4c2674`'s; squash-merged; the pull request's CI run 51936808406, all ten checks `pass`; `main` run 51938617366 on
   `a4c2674` `success` with `gh run view`, all ten jobs), on top of `9cc5de0` (pull request #98 merged 2026-12-26 09:24:10 UTC, read with `gh pr view
@@ -126,8 +129,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `fix/mail-header-crash`: the mail parser refuses a message whose headers the `email` package fails on
-  (**R-164 Accepted**, Admin, 2026-12-26, via pull request #100). It waits for the Admin's merge.
+  progress: branch `fix/mail-fixed-limits`: fixed limits inside attached mails, and stored mail that can no longer be read
+  (**R-165 Accepted**, Admin, 2026-12-29, via pull request #101). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -156,15 +159,43 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **Mail parser fix (2026-12-26): built on `fix/mail-header-crash`; R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
+- **Fixed limits for attached mails, and stored mail that can no longer be read (2026-12-28): on `fix/mail-fixed-limits` (pull request #101); R-165 Accepted (Admin, 2026-12-29, via pull request #101); mode `test` and `simulated`, synthetic data only.**
+  Changed product code: `mail/parser.py` (at most 100 parts in all, counted while the package splits the message; the limit
+  of 20 nested comments also for what it reads in attached mails), `api/mailbox_routes.py` and
+  `api/mail_proposal_routes.py` (a stored mail the parser refuses now is marked `readable: false`; opening it is a 422),
+  and `ScopeProposals.tsx` ("not readable"). No route, migration or permission check.
+  - Tests in `tests/test_mail.py`: 99 and 100 parts read, 101 and 300 refused, in four shapes, each counted
+    independently; 20 nested comments read and 21 refused in the Content-Type of four kinds of attached mail; the
+    900-level message refused after exactly 100 parts were made; the deepest mails still accepted are read with half of
+    Python's stack already used, also when their character set was never loaded. The tests of R-164's thread lift the two
+    limits, so they still prove it on its own.
+  - `tests/test_mail_sync.py::test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come` (eight cases)
+    and `tests/test_mail_proposals.py::test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others`
+    (all three routes; anybody else gets the same 404 as before), both also on PostgreSQL; the screen in
+    `scopeProposals.test.tsx`.
+  - Kept mutations: counting wrongly in three ways (12 cases), counting only after the splitting, the comment limit for
+    the message only (4), each of the two refusals removed, a refused original making a route fail (3, one per route),
+    and such a message marked as readable.
+  - With `main`'s parser, 20 of the 48 parser and sync cases that touch the limits fail. By hand, old and new parser side
+    by side: 9,370 synthetic messages; every difference is one of the two limits.
+  - Local checks (2026-12-28): whole SQLite suite, 77 files: 2,596 passed, 39 skipped, no failure (one mutation case was
+    added after it and passed on its own). PostgreSQL, limited to `test_mail.py`, `test_mail_sync.py` and the mail,
+    proposal, sync and Gmail tests in `test_postgres.py`: 615 passed, and the added case (the whole PostgreSQL suite is
+    left to the pull request's CI). Admin web: type check, ESLint, build, 270 component tests, 22 browser tests. ruff, mypy
+    (167 files), housekeeping and gitleaks on `docs`, `apps/api` and `apps/admin-web`: no finding.
+  - CI run 52245830903 on `8e27ab5`: all ten checks `pass`, `test` only on its second run. Its first was cancelled at the
+    15-minute limit with no failed test, and `main`'s `test` job had taken 14 min 58 s on `ba55a92` (run 52238307870). On the
+    Admin's order (2026-12-29) the jobs `test` and `test-py311` now have 25 minutes (`.github/workflows/ci.yml`); the
+    other jobs keep their limits.
+- **Mail parser fix (2026-12-26): merged as `ba55a92` (pull request #100, 2026-12-28); R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
   Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`; before, it
   stopped the mailbox's sync at that message every time. Changed product code: `apps/api/qms_os/mail/parser.py` only
   (five places, see R-164). The third is Claude Code's addition, and real headers need it: the Admin's review found two
   `Content-Type` headers of 900 and 950 `(` characters that raised a `RecursionError` there. The fourth is a fixed limit
   (2026-12-27): a structured header whose comments nest deeper than 20 is refused before the package reads it. The fifth:
   each message is parsed on a thread of its own, and a `RecursionError` refuses it, so the sync and the evidence store
-  always agree. No migration, route or permission check. One gap is left, a stored mail that no longer opens after a
-  restart: see *Open decisions*.
+  always agree. No migration, route or permission check. The gap it left, a stored mail that no longer opens after a
+  restart, is closed by R-165.
   - Tests in `tests/test_mail.py`: the malformed examples in From, To, Cc, Reply-To and Sender; five errors forced for
     nine headers and for a part's header; 2,000 seeded random headers; the three headers of 900 or 950 `(` characters
     from the Admin's review (all three fail with the old parser); 20 nested comments read and 21 refused in ten places,
@@ -210,9 +241,8 @@ Each item says how it was verified.
     frames on Python 3.11 and two on 3.12, so the one depth it tried showed no difference there. The parser was not at
     fault; the test now tries several depths (checked here by imitating 3.11's frames; no Python 3.11 on this computer).
     CI run 52083303037 on `440360a`: all ten `pass`.
-  - Not a fault, but known: a large mail built from deeply nested multiparts is slow to read. Measured 5.8 s for 104 KB
-    and 10.6 s for 144 KB (Python 3.12, this computer), so one of 1 MiB would take an estimated two minutes per reading,
-    and a sync reads it twice. It ends, and both readings agree.
+  - The large mail of deeply nested multiparts that was slow to read (5.8 s for 104 KB) is refused at once since R-165.
+    CI run 52218419657 on `440c4fe`: all ten `pass`.
 - **MVP-4 clean-up slice (2026-12-26): merged as `a4c2674` (pull request #99); R-163 Accepted (Admin, 2026-12-26); mode `test`, synthetic data only; not an exit item.**
   Screens for slice 11's two actions, and committed mutation tests for slices 1, 4 and 5. No route, permission check,
   migration or product code of the API is changed (`apps/api/qms_os` is untouched).
@@ -234,7 +264,7 @@ Each item says how it was verified.
   - Proof, on scratch copies: with the mutation neutralised all 48 fail, and with a crash in its place all 48 fail.
   - Strengthened: three refusals of the parser had no test at all, so their mutation was not caught; each has a case now
     (R-163).
-  - Found, not corrected there: a malformed address header stopped the sync. Corrected on `fix/mail-header-crash`
+  - Found, not corrected there: a malformed address header stopped the sync. Corrected with pull request #100
     (R-164, Accepted).
   - Local checks (2026-12-26): whole SQLite suite, 77 files: 2,341 passed, 39 skipped, no failure. PostgreSQL, only
     `test_mail.py`, `test_mail_proposals.py`, `test_routing.py` and the same tests in `test_postgres.py`: 220 passed (the
@@ -2765,15 +2795,18 @@ Each item says how it was verified.
   The open decision on mail attached to a mail (2026-12-27) is closed by the fifth place: each message is parsed on a
   thread of its own. The earlier proposal, the limit in `header_factory`, was not taken: it would have missed mails
   attached inside each other.
-- **To decide before slice 14c: a stored mail can stop opening after a restart (found by Claude Code, 2026-12-28; product
-  code, not corrected).** Python loads a character set when it is first used, and that takes more room on the call stack
-  than later uses. A mail nested almost to the limit whose innermost header names a character set such as `koi8-r` is
-  therefore accepted while that set is loaded, and refused by a new process that has not loaded it (on Python 3.12: 967
-  and 968 nested mails). No sync stops, because the set stays loaded between the two readings. But when the owner lists
-  the mailbox's messages (`GET /api/v1/mailbox-scopes/{id}/messages`) after a restart, the routes do not expect a
-  refusal: the whole list fails, and so does that message; the other messages still open one by one. A Python upgrade
-  could do the same (R-164, *Limits*). It takes a deliberately built mail; only synthetic fixtures are stored. Proposed:
-  the routes that read stored mail show such a message as not readable instead of failing.
+- **R-165 (fixed limits inside attached mails; stored mail that can no longer be read): Accepted (Admin, 2026-12-29, via
+  pull request #101)** as worded, with one figure corrected. It closes two open points: a stored mail that stopped
+  opening after a restart (found 2026-12-28), and the slow mail of nested multiparts.
+- **Decided, to build before slice 14c: a limit on all headers together, as a separate pull request (Admin, 2026-12-29):
+  64 KB for all headers, and 16 KB of that for the Content- headers.** Not started. Reason: one very long header makes a
+  mail slow to read (found by Claude Code, 2026-12-28; not new, `main`'s parser is as slow). Measured on this computer
+  (Python 3.12, one reading, each mail close to 1 MiB and accepted): 15 seconds for the slowest mail tried that is built
+  from many parts; 10.7 minutes for a To header full of comments; 19.5 minutes for a Content-Type header full of
+  comments; 29 minutes 21 seconds for a Content-Type header full of words. The `email` package reads a long header
+  slowly, and the time grows faster than the header; at 32 KB it is 3 to 5 seconds. The sync reads a mail twice and each
+  list once more. The part and comment limits do not touch this. A limit on each header alone would not be enough: many
+  short headers together still cost up to about two minutes per MiB.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2946,8 +2979,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    declared met.
 42. Done: pull request #99 merged (`a4c2674`; MVP-4 clean-up slice; R-163 Accepted, Admin, 2026-12-26), mode `test`, not
    an exit item; results under *Verified state*.
-43. **The Admin merges pull request #100** (`fix/mail-header-crash`; R-164 Accepted, Admin, 2026-12-26). Slices 14c, 15 and 16 are not
-   started and not claimed; no slice starts before the Admin says so.
+43. Done: pull request #100 merged (`ba55a92`; mail parser, headers the `email` package fails on; R-164 Accepted, Admin,
+   2026-12-26), mode `test` and `simulated`, not an exit item; results under *Verified state*.
+44. **The Admin merges pull request #101** (`fix/mail-fixed-limits`; R-165 Accepted, Admin, 2026-12-29).
+45. The limit on all headers together (64 KB, 16 KB of that for the Content- headers), ordered by the Admin on 2026-12-29
+   as a separate pull request before slice 14c (*Open decisions*); it starts when the Admin says so. Slices 14c, 15 and 16
+   are not started and not claimed; no slice starts before the Admin says so.
 
 ## Binding design decisions
 

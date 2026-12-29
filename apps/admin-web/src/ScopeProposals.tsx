@@ -5,6 +5,7 @@
 // the rules took from it, is the only mail text on any screen (it narrows R-152's "No screen shows a mail message,
 // subject or sender"; R-163). The person writes the summary and the
 // detail themselves: the form starts empty and copies no mail text. The plain accept and discard are not offered here.
+// A stored message the parser refuses now has no quote; its proposals say "not readable" (R-165).
 // The server decides every request; after a refusal nothing is loaded again by itself and what was typed stays.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -19,7 +20,7 @@ const FROM_MAIL = "/api/v1/complaints/from-mail-proposal";
 
 export type MailProposal = { id: number; sha256: string; rules: string; parser: string; kind: string;
   span: [number, number]; value: string; status: string; decided_by_id: number | null; decided_at: string | null;
-  created_at: string; folder: string; quote: string | null };
+  created_at: string; folder: string; readable: boolean; quote: string | null };
 
 const canBecomeComplaint = (p: MailProposal) => p.kind === "complaint" && p.status === "proposed";
 
@@ -79,7 +80,8 @@ export function ScopeProposals({ scopeId }: { scopeId: number }) {
             {rows.map((p) => (
               <tr key={p.id}>
                 <td>{p.id}</td><td>{p.kind}</td><td>{p.value}</td>
-                <td>{p.quote === null ? "not available" : <q>{p.quote}</q>}</td><td>{p.folder}</td>
+                <td>{!p.readable ? "not readable" : p.quote === null ? "not available" : <q>{p.quote}</q>}</td>
+                <td>{p.folder}</td>
                 <td><code>{p.sha256}</code></td><td>{p.span.join(" to ")}</td><td>{p.rules}, {p.parser}</td>
                 <td>{p.created_at}</td><td>{p.status}</td>
                 <td>{p.decided_at === null ? "no" : `${p.decided_at} by person ${show(p.decided_by_id)}`}</td>
