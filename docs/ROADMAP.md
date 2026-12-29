@@ -43,8 +43,8 @@ Admin, 2026-12-25; Accepted via pull request #98, merged as `9cc5de0`, 2026-12-2
 committed mutation tests; R-163 Accepted, Admin, 2026-12-26) is merged as `a4c2674` (pull request #99). A correction of the mail
 parser (a malformed address header stopped the sync; R-164 Accepted, Admin, 2026-12-26, via pull request #100; with a limit of
 20 nested comments, and each message parsed on a thread of its own, 2026-12-27) is merged as `ba55a92` (pull request #100). Fixed limits inside
-attached mails, and stored mail that can no longer be read (R-165 Proposed, 2026-12-28), are on `fix/mail-fixed-limits` (pull
-request #101). A local demo guide is
+attached mails, and stored mail that can no longer be read (R-165 Accepted, Admin, 2026-12-29), are on `fix/mail-fixed-limits` (pull
+request #101). A limit on all headers together is ordered as a separate pull request before slice 14c. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0

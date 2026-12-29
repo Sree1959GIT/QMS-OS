@@ -130,7 +130,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `fix/mail-fixed-limits`: fixed limits inside attached mails, and stored mail that can no longer be read
-  (**R-165 Proposed**, 2026-12-28, pull request #101). It waits for the Admin.
+  (**R-165 Accepted**, Admin, 2026-12-29, via pull request #101). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -159,7 +159,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **Fixed limits for attached mails, and stored mail that can no longer be read (2026-12-28): on `fix/mail-fixed-limits` (pull request #101); R-165 Proposed; mode `test` and `simulated`, synthetic data only.**
+- **Fixed limits for attached mails, and stored mail that can no longer be read (2026-12-28): on `fix/mail-fixed-limits` (pull request #101); R-165 Accepted (Admin, 2026-12-29, via pull request #101); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` (at most 100 parts in all, counted while the package splits the message; the limit
   of 20 nested comments also for what it reads in attached mails), `api/mailbox_routes.py` and
   `api/mail_proposal_routes.py` (a stored mail the parser refuses now is marked `readable: false`; opening it is a 422),
@@ -183,6 +183,10 @@ Each item says how it was verified.
     proposal, sync and Gmail tests in `test_postgres.py`: 615 passed, and the added case (the whole PostgreSQL suite is
     left to the pull request's CI). Admin web: type check, ESLint, build, 270 component tests, 22 browser tests. ruff, mypy
     (167 files), housekeeping and gitleaks on `docs`, `apps/api` and `apps/admin-web`: no finding.
+  - CI run 52245830903 on `8e27ab5`: all ten checks `pass`, `test` only on its second run. Its first was cancelled at the
+    15-minute limit with no failed test, and `main`'s `test` job had taken 14 min 58 s on `ba55a92` (run 52238307870). On the
+    Admin's order (2026-12-29) the jobs `test` and `test-py311` now have 25 minutes (`.github/workflows/ci.yml`); the
+    other jobs keep their limits.
 - **Mail parser fix (2026-12-26): merged as `ba55a92` (pull request #100, 2026-12-28); R-164 Accepted (Admin, 2026-12-26, via pull request #100); mode `test` and `simulated`, synthetic data only.**
   Any error Python's `email` package raises while reading a header now refuses the message as `parse_defect`; before, it
   stopped the mailbox's sync at that message every time. Changed product code: `apps/api/qms_os/mail/parser.py` only
@@ -2791,18 +2795,18 @@ Each item says how it was verified.
   The open decision on mail attached to a mail (2026-12-27) is closed by the fifth place: each message is parsed on a
   thread of its own. The earlier proposal, the limit in `header_factory`, was not taken: it would have missed mails
   attached inside each other.
-- **R-165 (fixed limits inside attached mails; stored mail that can no longer be read): Proposed (Claude Code,
-  2026-12-28, on the Admin's order); the Admin decides.** It closes two open points: a stored mail that stopped opening
-  after a restart (found 2026-12-28), and the slow mail of nested multiparts.
-- **To decide before slice 14c: one very long header makes a mail slow to read (found by Claude Code, 2026-12-28; product
-  code, not corrected; not new, `main`'s parser is as slow).** Measured on this computer (Python 3.12, one reading,
-  each mail close to 1 MiB and accepted): 15 seconds for the slowest mail built from many parts; 10.7 minutes for a To
-  header full of comments; 19.5 minutes for a Content-Type header full of comments; more than 25 minutes for a
-  Content-Type header full of words. The `email` package reads a long header slowly, and the time grows faster than
-  the header; at 32 KB it is 3 to 5 seconds. The sync reads a mail twice and each list once more. The part and comment
-  limits do not touch this. A limit on each header alone would not be enough: many short headers together still cost
-  up to about two minutes per MiB. Proposed: a fixed limit on all headers the package reads together, for example 64
-  KB.
+- **R-165 (fixed limits inside attached mails; stored mail that can no longer be read): Accepted (Admin, 2026-12-29, via
+  pull request #101)** as worded, with one figure corrected. It closes two open points: a stored mail that stopped
+  opening after a restart (found 2026-12-28), and the slow mail of nested multiparts.
+- **Decided, to build before slice 14c: a limit on all headers together, as a separate pull request (Admin, 2026-12-29):
+  64 KB for all headers, and 16 KB of that for the Content- headers.** Not started. Reason: one very long header makes a
+  mail slow to read (found by Claude Code, 2026-12-28; not new, `main`'s parser is as slow). Measured on this computer
+  (Python 3.12, one reading, each mail close to 1 MiB and accepted): 15 seconds for the slowest mail tried that is built
+  from many parts; 10.7 minutes for a To header full of comments; 19.5 minutes for a Content-Type header full of
+  comments; 29 minutes 21 seconds for a Content-Type header full of words. The `email` package reads a long header
+  slowly, and the time grows faster than the header; at 32 KB it is 3 to 5 seconds. The sync reads a mail twice and each
+  list once more. The part and comment limits do not touch this. A limit on each header alone would not be enough: many
+  short headers together still cost up to about two minutes per MiB.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2977,8 +2981,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    an exit item; results under *Verified state*.
 43. Done: pull request #100 merged (`ba55a92`; mail parser, headers the `email` package fails on; R-164 Accepted, Admin,
    2026-12-26), mode `test` and `simulated`, not an exit item; results under *Verified state*.
-44. **The Admin decides R-165 and pull request #101** (`fix/mail-fixed-limits`), and the very long header (*Open decisions*).
-   Both come before slice 14c. Slices 14c, 15 and 16 are not started and not claimed; no slice starts before the Admin says so.
+44. **The Admin merges pull request #101** (`fix/mail-fixed-limits`; R-165 Accepted, Admin, 2026-12-29).
+45. The limit on all headers together (64 KB, 16 KB of that for the Content- headers), ordered by the Admin on 2026-12-29
+   as a separate pull request before slice 14c (*Open decisions*); it starts when the Admin says so. Slices 14c, 15 and 16
+   are not started and not claimed; no slice starts before the Admin says so.
 
 ## Binding design decisions
 
