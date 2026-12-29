@@ -20,7 +20,7 @@ R-143 (choices ADR 0011 leaves open): ``test_only_the_owner_of_an_active_scope_s
 ``test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored``,
 ``test_a_message_with_a_malformed_header_never_stops_the_mailbox`` and
 ``test_no_depth_of_an_attached_mail_stops_the_mailbox`` (R-164),
-``test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come`` (R-165),
+``test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come`` (R-165, R-166),
 ``test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing``,
 ``test_the_mail_provider_registry_takes_only_the_simulated_provider_and_its_faults_only_in_demo_or_test``,
 ``test_the_simulated_provider_opens_no_network_connection``, ``test_sync_bodies_carry_no_message_content``,
@@ -41,11 +41,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from test_mail import (
     ALL_PARTS,
+    HEADER_LIMITS,
+    HEADER_PLACES,
     NESTED,
     _comments,
     _lift_limits,
     _mails_in_mails,
     _on_the_callers_thread,
+    _with_header_bytes,
     around_the_boundary,
 )
 
@@ -553,16 +556,25 @@ ATTACHED = ("comments in an attached mail", "mails attached inside each other")
 def test_no_depth_of_an_attached_mail_stops_the_mailbox(ms, monkeypatch, case):
     """R-164: the sync reads a message, then the evidence store reads it again deeper in the call stack. At every depth
     around the one where Python stops, both agree: the message is stored, or recorded once as refused, and the ordinary
-    message after it is stored. The fixed limits of R-165, which refuse these long before, are lifted."""
+    message after it is stored. The fixed limits of R-165 and R-166, which refuse these long before, are lifted."""
     _lift_limits(monkeypatch)
     _sync_every_depth(ms, monkeypatch, NESTED[case][0], *around_the_boundary(case))
 
 
-@pytest.mark.parametrize("case", [*ALL_PARTS, *(c for c in NESTED if c.startswith("comments"))])
+HEADER_CASES = {f"{limit}, {place}": (limit, place) for limit in HEADER_LIMITS for place in HEADER_PLACES}
+
+
+@pytest.mark.parametrize("case", [*ALL_PARTS, *(c for c in NESTED if c.startswith("comments")), *HEADER_CASES])
 def test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come(ms, monkeypatch, case):
-    """R-165: 98 to 103 parts, or 18 to 23 nested comments in an attached mail; see ``_sync_every_depth``."""
+    """R-165: 98 to 103 parts, or 18 to 23 nested comments in an attached mail; R-166: headers from two bytes under a
+    limit to three over it; see ``_sync_every_depth``."""
     if case in ALL_PARTS:
         _sync_every_depth(ms, monkeypatch, ALL_PARTS[case], 101, range(98, 104), "too_many_parts")
+    elif case in HEADER_CASES:
+        limit, place = HEADER_CASES[case]
+        most = HEADER_LIMITS[limit][0]
+        _sync_every_depth(ms, monkeypatch, partial(_with_header_bytes, limit, place), most + 1,
+                          range(most - 2, most + 4), "too_large")
     else:
         _sync_every_depth(ms, monkeypatch, NESTED[case][0], 21, range(18, 24))
 

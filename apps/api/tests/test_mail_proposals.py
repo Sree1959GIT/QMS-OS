@@ -47,7 +47,7 @@ import pytest
 from fastapi.routing import APIRoute
 from sqlalchemy import func, insert, select
 from sqlalchemy.exc import IntegrityError
-from test_mail import ALL_PARTS
+from test_mail import ALL_PARTS, _with_header_bytes
 from test_mail_sync import (
     API,
     FORBIDDEN_QMS,
@@ -667,16 +667,23 @@ def _listed_all(ms) -> list[MailProposal]:
 NOT_READABLE = {"detail": "this stored message is not readable: the mail parser refuses it; its original is unchanged"}
 
 
-def _with_one_not_readable(ms, monkeypatch) -> tuple[int, str, dict[str, dict], list[dict]]:
-    """A synced mailbox of three messages with proposals, the middle one of 101 parts: stored while the limit was
+OVER_A_LIMIT = {                                            # the limit: a message just over it
+    "MAX_ALL_PARTS": lambda: ALL_PARTS["side by side in an attached mail"](101),
+    "MAX_HEADER_BYTES": lambda: _with_header_bytes("all headers", "headers inside an attached mail", 65537),
+    "MAX_CONTENT_HEADER_BYTES": lambda: _with_header_bytes("Content- headers", "headers inside an attached mail",
+                                                           16385),
+}
+
+
+def _with_one_not_readable(ms, monkeypatch, limit: str) -> tuple[int, str, dict[str, dict], list[dict]]:
+    """A synced mailbox of three messages with proposals, the middle one just over ``limit``: stored while the limit was
     higher, refused since. Returns the scope, that message's SHA-256, and the messages (by SHA-256) and proposals as
     they were listed before."""
-    raw = ALL_PARTS["side by side in an attached mail"](101).replace(b"\r\n\r\nBody\r\n",
-                                                                     b"\r\n\r\nThe delivery is late.\r\n", 1)
+    raw = OVER_A_LIMIT[limit]().replace(b"\r\n\r\nBody\r\n", b"\r\n\r\nThe delivery is late.\r\n", 1)
     original = MP.fixture_bytes
     changes = tuple(MP.Change(m, "r1", "Inbox") for m in ("fx-msg-0001", "fx-old-0001", "fx-msg-0002"))
     with monkeypatch.context() as m:
-        m.setattr(P, "MAX_ALL_PARTS", 101)
+        m.setattr(P, limit, getattr(P, limit) + 1)
         m.setattr(MP, "fixture_bytes", lambda i, r: raw if i == "fx-old-0001" else original(i, r))
         ms.use(MP.SimulatedMailProvider(changes=changes))
         sid = ms.activate()
@@ -690,8 +697,9 @@ def _with_one_not_readable(ms, monkeypatch) -> tuple[int, str, dict[str, dict], 
     return sid, hashlib.sha256(raw).hexdigest(), messages, proposals
 
 
-def test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch):
-    sid, old, messages_before, proposals_before = _with_one_not_readable(ms, monkeypatch)
+@pytest.mark.parametrize("limit", list(OVER_A_LIMIT))
+def test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch, limit):
+    sid, old, messages_before, proposals_before = _with_one_not_readable(ms, monkeypatch, limit)
     owner, messages = ms.as_(OWNER), f"{MINE}/{sid}/messages"
     r = owner.get(messages)
     assert r.status_code == 200, r.text
@@ -731,7 +739,8 @@ def test_mutation_a_stored_message_that_is_refused_taking_the_others_away_is_cau
             raise
     monkeypatch.setattr(module, "read_stored", as_before)
     with pytest.raises(P.MailRefused, match="at most 100 parts"):
-        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch)
+        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch,
+                                                                                               "MAX_ALL_PARTS")
     assert refused_in == [route]
 
 
@@ -739,7 +748,8 @@ def test_mutation_a_message_that_is_not_readable_marked_as_readable_is_caught(ms
     row = MAILBOX_ROUTES.message_row
     monkeypatch.setattr(MAILBOX_ROUTES, "message_row", lambda *a: {**row(*a), "readable": True})
     with pytest.raises(AssertionError, match="assert True is False"):
-        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch)
+        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch,
+                                                                                               "MAX_ALL_PARTS")
 
 
 def test_the_owner_accepts_or_discards_once_and_nothing_else_changes(ms):

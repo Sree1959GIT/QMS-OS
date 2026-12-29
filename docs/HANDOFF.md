@@ -9,7 +9,10 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `ba55a92` (pull request #100 merged 2026-12-28 06:18:27 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `b267b56` (pull request #101 merged 2026-12-29 14:02:53 UTC, read with `gh pr view
+  101`: fixed limits inside attached mails, and stored mail that can no longer be read; **R-165 Accepted with it** (Admin,
+  2026-12-29); head `373877e`, whose tree is the same as `b267b56`'s; squash-merged; the pull request's CI run 52479893336,
+  all ten checks `pass`; `main` run 52536807094 on `b267b56` `success` with `gh run view`, all ten jobs), on top of `ba55a92` (pull request #100 merged 2026-12-28 06:18:27 UTC, read with `gh pr view
   100`: the mail parser refuses headers the `email` package fails on; **R-164 Accepted with it** (Admin, 2026-12-26); head
   `440c4fe`, whose tree is the same as `ba55a92`'s; squash-merged; the pull request's CI run 52218419657, all ten checks
   `pass`; `main` run 52238307870 on `ba55a92` `success` with `gh run view`, all ten jobs), on top of `a4c2674` (pull request #99 merged 2026-12-26 11:04:42 UTC, read with `gh pr view
@@ -129,8 +132,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `fix/mail-fixed-limits`: fixed limits inside attached mails, and stored mail that can no longer be read
-  (**R-165 Accepted**, Admin, 2026-12-29, via pull request #101). It waits for the Admin's merge.
+  progress: branch `fix/mail-header-size`: a fixed limit on the size of all headers of a mail together (**R-166 Proposed**,
+  2026-12-29, pull request #102). It waits for the Admin.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -159,7 +162,33 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **Fixed limits for attached mails, and stored mail that can no longer be read (2026-12-28): on `fix/mail-fixed-limits` (pull request #101); R-165 Accepted (Admin, 2026-12-29, via pull request #101); mode `test` and `simulated`, synthetic data only.**
+- **A limit on all headers of a mail together (2026-12-29): on `fix/mail-header-size` (pull request #102); R-166 Proposed; mode `test` and `simulated`, synthetic data only.**
+  Changed product code: `mail/parser.py` only. All headers of a message together may hold 64 KB, and the Content- headers
+  16 KB of that, those of parts and of attached mails counted; over a limit the message is refused as `too_large` before
+  the header is read. No dependency, route, migration or permission check.
+  - Tests in `tests/test_mail.py`: for each limit, one byte under it and exactly at it are read, one byte more is refused,
+    in four shapes (one long header, 400 short ones, spread over 40 parts, inside an attached mail), each counted
+    apart from the parser; messages read one after the other, and two read in step at the same time, do not add up;
+    1,000 recipients and 40 attachments with 100-character names are read; the three slow 1 MiB headers of R-165 are
+    refused with no header read at all (counted calls), also inside an attached mail. The tests of R-164's thread lift the
+    two new limits as well, so they still prove it on its own.
+  - `tests/test_mail_sync.py::test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come` (eight more
+    cases) and `tests/test_mail_proposals.py::test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others`
+    (now for three limits), both also on PostgreSQL.
+  - Kept mutations: each limit removed or one byte off (in each of the four shapes, the other limit still holding), only
+    the message's own headers counted, the counters shared between messages, the counting done only after the reading,
+    and each of the two refusals removed.
+  - With `main`'s parser, 27 of the 51 cases that touch the limits fail because the limits are missing. By hand, old and
+    new parser side by side: 12,911 synthetic messages, 2,658 differences, every one of them one of the two limits.
+  - Measured (one reading, accepted): 14.6 seconds from headers alone, 31.8 seconds from parts alone, 166 seconds from both
+    together; a To header that is refused in the end takes 108 seconds. See R-166, *Limits*, and *Open decisions*.
+  - Local checks (2026-12-29): whole SQLite suite, 77 files: 2,655 passed, 39 skipped, 1 failed; the failure was a kept
+    mutation test on 900 nested multiparts that did not lift the new limits yet; corrected, and the whole of
+    `test_mail.py` passed (394). PostgreSQL, limited to the mail, proposal, sync and Gmail tests: 684 passed and the same
+    failure, which passes there too since the correction (the whole PostgreSQL suite is left to the pull request's CI).
+    ruff, mypy (167 files), housekeeping and gitleaks on `apps/api` and `docs`: no finding. No file of the admin web
+    changed.
+- **Fixed limits for attached mails, and stored mail that can no longer be read (2026-12-28): merged as `b267b56` (pull request #101, 2026-12-29); R-165 Accepted (Admin, 2026-12-29, via pull request #101); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` (at most 100 parts in all, counted while the package splits the message; the limit
   of 20 nested comments also for what it reads in attached mails), `api/mailbox_routes.py` and
   `api/mail_proposal_routes.py` (a stored mail the parser refuses now is marked `readable: false`; opening it is a 422),
@@ -2798,15 +2827,15 @@ Each item says how it was verified.
 - **R-165 (fixed limits inside attached mails; stored mail that can no longer be read): Accepted (Admin, 2026-12-29, via
   pull request #101)** as worded, with one figure corrected. It closes two open points: a stored mail that stopped
   opening after a restart (found 2026-12-28), and the slow mail of nested multiparts.
-- **Decided, to build before slice 14c: a limit on all headers together, as a separate pull request (Admin, 2026-12-29):
-  64 KB for all headers, and 16 KB of that for the Content- headers.** Not started. Reason: one very long header makes a
-  mail slow to read (found by Claude Code, 2026-12-28; not new, `main`'s parser is as slow). Measured on this computer
-  (Python 3.12, one reading, each mail close to 1 MiB and accepted): 15 seconds for the slowest mail tried that is built
-  from many parts; 10.7 minutes for a To header full of comments; 19.5 minutes for a Content-Type header full of
-  comments; 29 minutes 21 seconds for a Content-Type header full of words. The `email` package reads a long header
-  slowly, and the time grows faster than the header; at 32 KB it is 3 to 5 seconds. The sync reads a mail twice and each
-  list once more. The part and comment limits do not touch this. A limit on each header alone would not be enough: many
-  short headers together still cost up to about two minutes per MiB.
+- **R-166 (a limit on the size of all headers together): Proposed (Claude Code, 2026-12-29, on the Admin's order); the
+  Admin decides.** It closes the open decision about very long headers (found 2026-12-28): the slow headers measured for
+  R-165 are now refused before they are read.
+- **To decide before slice 14c: one mail can still keep the parser busy for minutes (found by Claude Code, 2026-12-29;
+  described, not corrected).** Two shapes are left within the limits of R-166. (1) The package reads the
+  Content-Type of a multipart again for every part in it: a mail of 17 KB with a Content-Type of almost 16 KB full of `@`
+  and 96 parts in an attached mail is accepted after 155 seconds, and the slowest mail found after 166. (2) A To header
+  of 64 KB full of `\a` is refused, but only after 108 seconds. The sync reads a stored mail twice and each list once
+  more. Neither is new: without the limit both could be far slower.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -2981,10 +3010,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    an exit item; results under *Verified state*.
 43. Done: pull request #100 merged (`ba55a92`; mail parser, headers the `email` package fails on; R-164 Accepted, Admin,
    2026-12-26), mode `test` and `simulated`, not an exit item; results under *Verified state*.
-44. **The Admin merges pull request #101** (`fix/mail-fixed-limits`; R-165 Accepted, Admin, 2026-12-29).
-45. The limit on all headers together (64 KB, 16 KB of that for the Content- headers), ordered by the Admin on 2026-12-29
-   as a separate pull request before slice 14c (*Open decisions*); it starts when the Admin says so. Slices 14c, 15 and 16
-   are not started and not claimed; no slice starts before the Admin says so.
+44. Done: pull request #101 merged (`b267b56`; fixed limits inside attached mails, stored mail that can no longer be read;
+   R-165 Accepted, Admin, 2026-12-29), mode `test` and `simulated`, not an exit item; results under *Verified state*.
+45. **The Admin decides on R-166 and pull request #102** (`fix/mail-header-size`), and on the two slow shapes it leaves
+   (*Open decisions*). Slices 14c, 15 and 16 are not started and not claimed; no slice starts before the Admin says so.
 
 ## Binding design decisions
 
