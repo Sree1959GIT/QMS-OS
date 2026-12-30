@@ -20,7 +20,8 @@ Exit criterion of the slice (ADR 0011, *Slices*, row 1), test by test:
 Malformed headers on which the ``email`` package raises an error instead of reporting a defect (R-164): *headers the
 email package fails on* below, with the limit on nested comments and the thread each message is parsed on; in a
 mailbox, ``tests/test_mail_sync.py``. The fixed limits that also count inside attached mails (R-165): *attached mails*;
-those on the size of all headers together (R-166): *all headers together*.
+those on the size of all headers together (R-166): *all headers together*; the limit on the work of reading one
+message (R-167): *the work of one reading*.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import base64
 import codecs
 import dataclasses
 import encodings
+import gc
 import hashlib
 import inspect
 import random
@@ -36,7 +38,8 @@ import re
 import subprocess
 import sys
 import threading
-from email import message_from_bytes, policy
+from email import _header_value_parser, message_from_bytes, policy
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -327,6 +330,12 @@ def _with_header(name: str, value: bytes, times: int = 1) -> bytes:
     return b"\r\n".join([line] * times + kept) + b"\r\n\r\n" + body
 
 
+def _defects(size: int) -> bytes:
+    """A header value of about ``size`` bytes in which the package finds thousands of defects."""
+    line = b"\\a" * 450 + b"\r\n "
+    return line * (size // len(line)) + b" <x@customer-a.example>"
+
+
 def _comments(depth: int, inside: str = "") -> str:
     """Comments nested ``depth`` deep and closed again, folded over two lines so that each stays short."""
     return "(" * depth + inside + "\r\n " + ")" * depth
@@ -396,6 +405,7 @@ REFUSALS = {
                                  "unsupported_transfer_encoding"),
     "a Latin-1 body": (lambda: _inquiry(b"charset=utf-8", b"charset=iso-8859-1"), "unsupported_charset"),
     "a body that is not UTF-8": (lambda: _inquiry(b"Hello Sales", b"H\xffllo Sales"), "undecodable_text"),
+    "too much work": (lambda: _with_header("To", _defects(4000)), "too_much_work"),
     "a NUL character in an encoded body": (lambda: _inquiry(b"Content-Transfer-Encoding: 7bit",
                                                             b"Content-Transfer-Encoding: base64").split(b"\r\n\r\n")[0]
                                            + b"\r\n\r\n" + base64.b64encode(b"a\x00b") + b"\r\n", "undecodable_text"),
@@ -705,10 +715,14 @@ def test_a_message_of_nine_hundred_levels_is_refused_without_being_split_to_the_
 
 def _forget_charset(name: str) -> None:
     """What a new process has: Python has not loaded this character set yet, and loading it takes more stack frames."""
-    codecs.unregister(encodings.search_function)
+    others = [getattr(encodings, f) for f in ("_alias_mbcs", "win32_code_page_search_function")    # Windows only
+              if hasattr(encodings, f)]
+    for search in (encodings.search_function, *others):
+        codecs.unregister(search)
     encodings._cache.clear()
     sys.modules.pop(f"encodings.{name}", None)
-    codecs.register(encodings.search_function)
+    for search in (encodings.search_function, *others):     # in their order, which decides how many are asked
+        codecs.register(search)
 
 
 def test_nothing_that_is_accepted_comes_near_pythons_own_limit(monkeypatch):
@@ -857,22 +871,30 @@ def test_the_headers_of_two_messages_read_at_the_same_time_do_not_add_up(monkeyp
     assert len(met) == 2 * len([line for line in data.split(b"\r\n\r\n")[0].split(b"\r\n") if line[:1] != b" "])
 
 
-def test_a_message_to_a_thousand_recipients_is_read():
+def _to_a_thousand_recipients() -> bytes:
     people = [f"Fixture Person {i:04} <person.{i:04}@customer-a.example>" for i in range(1000)]
-    data = _with_header("To", ",\r\n ".join(people).encode())
+    return _with_header("To", ",\r\n ".join(people).encode())
+
+
+def test_a_message_to_a_thousand_recipients_is_read():
+    data = _to_a_thousand_recipients()
     assert 50_000 < _header_bytes(data) < P.MAX_HEADER_BYTES
     parsed = P.require_synthetic(P.parse(data))
     assert [a.address for a in parsed.to] == [f"person.{i:04}@customer-a.example" for i in range(1000)]
 
 
-@pytest.mark.parametrize("declared, ending", [("text/plain", ".txt"), (DOCX_TYPE, ".docx")])
-def test_a_message_with_forty_attachments_with_long_names_is_read(declared, ending):
+def _with_forty_attachments(declared: str, ending: str) -> tuple[list[str], bytes]:
     names = [f"fixture-{i:02}-".ljust(100 - len(ending), "n") + ending for i in range(40)]
     assert {len(name) for name in names} == {100}
     parts = "".join(f'--=_b\r\nContent-Type: {declared}; name="{name}"\r\nContent-Transfer-Encoding: base64\r\n'
                     f'Content-Disposition: attachment; filename="{name}"\r\n\r\n'
                     f"{base64.b64encode(b'x').decode()}\r\n" for name in names)
-    data = _multipart("mixed", parts.encode() + b"--=_b--\r\n")
+    return names, _multipart("mixed", parts.encode() + b"--=_b--\r\n")
+
+
+@pytest.mark.parametrize("declared, ending", [("text/plain", ".txt"), (DOCX_TYPE, ".docx")])
+def test_a_message_with_forty_attachments_with_long_names_is_read(declared, ending):
+    names, data = _with_forty_attachments(declared, ending)
     assert 10_000 < _header_bytes(data, "content-") < P.MAX_CONTENT_HEADER_BYTES
     parsed = P.parse(data)
     assert [(a.filename, a.declared_type) for a in parsed.attachments] == [(name, declared) for name in names]
@@ -928,6 +950,219 @@ def test_a_header_of_a_mebibyte_in_an_attached_mail_is_refused_without_being_rea
     outcome = _refusal(data)
     assert seen and max(length for _, length in seen) < 100                 # only what the package needs to get there
     assert outcome.startswith("too_large: the headers")
+
+
+# ---------- the work of one reading: a fixed limit, whatever the shape of the message (R-167) ----------
+# Within all limits above, one mail could still keep the parser busy for minutes: the package reads some headers again
+# for every part, and thousands of defects are slow. So the work itself is counted, in steps and not in seconds.
+
+def _long_lines(name: str, before: bytes, piece: bytes, after: bytes, size: int) -> bytes:
+    line = piece * (900 // len(piece)) + b"\r\n "
+    return name.encode() + b": " + before + b"\r\n " + line * (size // len(line)) + after + b"\r\n"
+
+
+def _one_header_for_many_parts(size: int) -> bytes:
+    """An attached mail whose multipart has a Content-Type full of at-signs and 96 parts, read for each of them."""
+    return _with_attachment(["Content-Type: message/rfc822"], _long_lines(
+        "Content-Type", b'multipart/mixed; boundary="=_b"; name=', b"@", b"", size)
+        + b"\r\n" + b"--=_b\r\n\r\nx\r\n" * 96 + b"--=_b--\r\n")
+
+
+SLOW_SHAPES = {                                             # label: (the message, what one reading of it took in R-166)
+    "a Content-Type of 16 KB read for every part": lambda: _one_header_for_many_parts(15_500),              # 155 s
+    "a Content-Type of 4 KB read for every part": lambda: _one_header_for_many_parts(3_700),                # 16 s
+    "a To header full of defects": lambda: _with_header("To", _defects(63_000)),                            # 108 s
+    "1 MiB of many parts": lambda: _with_attachment(                                                        # 32 s
+        ["Content-Type: message/rfc822"], _multiparts(96, b"\r\n" + b"\n" * (MAIL_MAX_BYTES - 10_000))),
+}
+
+
+def _works(monkeypatch) -> list:
+    """The counters of all readings from here on, in the order they start."""
+    works, kind = [], P._Work
+
+    class Kept(kind):                                       # type: ignore[misc, valid-type]
+        def __init__(self):
+            super().__init__()
+            works.append(self)
+    monkeypatch.setattr(P, "_Work", Kept)
+    return works
+
+
+def _append_outcome(outcomes: list[str], data: bytes) -> None:
+    outcomes.append(_outcome(data))
+
+
+@pytest.fixture
+def steady():
+    """What Python cleans up, and when, depends on what ran before; its calls would count."""
+    gc.collect()
+    gc.disable()
+    yield
+    gc.enable()
+
+
+def test_the_limit_on_the_work_is_ten_million_steps_and_a_defect_costs_ten_thousand():
+    assert (P.MAX_WORK, P.DEFECT_WORK) == (10_000_000, 10_000)
+    assert issubclass(P._TooMuchWork, BaseException) and not issubclass(P._TooMuchWork, Exception)
+
+
+@pytest.mark.parametrize("shape", list(SLOW_SHAPES))
+def test_the_slow_shapes_are_refused_at_the_limit(monkeypatch, shape):
+    """By the count: the reading is stopped at the step that passes the limit."""
+    data, works = SLOW_SHAPES[shape](), _works(monkeypatch)
+    assert len(data) <= MAIL_MAX_BYTES
+    assert _refusal(data) == "too_much_work: reading it takes more than 10000000 steps of work"
+    assert len(works) == 1 and P.MAX_WORK < works[0].done() <= P.MAX_WORK + P.DEFECT_WORK + 10
+
+
+def _much_to_load() -> bytes:
+    """Python loads four character sets, works out patterns and fills a table when it reads this for the first time."""
+    return _with_header("Subject", b"=?koi8-r?b?wQ==?= =?iso-8859-7?b?wQ==?= =?no-such-set?b?wQ==?=").replace(
+        b"Content-Type: text/plain;", b"Content-Type: text/plain; name*=koi8_u''%C1;", 1)
+
+
+SAME = {
+    "every fixture": lambda: [F.message(name) for name in F.BUILDERS],
+    "much to load": lambda: [_much_to_load()],
+    "a refused message": lambda: [_with_header("To", _defects(1000))],
+}
+
+
+@pytest.mark.parametrize("case", list(SAME))
+def test_the_same_message_gives_the_same_count(monkeypatch, steady, case):
+    """Twice, from a deep call stack, and with two readings at the same time."""
+    works = _works(monkeypatch)
+    for data in SAME[case]():
+        works.clear()
+        outcomes = [_outcome(data), _outcome(data), _from_depth(500, data)]
+        together = [threading.Thread(target=_append_outcome, args=(outcomes, data)) for _ in range(2)]
+        interval = sys.getswitchinterval()
+        sys.setswitchinterval(1e-6)                         # the two take turns all the time
+        try:
+            for thread in together:
+                thread.start()
+            for thread in together:
+                thread.join()
+        finally:
+            sys.setswitchinterval(interval)
+        counts = [work.done() for work in works]
+        assert counts == counts[:1] * 5
+        assert outcomes == outcomes[:1] * 5 and counts[0] > 5_000
+
+
+NEW_PROCESS = """
+import gc, sys
+from qms_os.mail import parser as P
+{change}
+works, kind = [], P._Work
+P._Work = lambda: works.append(kind()) or works[-1]
+gc.disable()
+data = sys.stdin.buffer.read()
+print([P.parse(data) and works[-1].done() for _ in range(3)])
+"""
+
+
+def _counts_in_a_new_process(data: bytes, change: str = "") -> list[int]:
+    run = subprocess.run([sys.executable, "-c", NEW_PROCESS.format(change=change)], input=data, capture_output=True,
+                         check=True, cwd=Path(P.__file__).parents[2])
+    return ast.literal_eval(run.stdout.decode())
+
+
+def test_the_first_reading_in_a_process_counts_as_much_as_the_next_ones(monkeypatch, steady):
+    """Otherwise a message just under the limit could be refused after a restart, and read again a moment later."""
+    works = _works(monkeypatch)
+    assert _outcome(_much_to_load()) == "parsed"
+    assert _counts_in_a_new_process(_much_to_load()) == [works[0].done()] * 3
+
+def test_the_work_of_messages_read_one_after_the_other_does_not_add_up(monkeypatch):
+    works = _works(monkeypatch)
+    assert _outcome(F.message("inquiry")) == "parsed"
+    monkeypatch.setattr(P, "MAX_WORK", works[0].done() * 3 // 2)
+    for _ in range(4):
+        assert _outcome(F.message("inquiry")) == "parsed"
+
+
+ORDINARY = {
+    "a thousand recipients": _to_a_thousand_recipients,
+    "forty text attachments": lambda: _with_forty_attachments("text/plain", ".txt")[1],
+    "forty DOCX attachments": lambda: _with_forty_attachments(DOCX_TYPE, ".docx")[1],
+    "1 MiB of text": lambda: F.message("inquiry") + b"Please send the drawing for item 12 again.\r\n" * 23_800,
+    **{f"fixture {name}": partial(F.message, name) for name in F.BUILDERS},
+}
+
+
+@pytest.mark.parametrize("case", list(ORDINARY))
+def test_an_ordinary_message_uses_less_than_half_of_the_limit(monkeypatch, case):
+    data, works = ORDINARY[case](), _works(monkeypatch)
+    assert case != "1 MiB of text" or MAIL_MAX_BYTES * .99 < len(data) <= MAIL_MAX_BYTES
+    assert _outcome(data) == "parsed"
+    assert 0 < works[0].done() < P.MAX_WORK / 2
+
+
+def _stopped_inside_a_bare_except(monkeypatch) -> tuple[list, list[str]]:
+    """The next stop falls into the package's one bare ``except:``, which swallows it. Returns the counters and the
+    names of the headers read after that."""
+    works, after, read = _works(monkeypatch), [], P._POLICY.header_factory
+    inside = _header_value_parser.get_extended_attrtext
+
+    def stopping(value):
+        works[-1].limit = 0                                 # the next step, a call, is one too many
+        return inside(value)
+
+    def noting(name, value):
+        if works[-1].stopped:
+            after.append(name)
+        return read(name, value)
+    monkeypatch.setattr(_header_value_parser, "get_extended_attrtext", stopping)
+    monkeypatch.setattr(P, "_POLICY", P._POLICY.clone(header_factory=noting))
+    return works, after
+
+
+def test_a_stop_that_the_package_swallows_still_refuses_the_message(monkeypatch):
+    data = _with_attachment(["Content-Type: message/rfc822"], b'Content-Type: text/plain; a*1*="x"\r\n\r\nx')
+    assert _outcome(data) == "parsed"
+    works, after = _stopped_inside_a_bare_except(monkeypatch)
+    assert _outcome(data) == "too_much_work"
+    assert works[-1].stopped and after == []                # no header is read after the stop
+
+
+def test_a_stop_never_reaches_the_caller_wherever_it_falls(monkeypatch, steady):
+    """The last steps of a reading one by one, those of taking the counter away included."""
+    data, works = F.message("html_only"), _works(monkeypatch)
+    assert _outcome(data) == "parsed"
+    done, outcomes = works[0].done(), []
+    for limit in range(done - 40, done + 1):
+        monkeypatch.setattr(P, "MAX_WORK", limit)
+        outcomes.append(_outcome(data))
+    refused = outcomes.count("too_much_work")
+    assert outcomes == ["too_much_work"] * refused + ["parsed"] * (41 - refused) and 20 < refused < 41
+
+
+@pytest.mark.parametrize("own", [None, lambda frame, event, arg: None], ids=["none", "one already set"])
+def test_no_counter_is_left_on_any_thread_and_one_already_set_is_kept(monkeypatch, own):
+    def everything():
+        for case in ("inquiry", "too much work", "a NUL byte"):
+            data = REFUSALS[case][0]() if case in REFUSALS else F.message(case)
+            for reading in (P.parse, P._read):              # ``_read`` on this very thread
+                try:
+                    reading(data)
+                except P.MailRefused:
+                    pass
+                left.append(sys.getprofile())
+        with monkeypatch.context() as m:
+            _stage_raises(m, "_date", ValueError("our mistake (test)"))
+            for reading in (P.parse, P._read):
+                with pytest.raises(ValueError):
+                    reading(F.message("inquiry"))
+                left.append(sys.getprofile())
+    left, before = [], sys.getprofile()
+    sys.setprofile(own)
+    try:
+        everything()
+    finally:
+        sys.setprofile(before)
+    assert len(left) == 8 and all(profile is own for profile in left)
 
 
 BRACKETS = {                                                # label: (the header, its value, the result)
@@ -1111,6 +1346,7 @@ MUTATIONS: dict[str, tuple[str, str, str]] = {
     "_attachment content_refused 2": (KEPT, "text that is not UTF-8", _kept("content_refused")),
     "_attachment content_refused 3": (KEPT, "a NUL character in text", _kept("content_refused")),
     "_read parse_defect 1": ("raise", "", re.escape("assert 'escaped: RecursionError' == 'parse_defect'")),
+    "_read too_much_work 1": ("return None", "too much work", ACCEPTED),
     "_parse_message missing_header 1": ("pass", "no From", _then("bad_address", "missing_header")),
     "_parse_message bad_address 1": ("pass", "two From addresses", ACCEPTED),
     "_parse_message undecodable_text 1": ("decoded = data_part.decode(charset, 'replace')",
@@ -1143,9 +1379,11 @@ def test_mutation_removing_a_refusal_is_caught(site, monkeypatch):
 
 
 def _changed(monkeypatch, function: str, *pieces: str) -> None:
-    """The parser's ``function`` as it stands in the file, with pieces of its source replaced: old, new, old, new."""
+    """The parser's ``function`` (or class) as it stands in the file, with pieces of its source replaced: old, new, old,
+    new."""
     source = inspect.getsource(P)
-    source = ast.get_source_segment(source, next(f for f in _parser_functions() if f.name == function)) or ""
+    source = ast.get_source_segment(source, next(n for n in ast.parse(source).body
+                                                 if getattr(n, "name", None) == function)) or ""
     for old, new in zip(pieces[::2], pieces[1::2], strict=True):
         assert source.count(old) == 1
         source = source.replace(old, new)
@@ -1227,10 +1465,10 @@ def test_mutation_counting_the_parts_wrongly_is_caught(monkeypatch, case, old, n
 def test_mutation_counting_only_after_the_splitting_is_caught(monkeypatch):
     split = P._parse_bytes
 
-    def late(data: bytes):
+    def late(data: bytes, work):
         with monkeypatch.context() as m:
             _lift_limits(m)
-            msg = split(data)
+            msg = split(data, work)
         if sum(1 for _ in msg.walk()) > P.MAX_ALL_PARTS:
             raise P.MailRefused("too_many_parts", "found after the splitting (test)")
         return msg
@@ -1292,17 +1530,72 @@ def test_mutation_sharing_the_header_counters_between_messages_is_caught(monkeyp
 def test_mutation_counting_the_headers_only_after_the_reading_is_caught(monkeypatch, case):
     split = P._parse_bytes
 
-    def late(data: bytes):
+    def late(data: bytes, work):
         with monkeypatch.context() as m:
             m.setattr(P, "MAX_HEADER_BYTES", 10**9)
             m.setattr(P, "MAX_CONTENT_HEADER_BYTES", 10**9)
-            msg = split(data)
+            msg = split(data, work)
         if sum(len(name + value) + 4 for part in msg.walk() for name, value in part.raw_items()) > P.MAX_HEADER_BYTES:
             raise P.MailRefused("too_large", "the headers, found after the reading (test)")
         return msg
     monkeypatch.setattr(P, "_parse_bytes", late)
     with pytest.raises(AssertionError, match=r"assert \d+ == 0"):
         test_a_header_of_a_mebibyte_is_refused_without_any_header_being_read(monkeypatch, case)
+
+
+def test_mutation_no_limit_on_the_work_is_caught(monkeypatch):
+    """Tried on a small message with thousands of defects, which is read quickly even without a limit."""
+    _changed(monkeypatch, "_Work", "if done > self.limit:", "if False:")
+    with pytest.raises(AssertionError, match=_then("parse_defect", "too_much_work")):
+        test_each_refusal_gives_its_reason("too much work")
+
+
+def test_mutation_defects_that_cost_nothing_are_caught(monkeypatch):
+    _changed(monkeypatch, "_Work", "done += DEFECT_WORK", "done += 0")
+    with pytest.raises(AssertionError, match=_then("parse_defect", "too_much_work")):
+        test_each_refusal_gives_its_reason("too much work")
+
+
+@pytest.mark.parametrize("pieces, failure", [
+    ((("_Work", "if self.stopped or sys.getprofile() is not self.count:", "if False:"),), r"and \[.+\] == \[\]"),
+    ((("_Work", "if self.stopped or sys.getprofile() is not self.count:", "if False:"),
+      ("_read", "if work.stopped:", "if False:")), "assert '(parsed|parse_defect)' == 'too_much_work'"),
+], ids=["before each header", "anywhere"])
+def test_mutation_the_flag_not_checked_is_caught(monkeypatch, pieces, failure):
+    for function, old, new in pieces:
+        _changed(monkeypatch, function, old, new)
+    with pytest.raises(AssertionError, match=failure):
+        test_a_stop_that_the_package_swallows_still_refuses_the_message(monkeypatch)
+
+
+def test_mutation_sharing_the_count_between_messages_is_caught(monkeypatch):
+    """One count for every reading: they add up, and an ordinary message is refused in the end."""
+    monkeypatch.setattr(P, "done", 0, raising=False)
+    _changed(monkeypatch, "_Work", "        done = 0\n        kept", "        kept", "            done = 0\n", "",
+             "nonlocal done, kept", "nonlocal kept\n            global done", "nonlocal done\n", "pass\n")
+    with pytest.raises(AssertionError, match=re.escape("assert 'too_much_work' == 'parsed'")):
+        test_the_work_of_messages_read_one_after_the_other_does_not_add_up(monkeypatch)
+
+
+def test_mutation_counting_what_python_keeps_is_caught():
+    first, second, third = _counts_in_a_new_process(_much_to_load(), "P._KEPT = frozenset()")
+    assert first > second and second == third
+
+
+def test_mutation_a_stop_while_the_counter_is_taken_away_is_caught(monkeypatch, steady):
+    _changed(monkeypatch, "_read", "work.limit = math.inf", "pass")
+    with pytest.raises(P._TooMuchWork):
+        test_a_stop_never_reaches_the_caller_wherever_it_falls(monkeypatch, steady)
+
+
+def test_mutation_leaving_the_counter_on_the_thread_is_caught(monkeypatch):
+    _changed(monkeypatch, "_read", "sys.setprofile(before)", "pass")
+    before = sys.getprofile()
+    try:
+        with pytest.raises(AssertionError, match="assert"):
+            test_no_counter_is_left_on_any_thread_and_one_already_set_is_kept(monkeypatch, None)
+    finally:
+        sys.setprofile(before)
 
 
 @pytest.mark.parametrize("mutation, failure", [
@@ -1384,6 +1677,7 @@ REFUSED_BEFORE_STORING = {
         "too_many_parts", REFUSALS["too many parts, attached mails included"][0]),
     "headers over 64 KB": ("too_large", REFUSALS["headers over 64 KB"][0]),
     "Content- headers over 16 KB": ("too_large", REFUSALS["Content- headers over 16 KB"][0]),
+    "too much work": ("too_much_work", REFUSALS["too much work"][0]),
     "a multipart with no boundary": ("parse_defect", REFUSALS["a multipart with no boundary"][0]),
     "multipart/signed": ("unsupported_multipart", REFUSALS["multipart/signed"][0]),
     "not synthetic": ("not_synthetic",
