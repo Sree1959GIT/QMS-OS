@@ -1,13 +1,15 @@
 """Approval of a connector's exact configuration, up the reporting line (MVP-4 slices 13 and 14a; ADR 0011 (e), ADR 0012
-(2) and (3); R-153, R-155, R-156, R-160, R-168). Mode ``test``; synthetic only.
+(2) and (3); R-153, R-155, R-156, R-160, R-168). Mode ``test``; synthetic only, but for one address (below).
 
 **What is approved.** One version of the configuration of one connector. ``mail``: the provider, the mode, the mailbox,
 the scopes, the egress hosts and the name of the secret, never its value. Its provider is the synthetic ``sim-mail`` or
 ``gmail`` (R-157, R-161: against a local fake), its only mode ``test``, its mailbox and hosts are under a reserved
 ``.example`` domain and its only scope is the provider's read-only one. ``model`` (R-168): the local AI models that may
-be used, each with its digest and data class (``model.py``). The **digest** is the SHA-256 of the canonical JSON (sorted
-keys, NFC, as R-59) of the connector, the version and every field; any change gives another digest. Everything below is
-the same for both, and an approval of one is none of the other.
+be used, each with its digest and data class (``model.py``). **The one exception** (R-170): when the application was
+started with ``QMS_LIVE_MAILBOX_FILE``, a ``mail`` configuration may name mode ``live``, and then only ``gmail``, that
+one address and exactly the hosts of the live adapter. No configuration mixes the two. The **digest** is the SHA-256 of
+the canonical JSON (sorted keys, NFC, as R-59) of the connector, the version and every field; any change gives another
+digest. Everything below is the same for both, and an approval of one is none of the other.
 
 **Who decides.** The IT admin, an account admin who holds a position that may propose technical connections, proposes a
 version. The positions above that may approve them are its route, nearest first, fixed with their limits, the working
@@ -49,7 +51,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from ..auth.service import ACCOUNT_ADMIN
-from ..mail.provider import READ_SCOPES
+from ..mail.provider import GMAIL_ID, LIVE_HOSTS, READ_SCOPES
 from ..models import ConnectorApprovalStep, ConnectorPause, ConnectorVersion, OrgStructure, User
 from ..services.common import AuditedRefusal, Forbidden, NotFound, RuleViolation, ServiceError, log
 from ..structure import rules as R
@@ -62,7 +64,7 @@ from .authority import APPROVED, ENTITY, PROPOSED, REJECTED, REVOKED, SUPERSEDED
 
 RECORD_SCHEMA = "connector-config/1"
 MAIL, MODEL = "mail", "model"
-MODE = "test"
+MODE, LIVE = "test", "live"
 FIELDS = frozenset({"provider", "mode", "mailbox", "scopes", "egress_hosts", "secret_ref"})
 MAX_HOSTS, HOST_LIMIT, MAILBOX_LIMIT = 5, 253, 200
 NOT_FOUND = "connector version not found"
@@ -76,18 +78,24 @@ SECRET_REF_RE = re.compile(r"(?:[a-z]{2,12}-){1,3}secret")
 
 # ---------- the configuration ----------
 
-def _mail(value) -> dict:
+def _mail(value, live_mailbox: str | None = None) -> dict:
     """The canonical configuration of ``mail``, or a refusal that names the rule and never the value (nor an unknown
-    key)."""
+    key). ``live_mailbox`` is the one address mode ``live`` is open for, if any."""
     if not isinstance(value, dict) or set(value) != FIELDS:
         raise RuleViolation("configuration must have exactly these fields: " + ", ".join(sorted(FIELDS)))
     provider = value["provider"]
     if not isinstance(provider, str) or provider not in READ_SCOPES:
         raise RuleViolation(f"provider must be one of: {', '.join(READ_SCOPES)}")
-    if value["mode"] != MODE:
+    live = live_mailbox is not None and value["mode"] == LIVE
+    if value["mode"] != MODE and not live:
         raise RuleViolation(f"mode must be {MODE}")
+    if live and provider != GMAIL_ID:
+        raise RuleViolation(f"provider must be {GMAIL_ID} in mode {LIVE}")
     mailbox = value["mailbox"]
-    if not isinstance(mailbox, str) or len(mailbox) > MAILBOX_LIMIT or not MAILBOX_RE.fullmatch(mailbox):
+    if live and mailbox != live_mailbox:
+        raise RuleViolation(f"mailbox must be the one address this installation was started for, in mode {LIVE}")
+    if not live and (not isinstance(mailbox, str) or len(mailbox) > MAILBOX_LIMIT
+                     or not MAILBOX_RE.fullmatch(mailbox)):
         raise RuleViolation("mailbox must be one plain lower-case address under a reserved .example domain")
     scope = READ_SCOPES[provider]
     if value["scopes"] != [scope]:
@@ -95,7 +103,9 @@ def _mail(value) -> dict:
     hosts = value["egress_hosts"]
     if not isinstance(hosts, list) or not 1 <= len(hosts) <= MAX_HOSTS:
         raise RuleViolation(f"egress_hosts must be a list of 1 to {MAX_HOSTS} host names")
-    if any(not isinstance(h, str) or len(h) > HOST_LIMIT or not HOST_RE.fullmatch(h) for h in hosts):
+    if live and (any(not isinstance(h, str) for h in hosts) or sorted(hosts) != sorted(LIVE_HOSTS)):
+        raise RuleViolation(f"egress_hosts must be exactly these in mode {LIVE}: {', '.join(LIVE_HOSTS)}")
+    if not live and any(not isinstance(h, str) or len(h) > HOST_LIMIT or not HOST_RE.fullmatch(h) for h in hosts):
         raise RuleViolation("each egress host must be one exact lower-case host name under a reserved .example domain: "
                             "no wildcard, IP address, URL or port")
     if len(set(hosts)) != len(hosts):
@@ -104,11 +114,11 @@ def _mail(value) -> dict:
     if not isinstance(ref, str) or not SECRET_REF_RE.fullmatch(ref):
         raise RuleViolation("secret_ref must be the secret's short name, never its value: one to three words of 2 to "
                             "12 lower-case letters joined by hyphens, then -secret")
-    return {"provider": provider, "mode": MODE, "mailbox": mailbox, "scopes": [scope],
+    return {"provider": provider, "mode": LIVE if live else MODE, "mailbox": mailbox, "scopes": [scope],
             "egress_hosts": sorted(hosts), "secret_ref": ref}
 
 
-CONFIGURATIONS: dict[str, Callable[[Any], dict]] = {MAIL: _mail, MODEL: M.configuration}
+CONFIGURATIONS: dict[str, Callable[..., dict]] = {MAIL: _mail, MODEL: M.configuration}
 CONNECTORS = tuple(CONFIGURATIONS)
 
 
@@ -149,9 +159,10 @@ def row(s: Session, v: ConnectorVersion, now: A.Found) -> dict:
     fields = ("id", "connector", "version", "status", "proposed_by_id", "proposed_at", "proposer_position_id",
               "approved_by_id", "approved_at", "approving_position_id", "approved_as_deputy", "use_by",
               "confirmed_by_id", "confirmed_at", "activated_by_id", "activated_at", "ended_by_id", "rejection_reason")
-    ended = now.state in (A.LAPSED, A.VOID)
+    ended, configuration = now.state in (A.LAPSED, A.VOID), json.loads(v.config_json)
     return {f: getattr(v, f) for f in fields} | {
-        "state": now.state, "configuration": json.loads(v.config_json), "digest": digest(v), "integration_mode": MODE,
+        "state": now.state, "configuration": configuration, "digest": digest(v),
+        "integration_mode": configuration["mode"],
         "ended_at": now.since if ended else v.ended_at, "end_reason": now.reason if ended else v.end_reason,
         "time_zone": cal.zone.key if cal is not None else None,
         "steps": [{"position_id": st.position_id, "limit_days": st.limit_days, "started_at": st.started_at,
@@ -290,9 +301,10 @@ def _lock(s: Session) -> bool:
 
 
 def propose(s: Session, actor: Any, connector: str, *, position_id: Any, expected_version: Any,
-            configuration: Any) -> ConnectorVersion:
+            configuration: Any, live_mailbox: str | None = None) -> ConnectorVersion:
     """A new version of the configuration, after ``expected_version`` (0 for the first), proposed for a position the
-    account admin holds. It ends a proposal still waiting, and no approval."""
+    account admin holds. It ends a proposal still waiting, and no approval. ``live_mailbox`` is the address the
+    application was started for (R-170)."""
     admin = _admin(s, actor)
     _known(connector)
     structure = _lock(s)
@@ -305,7 +317,7 @@ def propose(s: Session, actor: Any, connector: str, *, position_id: Any, expecte
     stale = refuse(409, "another version was proposed since you read them: read them again", "stale_version")
     if type(expected_version) is not int or expected_version != current:
         raise stale
-    config = CONFIGURATIONS[connector](configuration)
+    config = _mail(configuration, live_mailbox) if connector == MAIL else CONFIGURATIONS[connector](configuration)
     org, at = A.Org(s), utcnow()
     if org.out(admin.id) == "quality_role":
         raise refuse(403, "the Quality Manager neither proposes nor approves a technical connection", "quality_role")

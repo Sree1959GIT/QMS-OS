@@ -3,7 +3,7 @@ here deletes a record (D-14); every change writes an audit event (``services/org
 revoked here (R-48, R-49); agent principals themselves get 403 on every route (``deps.org_admin`` needs a human)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.orm import Session
 
@@ -279,8 +279,10 @@ def mailbox_scopes(u: User = Depends(org_admin), s: Session = DB_SESSION):
 
 
 @router.post("/mailbox-scopes")
-def grant_mailbox_scope(body: MailboxScopeIn, u: User = Depends(org_admin), s: Session = DB_SESSION):
-    return MB.scope_row(MB.grant(s, u, body.owner_id, body.mailbox_ref, body.folders))
+def grant_mailbox_scope(body: MailboxScopeIn, request: Request, u: User = Depends(org_admin),
+                        s: Session = DB_SESSION):
+    return MB.scope_row(MB.grant(s, u, body.owner_id, body.mailbox_ref, body.folders,
+                                 live_mailbox=request.app.state.live_mailbox))
 
 
 @router.post("/mailbox-scopes/{scope_id}/revoke")

@@ -5,11 +5,14 @@ here talks to Google.
 Behaviour as Google documents it, not compared with the real service: every change of the mailbox gets a higher history
 id; ``history.list`` answers the records after ``startHistoryId`` with their messages' ids, and HTTP 404 when that id is
 too old; ``messages.list`` answers ids only, the newest first, without the bin and spam; ``messages.get`` answers the
-labels, and in the format ``raw`` the message in base64url; an empty list is left out."""
+labels, and in the format ``raw`` the message in base64url; an empty list is left out.
+
+With ``tls`` it speaks HTTPS with the certificate of that context (slice 14c, part 1; ``tests/test_mail_live.py``)."""
 from __future__ import annotations
 
 import base64
 import json
+import ssl
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +29,7 @@ def error(status: int, reason: str = "") -> Reply:
 
 
 class FakeGmail:
-    def __init__(self, address: str):
+    def __init__(self, address: str, tls: ssl.SSLContext | None = None):
         self.address = address
         self.names: dict[str, str] = {}                  # the owner's labels: id -> name
         self.messages: dict[str, dict] = {}              # id -> {"labels": [...], "raw": bytes}
@@ -60,6 +63,9 @@ class FakeGmail:
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _any
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        if tls is not None:                              # the handshake happens on the request's own thread
+            self.server.socket = tls.wrap_socket(self.server.socket, server_side=True, do_handshake_on_connect=False)
+            self.server.handle_error = lambda *a: None   # type: ignore[method-assign]  # a caller that hangs up is no news
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         self.thread.start()
 

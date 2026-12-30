@@ -19,8 +19,9 @@ purpose it can (tests and the demo server only):
   the middle of a sync (the restart test, R-119).
 
 The mail provider registry takes the simulated provider and, since slice 14b, the Gmail adapter in mode ``test``, which
-talks to a local fake only (``mail/gmail.py``; R-157, R-161). A live provider is slice 14c (R-131), after an approval up
-the reporting line (R-155) and every item the Admin owes for it.
+talks to a local fake only (``mail/gmail.py``; R-157, R-161). Since part 1 of slice 14c it also takes the one in mode
+``live`` (``mail/gmail_live.py``; R-170), but only together with the one address it is for, and nothing in the
+application gives it one: ``default_mail_registry`` never offers a live provider.
 
 ``QMS_SIMULATED_MAIL_FAULTS`` (R-143), read once when a demo or test server starts: ``outage`` and/or
 ``stall-after-N`` (N from 0 to 99), comma-separated; any other value, or the variable set in operational mode, is a
@@ -45,6 +46,10 @@ GMAIL_ID = "gmail"
 READ_SCOPES = {SIMULATED_MAIL_ID: MAIL_READ, GMAIL_ID: "gmail.readonly"}       # each provider's one, read-only scope
 SIMULATED_MAIL = ProviderSpec(SIMULATED_MAIL_ID, MAIL_READ, EgressClass.LOCAL, IntegrationMode.SIMULATED)
 GMAIL_TEST = ProviderSpec(GMAIL_ID, READ_SCOPES[GMAIL_ID], EgressClass.LOCAL, IntegrationMode.TEST)
+# reading the mail, and renewing the access to it (part 2 of slice 14c); in the order an approval stores them
+LIVE_HOSTS = ("gmail.googleapis.com", "oauth2.googleapis.com")
+GMAIL_LIVE = ProviderSpec(GMAIL_ID, READ_SCOPES[GMAIL_ID], EgressClass.THIRD_PARTY_CLOUD, IntegrationMode.LIVE,
+                          hosts=LIVE_HOSTS)
 FAULTS_ENV = "QMS_SIMULATED_MAIL_FAULTS"
 FAULT_OUTAGE = "outage"
 _STALL = re.compile(r"stall-after-([0-9]{1,2})")
@@ -298,19 +303,25 @@ def needs_connection(p: MailProvider) -> bool:
 
 class MailProviderRegistry:
     """At most one mail provider in use: the ``simulated`` one (R-128 A), or the Gmail adapter in mode ``test``, which
-    reaches this computer only (R-161). A live one is slice 14c (R-131)."""
+    reaches this computer only (R-161). The one in mode ``live`` is taken only for ``live_mailbox``, the address of the
+    setting (R-170); the attribute of that name holds it while such a provider is in use, else None."""
 
-    def __init__(self, providers=()):
+    def __init__(self, providers=(), *, live_mailbox: str | None = None):
         self._by_id: dict[str, MailProvider] = {}
+        self.live_mailbox: str | None = None
         for p in providers:
-            if p.spec not in (SIMULATED_MAIL, GMAIL_TEST):
+            live = (p.spec == GMAIL_LIVE and live_mailbox is not None
+                    and getattr(p, "mailbox", None) == live_mailbox)
+            if not live and p.spec not in (SIMULATED_MAIL, GMAIL_TEST):
                 raise ProviderConfigError(
                     f"mail provider {p.spec.provider_id!r} is {p.spec.integration_mode.value}: only the simulated "
-                    "fixture provider and the Gmail adapter against a local fake exist before slice 14c (R-131, "
-                    "R-161)")
+                    "fixture provider, the Gmail adapter against a local fake and, for the one address of the "
+                    "setting, the live Gmail adapter are taken (R-161, R-170)")
             if p.spec.provider_id in self._by_id:
                 raise ProviderConfigError(f"mail provider {p.spec.provider_id!r} registered twice")
             self._by_id[p.spec.provider_id] = p
+            if live:
+                self.live_mailbox = live_mailbox
 
     def provider(self) -> MailProvider | None:
         return next(iter(self._by_id.values()), None) if len(self._by_id) == 1 else None
@@ -321,7 +332,8 @@ class MailProviderRegistry:
 
 def default_mail_registry(mode, env: Mapping[str, str] | None = None) -> MailProviderRegistry:
     """The simulated fixture provider in demo and test mode, with the faults ``env`` asks for (R-143); none in
-    operational mode, so every sync is refused. No setting offers the Gmail adapter (R-161)."""
+    operational mode, so every sync is refused. No setting offers the Gmail adapter, in mode ``test`` (R-161) or
+    ``live``: a live one needs a source of an access token, and there is none before part 2 of slice 14c (R-170)."""
     from ..policy import Mode
     outage, stall = faults(mode, env)
     if mode in (Mode.DEMO, Mode.TEST):

@@ -4,11 +4,12 @@
 The owner of an **active** mailbox scope (R-127 A, R-142: granted with step-up and opted into with step-up) syncs
 that scope's mailbox from the one mail provider in use (``qms_os.mail.provider``: the ``simulated`` fixture provider, or
 ``qms_os.mail.gmail``). Nothing else starts a sync: no agent, no schedule, no mail.
+In mode ``live`` (``qms_os.mail.gmail_live``; R-170) there is no provider yet.
 
-**A provider that is not simulated needs an approved connection** (R-155, R-161): the approval in use must name exactly
-this provider, mode, scope and mailbox. That is asked before anything is asked of the provider, before every page, and
-again when the page commits, with the approval held until then (``connectors/gate.py``). Without it the sync is refused
-(503, audited); the cursor stays, so the first sync after a pause goes on from there.
+**A provider that is not simulated needs an approved connection** (R-155, R-161, R-170): the approval in use must name
+exactly this provider, mode, scope, hosts and mailbox. That is asked before anything is asked of the provider, before
+every page, and again when the page commits, with the approval held until then (``connectors/gate.py``). Without it the
+sync is refused (503, audited); the cursor stays, so the first sync after a pause goes on from there.
 
 The rules (R-128 A; the choices ADR 0011 leaves open are R-143):
 - **One page, one transaction.** Each provider page is applied and committed on its own: the originals it stores,
@@ -165,7 +166,7 @@ def _store(s: Session, store: EvidenceStore, scope: MailboxScope,
 
 
 def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User, scope: MailboxScope,
-           batch: MailSyncBatch, changes: tuple[Change, ...]) -> int:
+           batch: MailSyncBatch, changes: tuple[Change, ...], live_mailbox: str | None) -> int:
     """Apply one page's changes; returns how many proposals the page wrote (slice 4)."""
     pid = provider.spec.provider_id
     proposals = 0
@@ -205,7 +206,7 @@ def _apply(s: Session, store: EvidenceStore, provider: MailProvider, owner: User
             row.outcome, row.reason = "refused", reason
             batch.refused += 1
         else:
-            filing, _ = MB.file_message(s, scope.mailbox_ref, c.folder, sha)
+            filing, _ = MB.file_message(s, scope.mailbox_ref, c.folder, sha, live_mailbox=live_mailbox)
             row.outcome, row.sha256, row.mailbox_message_id = "stored", sha, filing.id
             batch.stored += 1
             assert parsed is not None
@@ -258,11 +259,15 @@ def _connected(s: Session, provider: MailProvider, owner: User, scope: MailboxSc
 def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry, owner, scope_id,
          *, max_batches: int = MAX_BATCHES) -> dict:
     """Sync one active scope of the caller's own mailbox until the provider has no more changes (or ``max_batches``
-    pages). Commits page by page; returns counts only, never a subject, sender or text."""
+    pages). Commits page by page; returns counts only, never a subject, sender or text. ``more`` is true only when the
+    sync stopped at its limit of pages and the last one announced another."""
     scope = _own_active_scope(s, owner, scope_id)
     provider = registry.provider()
     if provider is None:
         raise _refuse(503, "no mail provider is configured", owner, scope, "provider_not_configured")
+    # the live address is read by a live provider for it and by no other: no fixture mail is filed under it (R-170)
+    if not scope.mailbox_ref.endswith(".example") and scope.mailbox_ref != registry.live_mailbox:
+        raise _refuse(503, "no mail provider is configured for this mailbox", owner, scope, "provider_not_configured")
     if store is None:
         raise _refuse(503, "no evidence store is configured", owner, scope, "store_not_configured")
     _connected(s, provider, owner, scope)                        # before anything is asked of the provider
@@ -304,6 +309,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             raise _refuse(502, "the mail provider gave a malformed page", owner, scope, "provider_malformed")
         new_cursor = page.cursor if page.cursor is not None else before
         if not page.changes and new_cursor == before and not full:
+            more = False                                         # also after a page that promised another (R-169, 4)
             break                                                # nothing new: no batch row, no cursor change
         batch = MailSyncBatch(provider_id=pid, scope_id=sid, started_by_id=owner_id, kind="full" if full else "delta",
                               cursor_before=before, cursor_after=new_cursor, seen=0, stored=0, already_present=0,
@@ -312,7 +318,7 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             s.add(batch)
             s.flush()
             try:
-                proposed = _apply(s, store, provider, owner, scope, batch, page.changes)
+                proposed = _apply(s, store, provider, owner, scope, batch, page.changes, registry.live_mailbox)
             except ProviderUnavailable as e:
                 raise _refuse(503, "the mail provider stopped answering; this page is not kept, committed pages "
                               "are", owner, scope, e.reason) from None

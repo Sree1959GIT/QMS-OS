@@ -55,6 +55,7 @@ class ProviderSpec:
     base_egress: EgressClass
     integration_mode: IntegrationMode
     endpoint: str | None = None      # exactly where an adapter that is not simulated connects to (R-168)
+    hosts: tuple[str, ...] | None = None     # every host a live mail adapter needs, as its approval names them (R-170)
 
 
 @dataclass(frozen=True)

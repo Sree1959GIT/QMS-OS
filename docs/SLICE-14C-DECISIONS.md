@@ -1,8 +1,17 @@
 # Slice 14c: decisions before a live test mailbox
 
-**Status: Proposed (2026-12-30), for the Admin to decide. Nothing here is decided or built.** Slice 14c starts only on the
-Admin's word. No mailbox was opened, no credential used and no Google service called for this list; only Google's and
-Microsoft's public documentation was read, on 2026-12-30.
+**Status (2026-12-30):** no mailbox was opened, no credential used and no Google service called for this list; only Google's and
+Microsoft's public documentation was read, on 2026-12-30. The text below is the list as it was written before the order, except
+where a line says otherwise.
+
+| Points | State |
+|---|---|
+| 1, 2, 4 (upload, option B), 5, 6, 7, 9, 10, 11 | **Ordered by the Admin (2026-12-30):** the build follows the recommendations |
+| 3 (under which Windows user the key lies) | **Open**, for the Admin to decide |
+| 8 (the people) | **Open**, for the Admin to decide |
+
+Part 1 is built on `feat/mail-live-part1` (R-170, Proposed): the setting, mode `live` for the one address, the encrypted adapter
+with its two hosts, and the correction of "more". It reaches no live mailbox. Part 2 is not started; it needs points 3 and 8.
 
 Slice 14c lets QMS-OS read **one** real Gmail mailbox that holds only invented messages (R-131, R-157). Today the Gmail
 adapter reads a stand-in on this computer only (R-161). File names below are relative to `apps/api/qms_os`.
@@ -323,7 +332,9 @@ for 200. The point stands in `docs/HANDOFF.md`.
 
 ## What Claude Code builds in slice 14c
 
-All of it is tested against the local stand-in; none of it calls Google.
+All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Proposed)** holds items 1, 2 and 4, and
+of item 7 everything but the renewal of the access. **Part 2, not started,** holds items 3, 5, 6 and 8. One place was missing in
+the table of point 4: the filing of a message (`services/mailbox.py`, `file_message`) also took only `.example` mailboxes.
 
 1. The correction of "more" for both cases, each with a test (11d).
 2. The live setting of the adapter: encrypted, the two approved hosts only, checked before each connection (5).

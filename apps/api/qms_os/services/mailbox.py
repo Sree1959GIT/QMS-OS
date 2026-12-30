@@ -9,6 +9,9 @@ acted, and neither has withdrawn:
   the grant);
 - it has not been revoked by an org admin or withdrawn by the owner (both final; a new grant is a new row).
 
+A mailbox is a synthetic address under ``.example``, or the one address the application was started for with
+``QMS_LIVE_MAILBOX_FILE`` (R-170).
+
 Who reads a mail original filed in a mailbox (``mailbox_messages``):
 - the mailbox owner, through an active scope covering the message's folder, while the owner is an active person;
 - an active agent assisting that owner (R-48), through the same scope, for an original classified at or below the
@@ -77,7 +80,9 @@ def _folders(value) -> str | None:
     return json.dumps(sorted(names), ensure_ascii=False, separators=(",", ":"))
 
 
-def _mailbox(value) -> str:
+def _mailbox(value, live_mailbox: str | None = None) -> str:
+    if isinstance(value, str) and live_mailbox is not None and value.lower() == live_mailbox:
+        return live_mailbox
     if not isinstance(value, str) or len(value) > 200 or not _ADDRESS.fullmatch(value.lower()):
         raise RuleViolation("mailbox_ref must be a synthetic address under a reserved .example domain")
     return value.lower()
@@ -134,11 +139,12 @@ def list_scopes(s: Session) -> list[dict]:
     return [scope_row(m) for m in s.scalars(select(MailboxScope).order_by(MailboxScope.id))]
 
 
-def grant(s: Session, actor: User, owner_id, mailbox_ref, folders) -> MailboxScope:
-    """An org admin's grant (step-up is the route's access level). It reads nothing until the owner opts in."""
+def grant(s: Session, actor: User, owner_id, mailbox_ref, folders, *, live_mailbox: str | None = None) -> MailboxScope:
+    """An org admin's grant (step-up is the route's access level). It reads nothing until the owner opts in.
+    ``live_mailbox`` is the one address outside ``.example`` that may be named (R-170)."""
     if not isinstance(owner_id, int) or isinstance(owner_id, bool) or s.get(User, owner_id) is None:
         raise RuleViolation("owner_id must name a person")
-    ref = _mailbox(mailbox_ref)
+    ref = _mailbox(mailbox_ref, live_mailbox)
     stored_folders = _folders(folders)
     if owner_id == actor.id:
         raise _refuse(403, "an org admin cannot grant a scope over their own mailbox", actor, owner_id, "self")
@@ -286,10 +292,11 @@ def can_read_original(s: Session, reader: Reader, sha256: str) -> bool:
 
 # ---------- filing (called by the mail sync of slice 3, services/mail_sync.py, and by tests) ----------
 
-def file_message(s: Session, mailbox_ref: str, folder: str, sha256: str) -> tuple[MailboxMessage, bool]:
+def file_message(s: Session, mailbox_ref: str, folder: str, sha256: str, *,
+                 live_mailbox: str | None = None) -> tuple[MailboxMessage, bool]:
     """File a stored mail original in one folder of one mailbox; returns (row, newly filed). Idempotent. Filing reads
     no scope and grants nothing; there is no route for it."""
-    ref, name = _mailbox(mailbox_ref), _folder(folder)
+    ref, name = _mailbox(mailbox_ref, live_mailbox), _folder(folder)
     obj = s.get(EvidenceObject, sha256) if isinstance(sha256, str) else None
     if obj is None or obj.mime != MAIL:
         raise RuleViolation("only a stored message/rfc822 original can be filed in a mailbox")
