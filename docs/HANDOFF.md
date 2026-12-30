@@ -142,7 +142,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/local-model-approval`: AI inside QMS-OS runs on local models only, and the approval a local model
-  needs (**R-168 Proposed**, 2026-12-30; pull request #105). It waits for the Admin's decision.
+  needs (**R-168 Accepted**, Admin, 2026-12-30, via pull request #105). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -171,7 +171,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **Local models only, and the approval of a local model (2026-12-30): on `feat/local-model-approval` (pull request #105); R-168 Proposed; mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
+- **Local models only, and the approval of a local model (2026-12-30): on `feat/local-model-approval` (pull request #105); R-168 Accepted (Admin, 2026-12-30, via pull request #105); mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
   Built: `qms_os/connectors/model.py` (what an approval of local models may name), the connector `model` in
   `connectors/service.py` on the unchanged approval code, `connectors/gate.py::approved_model`, the check in
   `providers/gateway.py` before the `dispatched` row, the refusal of cloud adapters in `providers/registry.py`, the
@@ -194,6 +194,8 @@ Each item says how it was verified.
     corrected and their files passed. PostgreSQL: the 51 new tests, and 204 of the connector, provider and benchmark
     files. 275 component tests; all 22 browser tests, in two runs because the first one was stopped by a time limit of
     Claude Code's own command after 13. ruff, mypy (168 files), eslint, typecheck, bundle check and gitleaks: no finding.
+    The pull request's CI: run 52733871060 on `a460431`, all ten checks `pass`; `postgres-suite` took 24 min 15 s of its
+    30-minute limit, which is 45 minutes since then (Admin, 2026-12-30).
 - **A limit on the work of reading one mail (2026-12-30): merged as `540d294` (pull request #103); R-167 Accepted (Admin, 2026-12-30, via pull request #103); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` only. Reading a message may take 10,000,000 steps (calls and returns, counted on
   the reading thread), and each defect the `email` package finds costs 10,000 more; over it the message is refused with
@@ -2668,8 +2670,9 @@ Each item says how it was verified.
   runs, with `permissions: contents: read`, `persist-credentials: false`, actions pinned to full commit SHAs and
   Python dependencies held by `apps/api/constraints-ci.txt`. No secrets are used. `secret-scan` is gitleaks 8.30.1,
   SHA-256-verified; the whole suite runs on PostgreSQL in two parallel parts, each with its own pinned
-  PostgreSQL 17.11 service container and a limit of 30 minutes: `postgres-tests` runs `tests/test_postgres.py`, and
-  `postgres-suite` runs every other test file (`--ignore=tests/test_postgres.py`, so a new file always runs there).
+  PostgreSQL 17.11 service container: `postgres-tests` runs `tests/test_postgres.py` with a limit of 30 minutes, and
+  `postgres-suite` runs every other test file (`--ignore=tests/test_postgres.py`, so a new file always runs there) with a
+  limit of 45 minutes (30 until 2026-12-30; raised on the Admin's order with pull request #105).
   `postgres` always runs after them and passes only if both succeeded.
 - **First Linux install of the R-3 dependencies: verified (by step results).** CI runs on `ubuntu-24.04` with
   Python 3.12.10 passed step "Install" (`pip install -e ".[dev]" -c constraints-ci.txt`, pinned argon2-cffi,
@@ -2891,10 +2894,13 @@ Each item says how it was verified.
 - **R-167 (a limit on the total work of reading one mail): Accepted (Admin, 2026-12-30, via pull request
   #103)**, including its three choices, with one sentence corrected. It closes the open decision about the mails that kept the parser busy for minutes (found 2026-12-29;
   ordered 2026-12-30): both shapes and the mail of many parts are stopped by the count.
-- **R-168 (AI inside QMS-OS runs on local models only, and who approves a local model): Proposed (2026-12-30)**, on the Admin's
-  order of the same day; for the Admin to decide on the pull request, with Claude Code's four choices. Not decided here: the
-  main model (Qwen 4 is intended; the bake-off waits until the Admin says that the testing of Founder-OS has stopped), R-27,
-  and when a real adapter may be registered.
+- **R-168 (AI inside QMS-OS runs on local models only, and who approves a local model): Accepted (Admin, 2026-12-30, via pull
+  request #105)** as worded, including its four choices. Not decided here: the main model (Qwen 4 is intended; the bake-off
+  waits until the Admin says that the testing of Founder-OS has stopped) and when a real adapter may be registered.
+- **Open points for the slice that connects a real local model (Admin, 2026-12-30); that slice is not started:**
+  (a) Only the provider `ollama-local` is allowed today, and the adapter must report the model's digest (R-168, choices 1
+  and 2). If the chosen model runs in another program, such as Strata, check first that this program can report one.
+  (b) R-27 (cloud features off) must be decided; it is still a proposal.
 - **To do before a mailbox with many mails, or real mails, is connected (Admin, 2026-12-30); not needed for slice 14c's
   small test mailbox: the message list and the proposal list in pages.** Not started. The message list
   (`api/mailbox_routes.py`, `scope_messages`) reads every stored mail of the scope again at each opening, and the proposal
@@ -3047,7 +3053,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
    - Splitting the CI job `postgres`: done, pull request #92 merged (`f515694`, 2026-12-23)
      (*CI configuration* under *Verified state*). Before and after, `pytest --collect-only` lists the same 2658 tests
-     (835 and 1823), with none missing, new or in both parts. Do not raise the 30-minute limit. Before the split it
+     (835 and 1823), with none missing, new or in both parts. Do not raise the 30-minute limit (for
+     `postgres-suite` the Admin raised it to 45 minutes on 2026-12-30, pull request #105). Before the split it
      took 22 min 32 s on pull request #90 and 15 min 14 s on pull request #91. Much of the difference is not the tests: the
      same tree took 21 min 22 s on pull request #88 and 15 min 51 s on `main` after it, 21 min 22 s on pull request #89
      and 15 min 48 s on `main` after it, and 15 min 14 s on pull request #91 and 21 min 21 s on `main` after it.
@@ -3082,8 +3089,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 46. Done: pull request #103 merged (`540d294`; a limit on the total work of reading one mail; R-167 Accepted, Admin,
    2026-12-30), mode `test` and `simulated`, not an exit item; results under *Verified state*. Pull request #104 (documentation
    only) merged as `8a02eb2`.
-47. **The Admin decides R-168** on `feat/local-model-approval` (pull request #105). No model is loaded, downloaded or called before
-   the Admin says that the testing of Founder-OS has stopped. Slices 14c, 15 and 16 are not started and not claimed; no
+47. **The Admin merges pull request #105** (`feat/local-model-approval`; R-168 Accepted, Admin, 2026-12-30). No model is
+   loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped. Slices 14c, 15 and 16 are not started and not claimed; no
    slice starts before the Admin says so.
 
 ## Binding design decisions

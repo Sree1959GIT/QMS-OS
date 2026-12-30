@@ -47,7 +47,7 @@ attached mails, and stored mail that can no longer be read (R-165 Accepted, Admi
 request #101). A limit on the size of all headers together (R-166 Accepted, Admin, 2026-12-30) is merged as `167200b` (pull
 request #102). A limit on the total work of reading one mail (R-167 Accepted, Admin, 2026-12-30) is merged as `540d294` (pull request #103).
 AI inside QMS-OS runs on local models only, and a local model needs the approval of two people before it may be used (R-168,
-Proposed, 2026-12-30): on `feat/local-model-approval` (pull request #105). A local demo guide is
+Accepted, Admin, 2026-12-30): on `feat/local-model-approval` (pull request #105). A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
@@ -118,7 +118,7 @@ on `main`; not started = none is.
 
 Not MVP-0 exit items, but recorded blockers for later steps: **before the first live model adapter**, two-admin
 approval of widening provider changes (adding a cloud entry, turning the cloud switch on, raising a ceiling) — until
-then the provider registry refuses any `live` adapter (R-25). For local models R-168 (Proposed, 2026-12-30) builds that
+then the provider registry refuses any `live` adapter (R-25). For local models R-168 (Accepted, Admin, 2026-12-30) builds that
 approval, cloud models are not used, and `live` adapters stay refused. A live adapter must also require `model_digest`
 (R-21) and classify Ollama by endpoint host, not only by model name (ADR 0005); before the first live Ollama adapter, cloud features off (`OLLAMA_NO_CLOUD=1` or `disable_ollama_cloud`; R-27, proposal); before any shared deployment, operator identity (OS user name and host, or `--reason`) in operator audit events and refusing to disable the last active account admin (not started); before any real person is onboarded, at least two account admins (an operational condition); payload-bound approval (later slice, not started).
 

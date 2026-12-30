@@ -341,7 +341,7 @@ jobs:
     # always runs here. Throw-away service container; no password, no secrets.
     name: postgres-suite
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         # PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2): the exact image used for every local PostgreSQL run so far.

@@ -228,7 +228,7 @@ total minutes, word error rate, QMS term error rate, values misrecognised and fl
 **Before a live adapter** (a benchmark pass is necessary, not sufficient):
 
 - two-admin approval of widening provider changes exists; until then the registry refuses `live` adapters (R-25). For local
-  models that approval is the connector `model` (R-168, Proposed, 2026-12-30); `live` adapters stay refused;
+  models that approval is the connector `model` (R-168, Accepted, Admin, 2026-12-30); `live` adapters stay refused;
 - `model_digest` recorded and required for the entry (R-21, R-25);
 - Ollama classified by endpoint host, not only by model name (ADR 0005);
 - cloud features off for Ollama (R-27, **proposal**, Admin to confirm);
@@ -308,7 +308,7 @@ after the run, also when the run fails; the harness never opens the application'
 2026-10-13). Its allow-list holds one entry that the harness writes for the run (the model, the digest the Admin passes,
 egress class `local`, ceiling `public`), and every call states the data class `public`. **Benchmark runs therefore bypass
 the Admin's audited allow-list** (ADR 0005, R-25): no account admin approves the entry and no audit event is written. Since
-2026-12-30 they also name the gateway's exemption from the approval of a local model (R-168, Proposed), which allows public
+2026-12-30 they also name the gateway's exemption from the approval of a local model (R-168, Accepted, Admin, 2026-12-30), which allows public
 data and a local model only. The
 egress log still records every call, and its counts are kept in `meta.json`. Before any model call the harness refuses to
 run unless `GET /api/tags` lists the model with exactly that digest (R-21). The gateway's cloud model-name rule still
