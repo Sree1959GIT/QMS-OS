@@ -2185,6 +2185,7 @@ from test_mail_sync import (  # noqa: E402,F401
     test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing,
     test_a_malformed_page_or_a_missing_message_stops_the_sync_and_keeps_nothing_of_it,
     test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come,
+    test_a_message_that_takes_too_much_work_is_refused_once_and_the_others_still_come,
     test_a_message_with_a_malformed_header_never_stops_the_mailbox,
     test_a_provider_that_stops_answering_mid_page_is_refused_and_keeps_committed_pages_only,
     test_a_refused_message_is_recorded_once_with_its_reason_and_never_stored,

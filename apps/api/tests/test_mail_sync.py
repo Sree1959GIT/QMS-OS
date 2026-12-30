@@ -21,6 +21,7 @@ R-143 (choices ADR 0011 leaves open): ``test_only_the_owner_of_an_active_scope_s
 ``test_a_message_with_a_malformed_header_never_stops_the_mailbox`` and
 ``test_no_depth_of_an_attached_mail_stops_the_mailbox`` (R-164),
 ``test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come`` (R-165, R-166),
+``test_a_message_that_takes_too_much_work_is_refused_once_and_the_others_still_come`` (R-167),
 ``test_a_key_already_recorded_in_another_folder_is_a_conflict_and_moves_nothing``,
 ``test_the_mail_provider_registry_takes_only_the_simulated_provider_and_its_faults_only_in_demo_or_test``,
 ``test_the_simulated_provider_opens_no_network_connection``, ``test_sync_bodies_carry_no_message_content``,
@@ -31,6 +32,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import socket
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
@@ -48,6 +50,7 @@ from test_mail import (
     _lift_limits,
     _mails_in_mails,
     _on_the_callers_thread,
+    _one_header_for_many_parts,
     _with_header_bytes,
     around_the_boundary,
 )
@@ -523,7 +526,8 @@ def test_a_message_with_a_malformed_header_never_stops_the_mailbox(ms, monkeypat
     assert ms.count(MailSyncMessage) == 5
 
 
-def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: range, reason: str = "parse_defect") -> None:
+def _sync_every_depth(ms, monkeypatch, build, first_refused: int, depths: Sequence[int],
+                      reason: str = "parse_defect") -> None:
     """One mailbox with a message of every one of these depths, each followed by an ordinary one."""
     deep = {f"fx-deep-{n:04}": build(n) for n in depths}
     original, log = MP.fixture_bytes, []
@@ -577,6 +581,12 @@ def test_a_message_over_a_fixed_limit_is_refused_once_and_the_others_still_come(
                           range(most - 2, most + 4), "too_large")
     else:
         _sync_every_depth(ms, monkeypatch, NESTED[case][0], 21, range(18, 24))
+
+
+def test_a_message_that_takes_too_much_work_is_refused_once_and_the_others_still_come(ms, monkeypatch):
+    """R-167: one Content-Type of about 1 KB, 4 KB and 16 KB, read again for each of 96 parts; the last two took 16 and
+    155 seconds a reading; see ``_sync_every_depth``."""
+    _sync_every_depth(ms, monkeypatch, _one_header_for_many_parts, 3_700, (1_000, 3_700, 15_500), "too_much_work")
 
 
 def _depth_that_stops_a_sync(ms, monkeypatch, sid: int, build, refused: int) -> int | None:

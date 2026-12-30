@@ -30,7 +30,8 @@ nested so deep that Python stops (``RecursionError``); a missing or repeated sin
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
 ``MAX_ALL_PARTS`` parts, everything inside attached mails counted, which stops the splitting at once (R-165); headers of
 more than ``MAX_HEADER_BYTES`` in all, or ``Content-`` headers of more than ``MAX_CONTENT_HEADER_BYTES``, those of parts
-and of attached mails counted, refused before the header that passes the limit is read (R-166); more than
+and of attached mails counted, refused before the header that passes the limit is read (R-166); more than ``MAX_WORK``
+steps of work to read it, whatever its shape (``_Work``, R-167); more than
 ``MAX_PARTS`` parts of its own or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
 
@@ -39,9 +40,12 @@ R-129): mail text is data. It imports no HTML parser and nothing that opens a co
 """
 from __future__ import annotations
 
+import encodings
 import hashlib
 import json
+import math
 import re
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -51,6 +55,8 @@ from email.headerregistry import HeaderRegistry, UnstructuredHeader
 from email.message import EmailMessage
 from email.parser import BytesParser
 from email.policy import EmailPolicy, Policy
+from types import CodeType, FrameType
+from typing import Any
 
 from ..evidence.contract import DOCX, MAIL_MAX_BYTES
 from ..retrieval.parsers import ParseRefused, docx_preflight, normalise
@@ -64,6 +70,8 @@ MAX_HEADER_BYTES = 64 * 1024                            # all headers, attached 
 MAX_CONTENT_HEADER_BYTES = 16 * 1024                    # of these, the Content- headers: the slowest to read (R-166)
 MAX_DEPTH = 4                                           # multipart levels below the top-level message
 MAX_COMMENT_DEPTH = 20                                  # comments in comments in one structured header
+MAX_WORK = 10_000_000                                   # steps of work in one reading, see ``_Work`` (R-167)
+DEFECT_WORK = 10_000                                    # what each defect the package finds costs more (R-167)
 MAX_IDS = 100                                           # message ids in one In-Reply-To or References header
 MAX_ID_CHARS = 250
 TRANSFER_ENCODINGS = ("7bit", "8bit", "quoted-printable", "base64")
@@ -78,7 +86,7 @@ PART_SINGLE_HEADERS = ("content-type", "content-transfer-encoding", "content-dis
 MESSAGE_REASONS = ("too_large", "nul_byte", "line_too_long", "non_ascii_header", "parse_defect", "missing_header",
                    "duplicate_header", "bad_message_id", "bad_address", "bad_date", "unsupported_multipart",
                    "too_many_parts", "too_deep", "unsupported_transfer_encoding", "unsupported_charset",
-                   "undecodable_text")
+                   "undecodable_text", "too_much_work")
 ATTACHMENT_REASONS = ("type_not_allowed", "name_not_allowed", "content_refused")
 SYNTHETIC_REASON = "not_synthetic"                      # refused by ``require_synthetic`` (the evidence store, R-54)
 
@@ -171,6 +179,64 @@ class ParsedMail:
         return "".join(out)
 
 
+class _TooMuchWork(BaseException):
+    """Stops a reading. Not an ``Exception``, so that no handler takes it for a fault of the message; ``_read`` turns it
+    into a refusal."""
+
+
+_DEFECT: CodeType = errors.HeaderDefect.__init__.__code__
+# Python works these out once and keeps them: a compiled pattern and a character set. What happens inside them is not
+# counted, because the first reading in a process would otherwise count more than the next one of the same message. The
+# patterns and names a message can ask for are bounded by the limits on its headers. The table for names like ``%41`` is
+# made here, before any reading.
+HeaderRegistry()("Content-Type", "text/plain; name*=us-ascii''%41")
+_KEPT: frozenset[CodeType] = frozenset({re._compile.__code__, encodings.search_function.__code__})  # type: ignore[attr-defined]
+
+
+class _Work:
+    """The work of one reading, on the thread that does it: every call and every return that Python reports to
+    ``sys.setprofile``, those of built-in functions included, and ``DEFECT_WORK`` for each defect. Steps and not
+    seconds, so a slow and a fast computer give the same answer (R-167)."""
+
+    def __init__(self) -> None:
+        self.stopped = False
+        self.limit: float = MAX_WORK
+        done = 0
+        kept: FrameType | None = None
+
+        def count(frame: FrameType, event: str, arg: Any) -> None:       # runs for every step: as little as possible
+            nonlocal done, kept
+            if kept is not None:
+                if frame is kept and event == "return":
+                    kept = None
+                return
+            done += 1
+            if event == "call":
+                code = frame.f_code
+                if code is _DEFECT:
+                    done += DEFECT_WORK
+                elif code in _KEPT:
+                    done -= 1
+                    kept = frame
+            if done > self.limit:
+                self.stopped = True
+                raise _TooMuchWork
+
+        def begin() -> None:                                # setting the counter can be a step itself, or not
+            nonlocal done
+            done = 0
+
+        self.count, self.begin = count, begin
+        self.done: Callable[[], int] = lambda: done
+
+    def check(self) -> None:
+        """Python takes the counter away once it raises, and the package has one bare ``except:`` that would swallow the
+        stop. So this is asked before each header is read and at the end."""
+        if self.stopped or sys.getprofile() is not self.count:
+            self.stopped = True
+            raise _TooMuchWork
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -184,7 +250,7 @@ def _preflight(data: bytes) -> None:
         raise MailRefused("line_too_long", f"a line is longer than {MAX_LINE_BYTES} bytes")
 
 
-def _parse_bytes(data: bytes) -> EmailMessage:
+def _parse_bytes(data: bytes, work: _Work) -> EmailMessage:
     made = headers = content_headers = 0                    # of this reading only, never of another message
 
     def new_part(policy: Policy) -> EmailMessage:           # the package calls this for every part, before it reads it
@@ -210,7 +276,8 @@ def _parse_bytes(data: bytes) -> EmailMessage:
                                                "attached mails included")
 
     try:
-        reading = _POLICY.clone(message_factory=new_part, count_header=count_header)      # type: ignore[call-arg]
+        reading = _POLICY.clone(message_factory=new_part, count_header=count_header,      # type: ignore[call-arg]
+                                check_work=work.check)
         msg = BytesParser(policy=reading).parsebytes(data)
     except MailRefused:             # one of the fixed limits, with its own reason
         raise
@@ -249,14 +316,21 @@ class _Headers(HeaderRegistry):
 
 class _Policy(EmailPolicy):
     """The package hands it every header with its folded lines as they are in the original, those of attached mails too,
-    before it reads any of it. ``_parse_bytes`` sets ``count_header`` anew for each message (R-166)."""
+    before it reads any of it (``header_source_parse``), and again each time it reads one (``header_fetch_parse``).
+    ``_parse_bytes`` sets ``count_header`` (R-166) and ``check_work`` (R-167) anew for each message."""
 
     count_header: Callable[[list[str]], None] | None = None
+    check_work: Callable[[], None] | None = None
 
     def header_source_parse(self, sourcelines: list[str]) -> tuple[str, str]:
         assert self.count_header is not None                # never read uncounted
         self.count_header(sourcelines)
         return super().header_source_parse(sourcelines)
+
+    def header_fetch_parse(self, name: str, value: str):
+        assert self.check_work is not None
+        self.check_work()
+        return super().header_fetch_parse(name, value)
 
 
 _POLICY = _Policy(raise_on_defect=True, header_factory=_Headers())
@@ -487,16 +561,27 @@ def parse(data: bytes) -> ParsedMail:
 
 def _read(data: bytes) -> ParsedMail:
     """What ``parse`` runs on the new thread. The ``RecursionError`` is turned into a refusal here and not in ``parse``:
-    there it could also be the caller's own, which says nothing about the message."""
+    there it could also be the caller's own, which says nothing about the message. The counter of the work is this
+    reading's own; what was set on the thread before is set again at the end, also after an error (R-167)."""
+    work, before = _Work(), sys.getprofile()
+    sys.setprofile(work.count)
     try:
-        return _parse_message(data)
+        work.begin()
+        parsed = _parse_message(data, work)
+        work.check()
+        return parsed
     except RecursionError:
         raise MailRefused("parse_defect", "the message nests too deep to be read: RecursionError") from None
+    finally:
+        work.limit = math.inf                               # the reading is over: no stop inside the next line
+        sys.setprofile(before)
+        if work.stopped:                                    # whatever came of it, also when the stop was swallowed
+            raise MailRefused("too_much_work", f"reading it takes more than {MAX_WORK} steps of work") from None
 
 
-def _parse_message(data: bytes) -> ParsedMail:
+def _parse_message(data: bytes, work: _Work) -> ParsedMail:
     _preflight(data)
-    msg = _parse_bytes(data)
+    msg = _parse_bytes(data, work)
     _check_headers(msg, SINGLE_HEADERS)
     for name in REQUIRED_HEADERS:
         if msg[name] is None:
