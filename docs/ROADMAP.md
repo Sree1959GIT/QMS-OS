@@ -45,7 +45,7 @@ parser (a malformed address header stopped the sync; R-164 Accepted, Admin, 2026
 20 nested comments, and each message parsed on a thread of its own, 2026-12-27) is merged as `ba55a92` (pull request #100). Fixed limits inside
 attached mails, and stored mail that can no longer be read (R-165 Accepted, Admin, 2026-12-29), are merged as `b267b56` (pull
 request #101). A limit on the size of all headers together (R-166 Accepted, Admin, 2026-12-30) is merged as `167200b` (pull
-request #102). A limit on the total work of reading one mail (R-167 Proposed, 2026-12-30) is on `fix/mail-work-limit` (pull request #103). A local demo guide is
+request #102). A limit on the total work of reading one mail (R-167 Accepted, Admin, 2026-12-30) is on `fix/mail-work-limit` (pull request #103). A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0

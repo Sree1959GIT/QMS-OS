@@ -135,8 +135,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `fix/mail-work-limit`: a fixed limit on the total work of reading one mail (**R-167 Proposed**, 2026-12-30,
-  pull request #103). It waits for the Admin.
+  progress: branch `fix/mail-work-limit`: a fixed limit on the total work of reading one mail (**R-167 Accepted**, Admin,
+  2026-12-30, via pull request #103). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -165,7 +165,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **A limit on the work of reading one mail (2026-12-30): on `fix/mail-work-limit` (pull request #103); R-167 Proposed; mode `test` and `simulated`, synthetic data only.**
+- **A limit on the work of reading one mail (2026-12-30): on `fix/mail-work-limit` (pull request #103); R-167 Accepted (Admin, 2026-12-30, via pull request #103); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` only. Reading a message may take 10,000,000 steps (calls and returns, counted on
   the reading thread), and each defect the `email` package finds costs 10,000 more; over it the message is refused with
   the new reason `too_much_work`. No dependency, route, migration or permission check.
@@ -182,14 +182,15 @@ Each item says how it was verified.
     between messages, what Python keeps counted, a stop while the counter is taken away, the counter left on the thread.
   - By hand, old and new parser side by side: 14,175 synthetic messages, 61 differences, every one of them this limit
     (counted again without a limit, each is over 10 million steps).
-  - Measured: the slowest mail found takes 22.7 seconds (accepted) and 22.5 (refused); the shapes of 155, 166 and 108 seconds are
+  - Measured (no mail found takes over 30 seconds; the search cannot rule out a slower one; 1,020 random mails, all read in
+    the end): the slowest mail found takes 22.7 seconds (accepted) and 22.5 (refused); the shapes of 155, 166 and 108 seconds are
     refused after about 0.1; an ordinary mail takes about three times as long as before (21 instead of 7 milliseconds). See R-167.
   - Local checks (2026-12-30): whole SQLite suite, 77 files: 2,693 passed, 39 skipped, 2 failed; PostgreSQL, limited to the
     mail, proposal, sync and Gmail tests: 724 passed and the same 2 failures. Both failures were in the new test of the
     count, because an older test helper put Python's character-set searches back in another order (Windows only); the
     helper was corrected, then the whole of `test_mail.py` passed (431) and both pass on PostgreSQL. ruff, mypy (167
     files), housekeeping and gitleaks on `apps/api` and `docs`: no finding. No file of the admin web changed; its tests and
-    the whole PostgreSQL suite are left to the pull request's CI.
+    the whole PostgreSQL suite ran in the pull request's CI: run 52680588118 on `11dbf23`, all ten checks `pass`.
 - **A limit on all headers of a mail together (2026-12-29): merged as `167200b` (pull request #102, 2026-12-30); R-166 Accepted (Admin, 2026-12-30, via pull request #102); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` only. All headers of a message together may hold 64 KB, and the Content- headers
   16 KB of that, those of parts and of attached mails counted; over a limit the message is refused as `too_large` before
@@ -2858,9 +2859,15 @@ Each item says how it was verified.
 - **R-166 (a limit on the size of all headers together): Accepted (Admin, 2026-12-30, via pull request #102)** as worded,
   with the order below added. It closes the open decision about very long headers (found 2026-12-28): the slow headers measured for
   R-165 are now refused before they are read.
-- **R-167 (a limit on the total work of reading one mail): Proposed (Claude Code, 2026-12-30, on the Admin's order); the
-  Admin decides.** It closes the open decision about the mails that kept the parser busy for minutes (found 2026-12-29;
+- **R-167 (a limit on the total work of reading one mail): Accepted (Admin, 2026-12-30, via pull request
+  #103)**, including its three choices, with one sentence corrected. It closes the open decision about the mails that kept the parser busy for minutes (found 2026-12-29;
   ordered 2026-12-30): both shapes and the mail of many parts are stopped by the count.
+- **To do before a mailbox with many mails, or real mails, is connected (Admin, 2026-12-30); not needed for slice 14c's
+  small test mailbox: the message list and the proposal list in pages.** Not started. The message list
+  (`api/mailbox_routes.py`, `scope_messages`) reads every stored mail of the scope again at each opening, and the proposal
+  list (`api/mail_proposal_routes.py`, `scope_proposals`) every stored mail that has a proposal: about 21 milliseconds
+  for a short mail and up to 23 seconds for a crafted one (R-167). Proposed: show them in pages, so that only the mails on
+  the page are read.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -3039,7 +3046,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    R-165 Accepted, Admin, 2026-12-29), mode `test` and `simulated`, not an exit item; results under *Verified state*.
 45. Done: pull request #102 merged (`167200b`; a limit on the size of all headers together; R-166 Accepted, Admin,
    2026-12-30), mode `test` and `simulated`, not an exit item; results under *Verified state*.
-46. **The Admin decides on R-167 and pull request #103** (`fix/mail-work-limit`; *Open decisions*). Slices 14c,
+46. **The Admin merges pull request #103** (`fix/mail-work-limit`; R-167 Accepted, Admin, 2026-12-30). Slices 14c,
    15 and 16 are not started and not claimed; no slice starts before the Admin says so.
 
 ## Binding design decisions
