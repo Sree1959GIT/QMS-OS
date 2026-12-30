@@ -48,7 +48,7 @@ request #101). A limit on the size of all headers together (R-166 Accepted, Admi
 request #102). A limit on the total work of reading one mail (R-167 Accepted, Admin, 2026-12-30) is merged as `540d294` (pull request #103).
 AI inside QMS-OS runs on local models only, and a local model needs the approval of two people before it may be used (R-168,
 Accepted, Admin, 2026-12-30): merged as `13a6658` (pull request #105). The owner of a mailbox scope can start a sync with a
-button (R-169, Proposed): on `feat/mail-sync-now`. A local demo guide is
+button (R-169, Accepted, Admin, 2026-12-30): on `feat/mail-sync-now` (pull request #106). A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0

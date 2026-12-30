@@ -145,8 +145,9 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mail-sync-now`: the button "Sync now" for the owner of a mailbox scope (**R-169 Proposed**), and
-  the decision list for the live test mailbox (`docs/SLICE-14C-DECISIONS.md`, nothing decided or built).
+  progress: branch `feat/mail-sync-now`: the button "Sync now" for the owner of a mailbox scope (**R-169 Accepted**,
+  Admin, 2026-12-30, via pull request #106), and the decision list for the live test mailbox
+  (`docs/SLICE-14C-DECISIONS.md`, Proposed, nothing decided or built). It waits for the Admin's merge.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -175,7 +176,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **"Sync now" for the owner of a mailbox scope (2026-12-30): on `feat/mail-sync-now`; R-169 Proposed; mode `simulated` and
+- **"Sync now" for the owner of a mailbox scope (2026-12-30): on `feat/mail-sync-now` (pull request #106); R-169 Accepted
+  (Admin, 2026-12-30, via pull request #106); mode `simulated` and
   `test`, synthetic data only. No live mailbox, credential or Google service was used; only Google's and Microsoft's public
   documentation was read for the decision list.** The view that "Open proposals" opens (`apps/admin-web/src/ScopeProposals.tsx`)
   shows the state of the sync and starts one on the press only. The API is unchanged; both sync routes are on the list of
@@ -186,9 +188,13 @@ Each item says how it was verified.
   - Browser test `mailToDraft.spec.ts`: the owner syncs with the button and registers the complaint; a second press adds no
     message and no proposal.
   - **Found, not changed:** a sync that finds nothing new answers `more: true` (`services/mail_sync.py`); the screen does not
-    repeat it (R-169, 4).
-  - **Found for slice 14c** (scratch test against the local fake, not committed): with Google's usage limits since 1 May 2026,
-    the first sync of 200 messages costs 16,230 units at 6,000 a minute, and in the worst case never got beyond 100 messages.
+    repeat it (R-169, 4). A second, rare case, found in review: a page that announces another page, followed by an empty one with
+    an unchanged cursor, also ends with `more: true`, and the screen then says "stopped at its limit". Both are to be corrected
+    at the start of slice 14c, each with a test.
+  - **Found for slice 14c** (scratch tests against the local fake, not committed): with Google's usage limits since 1 May 2026,
+    the first sync of 200 messages at once costs 16,230 units at 6,000 a minute, and in the worst case never got beyond 100
+    messages. In stages it works: 1 message, then 49 in one press, then 150 in three presses a minute apart. If the cursor
+    expires in between, the full listing gets stuck again when 50 of 200 are stored, but not when 100 or more are.
 - **Local models only, and the approval of a local model (2026-12-30): merged as `13a6658` (pull request #105); R-168 Accepted (Admin, 2026-12-30, via pull request #105); mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
   Built: `qms_os/connectors/model.py` (what an approval of local models may name), the connector `model` in
   `connectors/service.py` on the unchanged approval code, `connectors/gate.py::approved_model`, the check in
@@ -2915,6 +2921,8 @@ Each item says how it was verified.
 - **R-168 (AI inside QMS-OS runs on local models only, and who approves a local model): Accepted (Admin, 2026-12-30, via pull
   request #105)** as worded, including its four choices. Not decided here: the main model (Qwen 4 is intended; the bake-off
   waits until the Admin says that the testing of Founder-OS has stopped) and when a real adapter may be registered.
+- **R-169 ("Sync now" for the owner of a mailbox scope): Accepted (Admin, 2026-12-30, via pull request #106)**, with its six
+  choices. The points of `docs/SLICE-14C-DECISIONS.md` stay Proposed; the Admin decides them separately.
 - **Open points for the slice that connects a real local model (Admin, 2026-12-30); that slice is not started:**
   (a) Only the provider `ollama-local` is allowed today, and the adapter must report the model's digest (R-168, choices 1
   and 2). If the chosen model runs in another program, such as Strata, check first that this program can report one.
@@ -2924,7 +2932,8 @@ Each item says how it was verified.
   (`api/mailbox_routes.py`, `scope_messages`) reads every stored mail of the scope again at each opening, and the proposal
   list (`api/mail_proposal_routes.py`, `scope_proposals`) every stored mail that has a proposal: about 21 milliseconds
   for a short mail and up to 23 seconds for a crafted one (R-167). Proposed: show them in pages, so that only the mails on
-  the page are read.
+  the page are read. Proposed for the same later slice (2026-12-30): a pace in the Gmail adapter below Google's usage limit,
+  and a first sync that can be continued where it stopped; slice 14c works in stages instead.
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -3065,7 +3074,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
      R-entry of their own.
    - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
-     **done, pull request #99 merged (`a4c2674`, 2026-12-26; R-163 Accepted)**. Syncing a mailbox is on the screen since R-169 (Proposed). Still not on the screens: reading its messages, and the plain accept and discard of a proposal.
+     **done, pull request #99 merged (`a4c2674`, 2026-12-26; R-163 Accepted)**. Syncing a mailbox is on the screen since R-169 (Accepted). Still not on the screens: reading its messages, and the plain accept and discard of a proposal.
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.
@@ -3111,8 +3120,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    Accepted, Admin, 2026-12-30), mode `test`; results under *Verified state*. No model is
    loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped. Slices 14c, 15 and 16 are not started and not claimed; no
    slice starts before the Admin says so.
-48. **The Admin decides on R-169 and the pull request of `feat/mail-sync-now`** ("Sync now"), and later on the points in
-   `docs/SLICE-14C-DECISIONS.md`. Slice 14c waits for those decisions.
+48. **The Admin merges pull request #106** (`feat/mail-sync-now`; "Sync now"; R-169 Accepted, Admin, 2026-12-30) and decides
+   separately on the points in `docs/SLICE-14C-DECISIONS.md`, which stay Proposed. Slice 14c waits for those decisions.
 
 ## Binding design decisions
 
