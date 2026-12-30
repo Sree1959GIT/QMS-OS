@@ -44,8 +44,8 @@ committed mutation tests; R-163 Accepted, Admin, 2026-12-26) is merged as `a4c26
 parser (a malformed address header stopped the sync; R-164 Accepted, Admin, 2026-12-26, via pull request #100; with a limit of
 20 nested comments, and each message parsed on a thread of its own, 2026-12-27) is merged as `ba55a92` (pull request #100). Fixed limits inside
 attached mails, and stored mail that can no longer be read (R-165 Accepted, Admin, 2026-12-29), are merged as `b267b56` (pull
-request #101). A limit on the size of all headers together (R-166 Proposed, 2026-12-29) is on `fix/mail-header-size` (pull
-request #102). A local demo guide is
+request #101). A limit on the size of all headers together (R-166 Accepted, Admin, 2026-12-30) is on `fix/mail-header-size` (pull
+request #102). A limit on the total work of reading one mail is ordered as a separate pull request before slice 14c. A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
