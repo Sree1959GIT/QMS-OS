@@ -1,9 +1,10 @@
 // From mail to complaint to reply draft on the screens (MVP-4 clean-up slice; ADR 0011 cases M8 and M9; R-151, R-163) in
 // Chromium against the production build on one origin, synthetic only: the owner of a mailbox opens the proposals of
-// their scope, registers a complaint from one in their own words and drafts the reply, which waits under "Message
-// drafts". Refused by the server, and shown as it answers: a cancelled step-up, a proposal already decided, a reply by
-// someone who reads the complaint but not the message, and anything by a person who may not read the complaint. The mail
-// is the simulated provider's fixture mail, synced through the owner's own route (no screen offers the sync).
+// their scope, fetches the mail with "Sync now" (R-169; a second press adds nothing), registers a complaint from one
+// proposal in their own words and drafts the reply, which waits under "Message drafts". Refused by the server, and shown
+// as it answers: a cancelled step-up, a proposal already decided, a reply by someone who reads the complaint but not the
+// message, and anything by a person who may not read the complaint. The mail is the simulated provider's fixture mail;
+// the second test syncs it through the same route as set-up.
 import { expect, test } from "@playwright/test";
 
 import { done, HEX64, open, person, type Person, press, setUp, setUpOk, STEP_UP_WINDOW_MS, writes } from "./people";
@@ -19,15 +20,21 @@ type Complaint = { id: number; summary: string; detail: string; mail_proposal_id
 type Draft = { id: number; status: string; subject: string; recipients: string[]; in_reply_to: string;
   complaint_id: number; outbox: unknown };
 
-/** An active scope over the owner's mailbox (its screens: mailboxScopes.spec.ts) with the fixture mail synced. */
-async function scopeWithMail(admin: Person, owner: Person): Promise<{ scope: number; proposal: Proposal }> {
+/** An active scope over the owner's mailbox (its screens: mailboxScopes.spec.ts), nothing synced yet. */
+async function activeScope(admin: Person, owner: Person): Promise<number> {
   await fresh(admin);
   const { id } = await setUpOk<{ id: number }>(admin, "POST", "/api/v1/org/mailbox-scopes",
     { owner_id: owner.id, mailbox_ref: owner.account.email, folders: null });
   await fresh(owner);
   await setUpOk(owner, "POST", `${MINE}/${String(id)}/opt-in`, {});
-  await setUpOk(owner, "POST", `${MINE}/${String(id)}/sync`, {});
-  return { scope: id, proposal: await complaintProposal(owner, id) };
+  return id;
+}
+
+/** What is stored for the scope: the filed messages and the proposals. */
+async function stored(owner: Person, scope: number): Promise<{ messages: unknown[]; proposals: Proposal[] }> {
+  const at = `${MINE}/${String(scope)}`;
+  return { messages: await setUpOk<unknown[]>(owner, "GET", `${at}/messages`),
+    proposals: await setUpOk<Proposal[]>(owner, "GET", `${at}/proposals`) };
 }
 
 async function complaintProposal(owner: Person, scope: number): Promise<Proposal> {
@@ -49,20 +56,43 @@ async function openProposals(p: Person, scope: number) {
   await open(p, NAV, "My mailbox scopes");
   await p.page.getByRole("button", { name: `Open the proposals of mailbox scope ${String(scope)}` }).click();
   const article = p.page.getByRole("article", { name: `Mail proposals of mailbox scope ${String(scope)}` });
-  await expect(article.getByRole("table", { name: "Mail proposal list" })).toBeVisible();
+  await expect(article.getByRole("button", { name: "Sync now" })).toBeEnabled();
   return article;
 }
 
-test("a mail proposal becomes a complaint and its reply a draft, on the screens; a cancelled step-up changes nothing; "
-  + "nobody else can reply", async ({ browser, request }) => {
+test("the owner syncs their mailbox with the button; a mail proposal becomes a complaint and its reply a draft, on the "
+  + "screens; a cancelled step-up changes nothing; nobody else can reply", async ({ browser, request }) => {
   test.setTimeout(240_000);
   const admin = await person(browser, request, "VIEWER");
   const owner = await person(browser, request, "VIEWER");
-  const { scope, proposal } = await scopeWithMail(admin, owner);
+  const scope = await activeScope(admin, owner);
   const { page } = owner;
 
-  // the proposals: the short quote, no subject, sender or other words of the message; no plain accept or discard
+  // opening fetches nothing; the owner's press fetches the mail once, without a step-up, and shows the proposals
+  const opened = owner.requests.length;
   const article = await openProposals(owner, scope);
+  await expect(article.getByText("No proposal in this scope.")).toBeVisible();
+  await expect(article).toContainText("The mail provider answers. Mode: simulated (invented mail, no real mailbox).");
+  await expect(article).toContainText("Nothing has been fetched yet.");
+  expect(writes(owner, opened)).toEqual([]);
+  const [sync, asked] = [article.getByRole("button", { name: "Sync now" }), owner.stepUps];
+  const syncRequest = { path: `${MINE}/${String(scope)}/sync`, body: {} };
+  expect(await press(owner, sync, article.getByRole("status").filter({ hasText: /^Sync finished/ })))
+    .toEqual([syncRequest]);
+  await expect(article.getByRole("status")).toHaveText(/^Sync finished\. Stored: 9; already there: 1; refused: 0; /);
+  await expect(article.getByRole("table", { name: "Mail proposal list" })).toBeVisible();
+  const first = await stored(owner, scope);
+  expect([first.messages.length > 0, first.proposals.length > 0]).toEqual([true, true]);
+
+  // a second press adds no message and no proposal
+  await expect(sync).toBeEnabled();
+  expect(await press(owner, sync, article.getByRole("status").filter({ hasText: "nothing new" })))
+    .toEqual([syncRequest]);
+  expect(await stored(owner, scope)).toEqual(first);
+  expect(owner.stepUps).toBe(asked);
+  const proposal = await complaintProposal(owner, scope);
+
+  // the proposals: the short quote, no subject, sender or other words of the message; no plain accept or discard
   await expect(article.getByRole("row").filter({ hasText: QUOTE })).toContainText(proposal.sha256);
   for (const text of ["buyer.a@", "Delivery date for order", "Original Message"]) {
     await expect(article).not.toContainText(text);
@@ -166,7 +196,9 @@ test("a proposal decided meanwhile is refused by the server, and nothing is regi
   test.setTimeout(180_000);
   const admin = await person(browser, request, "VIEWER");
   const owner = await person(browser, request, "VIEWER");
-  const { scope, proposal } = await scopeWithMail(admin, owner);
+  const scope = await activeScope(admin, owner);
+  await setUpOk(owner, "POST", `${MINE}/${String(scope)}/sync`, {});
+  const proposal = await complaintProposal(owner, scope);
   const article = await openProposals(owner, scope);
   await article.getByRole("button", { name: `Write a complaint from mail proposal ${String(proposal.id)}` }).click();
   const form = article.getByRole("form", { name: `Register a complaint from mail proposal ${String(proposal.id)}` });

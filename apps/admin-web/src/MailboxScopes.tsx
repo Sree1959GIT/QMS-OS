@@ -3,7 +3,7 @@
 // /api/v1/mailbox-scopes). A scope reads nothing until both have acted; the server decides every step, the owner's
 // opt-in needs a fresh step-up, and revoking and withdrawing are final. The owner opens the
 // proposals of an active scope (ScopeProposals.tsx, R-163), whose short quotes are the only mail text on any screen: no
-// message, subject or sender is shown (R-152). These routes keep the reason code of a refusal out of their answers
+// message, subject or sender is shown (R-152). That view also offers "Sync now" (R-169). These routes keep the reason code of a refusal out of their answers
 // (R-142), so a 403 stays generic here (R-72); any other refusal is shown with the server's own words.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 

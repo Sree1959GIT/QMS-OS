@@ -2,7 +2,7 @@
 // proposals of an active scope and registers a complaint from a complaint proposal still to be decided, in their own
 // words. Shown is only what the proposals route returns; the form starts empty; the plain accept and discard are not
 // offered; every refusal shown is the server's and nothing is loaded again after one. No request outside the screens'
-// list (testApi.ts) is made.
+// list (testApi.ts) is made. "Sync now" (R-169): only the press starts a sync, once; counts only, no mail text.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ import { type Call, ok, posts, refusal, type Reply, session, STALE, stubApi, unl
 
 const MINE = "/api/v1/mailbox-scopes";
 const LIST = `${MINE}/2/proposals`;
+const SYNC = `${MINE}/2/sync`;
 const REGISTER = "/api/v1/complaints/from-mail-proposal";
 const QUOTE = "18 December 2026 is three days late for us.";
 const SHA = "a".repeat(64);
@@ -28,9 +29,19 @@ const MIXED = [proposal(11), proposal(12, { kind: "commitment", value: "ships", 
   proposal(13, DECIDED), proposal(14, { status: "discarded" }), proposal(15, { quote: null }),
   proposal(16, { sha256: "b".repeat(64), readable: false, quote: null }), proposal(17)];
 
+const FETCHED = { kind: "delta", committed_at: "2026-12-01T09:04:00+00:00", seen: 10, stored: 8, already_present: 1,
+  refused: 1, conflicts: 0, out_of_scope: 0 };
+const state = (over: object = {}) => ({ integration_mode: "simulated", state: "ok", scope_id: 2, cursor: "held",
+  mail_provider: { status: "up", provider_id: "sim-mail", provider_version: "fixture-mailbox/1",
+    integration_mode: "simulated" }, evidence_store: { status: "configured" }, effects: [], batches: 4,
+  messages_stored: 8, messages_refused: 1, last_batch: FETCHED, ...over });
+const synced = (over: object = {}) => ({ scope_id: 2, provider_id: "sim-mail", integration_mode: "simulated", batches: 4,
+  kinds: ["delta"], seen: 10, stored: 8, already_present: 1, refused: 1, conflicts: 0, out_of_scope: 0, proposals: 7,
+  reconciled: false, more: false, ...over });
+
 let calls: Call[] = [];
 function stub(replies: Record<string, Reply[]> = {}) {
-  calls = stubApi({ [`GET ${MINE}`]: ok(SCOPES), [`GET ${LIST}`]: ok(MIXED), ...replies });
+  calls = stubApi({ [`GET ${MINE}`]: ok(SCOPES), [`GET ${LIST}`]: ok(MIXED), [`GET ${SYNC}`]: ok(state()), ...replies });
 }
 
 afterEach(() => {
@@ -70,7 +81,7 @@ describe("the proposals of a scope", () => {
     expect(calls.map((c) => c.path)).toEqual([MINE]);
     await openProposals();
     await screen.findByRole("table", { name: "Mail proposal list" });
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET ${MINE}`, `GET ${LIST}`]);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET ${MINE}`, `GET ${LIST}`, `GET ${SYNC}`]);
   });
 
   it("show what the route returns, and offer only a complaint proposal still to be decided", async () => {
@@ -87,7 +98,7 @@ describe("the proposals of a scope", () => {
     expect(rows[5]?.slice(0, 6)).toEqual(["16", "complaint", "late", "not readable", "Inbox", "b".repeat(64)]);
     expect(rows[6]?.[3]).toBe(QUOTE);                                         // the ones after it are still shown
     expect(within(article).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent))
-      .toEqual(["Read again", "Write a complaint from mail proposal 11",      // no plain accept, no discard
+      .toEqual(["Sync now", "Read again", "Write a complaint from mail proposal 11",      // no plain accept, no discard
         "Write a complaint from mail proposal 15", "Write a complaint from mail proposal 16",
         "Write a complaint from mail proposal 17"]);
     expect(within(article).queryByRole("form")).toBeNull();
@@ -111,6 +122,122 @@ describe("the proposals of a scope", () => {
     fireEvent.click(screen.getByRole("button", { name: "Withdraw from mailbox scope 2" }));
     await waitFor(() => expect(screen.queryByRole("article")).toBeNull());
   });
+});
+
+describe("syncing the mailbox", () => {
+  const button = (article: HTMLElement) => within(article).findByRole<HTMLButtonElement>("button", { name: "Sync now" });
+  const part = (article: HTMLElement) => within(article).getByRole("region", { name: "Mail sync" });
+  const reads = (path: string) => calls.filter((c) => c.method === "GET" && c.path === path).length;
+  const COUNTS = "Stored: 8; already there: 1; refused: 1; outside the scope: 0; in another folder than before: 0; "
+    + "new proposals: 7.";
+
+  for (const [label, over, shown] of [
+    ["simulated and up", {}, ["The mail provider answers. Mode: simulated (invented mail, no real mailbox).",
+      "Last fetch that brought something: 2026-12-01T09:04:00+00:00. Messages of this mailbox stored: 8; refused and "
+      + "not stored: 1."]],
+    ["test and without an approval", { mail_provider: { status: "not_approved", integration_mode: "test" } },
+      ["The connection to this mailbox has no approval in use, so nothing is fetched. Mode: test (a stand-in on this "
+      + "computer, no real mailbox)."]],
+    ["down", { mail_provider: { status: "down", integration_mode: "simulated" } },
+      ["The mail provider does not answer. Mode: simulated"]],
+    ["without a provider, which has no mode", { mail_provider: { status: "not_configured" } },
+      ["No mail provider is set up.Nothing has"]],
+    ["without an evidence store", { evidence_store: { status: "not_configured" } },
+      ["No evidence store is set up, so nothing can be stored."]],
+    ["never fetched", {}, ["Nothing has been fetched yet. Messages of this mailbox stored: 0; refused and not stored: "
+      + "0."]],
+    ["in a state or mode this screen does not know, as the server names it",
+      { mail_provider: { status: "resting", integration_mode: "live" } }, ["Mail provider: resting. Mode: live."]],
+  ] as const) {
+    it(`shows the state in plain words: ${label}; opening the view sends no POST`, async () => {
+      const fresh = label.startsWith("never") || label.startsWith("without a provider")
+        ? { last_batch: null, messages_stored: 0, messages_refused: 0 } : {};
+      stub({ [`GET ${SYNC}`]: ok(state({ ...over, ...fresh })) });
+      render(<MyMailboxScopes />);
+      const article = await openProposals();
+      expect((await button(article)).disabled).toBe(false);
+      for (const text of shown) expect(part(article).textContent).toContain(text);
+      expect(posts(calls)).toEqual([]);
+    });
+  }
+
+  it("is not offered before an active scope is opened, nor when the server gives no state", async () => {
+    stub({ [`GET ${SYNC}`]: refusal(404, "mailbox scope not found") });
+    render(<MyMailboxScopes />);
+    await screen.findByRole("table", { name: "My mailbox scope list" });               // all four states are listed
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    const article = await openProposals();
+    expect((await within(part(article)).findByRole("alert")).textContent).toBe("Error 404: Not available.");
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+  });
+
+  it("sends one request for a double press, says that it runs, then shows its counts and loads the proposals again",
+    async () => {
+      stub({ [`GET ${LIST}`]: [{ status: 200, body: [] }, { status: 200, body: MIXED }],
+        [`GET ${SYNC}`]: [{ status: 200, body: state({ last_batch: null, messages_stored: 0, messages_refused: 0 }) },
+          { status: 200, body: state() }], [`POST ${SYNC}`]: ok(synced()) });
+      const answer = globalThis.fetch;
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((r) => { release = r; });
+      vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
+        const reply = await answer(path, init);
+        if (init.method === "POST") await held;
+        return reply;
+      });
+      render(<MyMailboxScopes />);
+      const article = await openProposals();
+      const press = await button(article);
+      fireEvent.click(press);
+      fireEvent.click(press);
+      expect(press.disabled).toBe(true);
+      expect(within(article).getByRole("status").textContent).toContain("Syncing: new mail is being fetched.");
+      expect([reads(LIST), reads(SYNC)]).toEqual([1, 1]);
+      release();
+      await waitFor(() => expect(within(article).getByRole("status").textContent).toBe(`Sync finished. ${COUNTS}`));
+      await waitFor(() => expect(press.disabled).toBe(false));
+      expect(posts(calls)).toEqual([{ method: "POST", path: SYNC, body: {}, csrf: null }]);
+      expect(within(article).getByRole("table", { name: "Mail proposal list" })).toBeTruthy();
+      expect(part(article).textContent).toContain("Messages of this mailbox stored: 8; refused and not stored: 1.");
+      expect([reads(LIST), reads(SYNC)]).toEqual([2, 2]);
+    });
+
+  for (const [label, body, shown] of [
+    ["nothing new, though the server also answers more", { batches: 0, kinds: [], seen: 0, stored: 0, already_present: 0,
+      refused: 0, proposals: 0, more: true }, "Sync finished: nothing new."],
+    ["that it stopped at its limit", { batches: 100, more: true },
+      `Sync stopped at its limit before the end; not everything was read. ${COUNTS}`],
+  ] as const) {
+    it(`says ${label}`, async () => {
+      stub({ [`POST ${SYNC}`]: ok(synced(body)) });
+      render(<MyMailboxScopes />);
+      const article = await openProposals();
+      fireEvent.click(await button(article));
+      await waitFor(() => expect(within(article).getByRole("status").textContent).toBe(shown));
+      expect(posts(calls)).toHaveLength(1);
+    });
+  }
+
+  for (const [status, detail, shown] of [
+    [404, "mailbox scope not found", "Error 404: Not available."],
+    [409, "another sync of this mailbox scope committed first; nothing of this page is kept",
+      "Error 409: another sync of this mailbox scope committed first; nothing of this page is kept"],
+    [502, "the mail provider gave a malformed page", "Error 502: the mail provider gave a malformed page"],
+    [503, "the mail provider is unavailable; nothing was synced",
+      "Error 503: the mail provider is unavailable; nothing was synced"],
+  ] as const) {
+    it(`shows a ${String(status)} as the other screens do, and loads and tries nothing again`, async () => {
+      stub({ [`POST ${SYNC}`]: refusal(status, detail) });
+      render(<MyMailboxScopes />);
+      const article = await openProposals();
+      fireEvent.click(await button(article));
+      expect((await within(part(article)).findByRole("alert")).textContent).toBe(shown);
+      await waitFor(() => expect(within(article).queryByRole("status")).toBeNull());
+      expect((await button(article)).disabled).toBe(false);
+      expect(within(article).getByRole("table", { name: "Mail proposal list" })).toBeTruthy();       // still there
+      expect(posts(calls)).toHaveLength(1);
+      expect([reads(LIST), reads(SYNC)]).toEqual([1, 1]);
+    });
+  }
 });
 
 describe("registering a complaint from a proposal", () => {

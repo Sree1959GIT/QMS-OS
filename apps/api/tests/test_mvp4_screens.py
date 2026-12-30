@@ -1,5 +1,5 @@
 """The admin web's MVP-4 screens against the API (MVP-4 slices 12, 13b and 14a and the clean-up slice; ADR 0011 (m);
-R-138 A, R-152, R-158, R-160, R-163). Synthetic only.
+R-138 A, R-152, R-158, R-160, R-163, R-169). Synthetic only.
 
 The screens for message drafts, complaints, CAPAs and mailbox scopes call existing routes and decide nothing. What
 they may send, and when a complaint or CAPA action is offered, is data in ``apps/admin-web/src/mvp4Screens.json``; the
@@ -7,11 +7,11 @@ component tests (``drafts.test.tsx``, ``workItems.test.tsx``, ``mailboxScopes.te
 ``complaintReply.test.tsx``, ``structure.test.tsx``) and the browser tests check that no screen sends anything else.
 Here that file is checked against the API itself:
 
-- every request on the list is a route of the application, and every write but the owner's withdrawal (R-142) needs a
-  fresh step-up from a signed-in person;
+- every request on the list is a route of the application, and every write but the owner's withdrawal (R-142) and the
+  owner's sync (R-143, R-169) needs a fresh step-up from a signed-in person;
 - what the screens leave out is not on the list: registering a complaint by hand, writing a draft that answers no
   complaint or revising one, reading a scope's messages (R-152), and accepting or discarding a mail proposal on its own
-  or syncing a mailbox (R-163). Slice 11's two actions are on it since the clean-up slice;
+  (R-163). Slice 11's two actions are on it since the clean-up slice, and the owner's sync since R-169;
 - the states an action is offered from and the fields it takes are the API's own tables (``complaints/states.py``,
   ``complaints/service.py``), for both kinds, so the screens cannot drift from them;
 - each refusal code the screens show as refused is one the API makes public, and every code the complaint, CAPA and
@@ -40,7 +40,7 @@ NEW_SOURCES = ("Drafts.tsx", "WorkItems.tsx", "MailboxScopes.tsx", "digestForm.t
                "ComplaintReply.tsx")
 LEFT_OUT = ("POST /api/v1/complaints", "POST /api/v1/message-drafts",
             "POST /api/v1/message-drafts/{id}/revise", "GET /api/v1/mailbox-scopes/{id}/messages",
-            "GET /api/v1/mailbox-scopes/{id}/messages/{id}", "POST /api/v1/mailbox-scopes/{id}/sync",
+            "GET /api/v1/mailbox-scopes/{id}/messages/{id}",
             "POST /api/v1/mailbox-scopes/{id}/proposals/{id}/accept",
             "POST /api/v1/mailbox-scopes/{id}/proposals/{id}/discard")
 MAIL_JOURNEY = {"POST /api/v1/complaints/from-mail-proposal", "POST /api/v1/complaints/{id}/reply-drafts"}   # R-151
@@ -57,12 +57,12 @@ def _depends_on(dependant, wanted) -> bool:
 
 def test_every_request_the_screens_may_send_is_an_existing_route(api):
     routes = _routes(api)
-    assert len(LISTED) == len(set(LISTED)) == 65
+    assert len(LISTED) == len(set(LISTED)) == 67
     assert [r for r in LISTED if r not in routes] == []
     writes = [r for r in LISTED if not r.startswith("GET ")]
     without_step_up = [r for r in writes
                        if not _depends_on(routes[r].dependant, (step_up_user, org_admin, account_admin))]
-    assert without_step_up == ["POST /api/v1/mailbox-scopes/{id}/opt-out"]
+    assert without_step_up == ["POST /api/v1/mailbox-scopes/{id}/opt-out", "POST /api/v1/mailbox-scopes/{id}/sync"]
 
 
 def test_what_the_screens_leave_out_exists_in_the_api_but_not_on_them(api):
