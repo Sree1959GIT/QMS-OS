@@ -3047,7 +3047,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    - Screens to register a complaint and to write or revise a message draft: not on the screens (R-152); they need an
      R-entry of their own.
    - Screens for slice 11's two actions, accepting a mail proposal into a complaint and drafting a complaint's reply:
-     **done, pull request #99 merged (`a4c2674`, 2026-12-26; R-163 Accepted)**. Still not on the screens: syncing a mailbox, reading its messages, and the plain accept and discard of a proposal.
+     **done, pull request #99 merged (`a4c2674`, 2026-12-26; R-163 Accepted)**. Syncing a mailbox is on the screen since R-169 (Proposed). Still not on the screens: reading its messages, and the plain accept and discard of a proposal.
    - The new lists have no paging and no search.
    - The demo data has no complaint, message draft or mailbox scope, so these screens are empty in `demo` mode.
    - Two moderate `semver` advisories (GHSA-rfgr-cjwv-66j6), in development tools only and below CI's `high` limit.

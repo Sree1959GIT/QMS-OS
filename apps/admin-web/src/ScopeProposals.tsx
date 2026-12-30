@@ -6,6 +6,9 @@
 // subject or sender"; R-163). The person writes the summary and the
 // detail themselves: the form starts empty and copies no mail text. The plain accept and discard are not offered here.
 // A stored message the parser refuses now has no quote; its proposals say "not readable" (R-165).
+// "Sync now" (R-169) fetches new mail through the owner's own routes (GET and POST /api/v1/mailbox-scopes/{id}/sync,
+// R-143: no step-up). Only this press starts a sync; opening the view reads the state only. It shows counts, never a
+// subject, sender or text.
 // The server decides every request; after a refusal nothing is loaded again by itself and what was typed stays.
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -21,6 +24,32 @@ const FROM_MAIL = "/api/v1/complaints/from-mail-proposal";
 export type MailProposal = { id: number; sha256: string; rules: string; parser: string; kind: string;
   span: [number, number]; value: string; status: string; decided_by_id: number | null; decided_at: string | null;
   created_at: string; folder: string; readable: boolean; quote: string | null };
+
+type SyncState = { mail_provider: { status: string; integration_mode?: string }; evidence_store: { status: string };
+  messages_stored: number; messages_refused: number; last_batch: { committed_at: string } | null };
+type Synced = { batches: number; stored: number; already_present: number; refused: number; conflicts: number;
+  out_of_scope: number; proposals: number; more: boolean };
+
+const PROVIDER: Record<string, string> = {
+  up: "The mail provider answers.",
+  down: "The mail provider does not answer.",
+  not_configured: "No mail provider is set up.",
+  not_approved: "The connection to this mailbox has no approval in use, so nothing is fetched.",
+};
+const MODE: Record<string, string> = {
+  simulated: "simulated (invented mail, no real mailbox)",
+  test: "test (a stand-in on this computer, no real mailbox)",
+};
+
+/** What one sync did, in counts. A sync that found nothing new also answers `more`, though no limit stopped it: only
+ * one that read something can have stopped at the limit. */
+function outcome(d: Synced): string {
+  if (d.batches === 0) return "Sync finished: nothing new.";
+  return `${d.more ? "Sync stopped at its limit before the end; not everything was read." : "Sync finished."} `
+    + `Stored: ${String(d.stored)}; already there: ${String(d.already_present)}; refused: ${String(d.refused)}; `
+    + `outside the scope: ${String(d.out_of_scope)}; in another folder than before: ${String(d.conflicts)}; `
+    + `new proposals: ${String(d.proposals)}.`;
+}
 
 const canBecomeComplaint = (p: MailProposal) => p.kind === "complaint" && p.status === "proposed";
 
@@ -55,20 +84,54 @@ function ComplaintForm({ scopeId, proposalId, busy, act, onDone }: { scopeId: nu
   );
 }
 
+function SyncStatus({ state }: { state: SyncState }) {
+  const { status, integration_mode: mode } = state.mail_provider;
+  return (
+    <>
+      <p>{PROVIDER[status] ?? `Mail provider: ${status}.`}{mode !== undefined && ` Mode: ${MODE[mode] ?? mode}.`}
+        {state.evidence_store.status !== "configured" && " No evidence store is set up, so nothing can be stored."}</p>
+      <p>{state.last_batch === null ? "Nothing has been fetched yet."
+        : `Last fetch that brought something: ${state.last_batch.committed_at}.`}
+        {` Messages of this mailbox stored: ${String(state.messages_stored)}; refused and not stored: ${
+          String(state.messages_refused)}.`}</p>
+    </>
+  );
+}
+
 export function ScopeProposals({ scopeId }: { scopeId: number }) {
   const load = useCallback(() => get<MailProposal[]>(`${SCOPES}/${String(scopeId)}/proposals`), [scopeId]);
   const { rows, error, busy, reload, act } = useRows(load);
+  const path = `${SCOPES}/${String(scopeId)}/sync`;
+  const sync = useRows(useCallback(() => get<SyncState>(path), [path]));
+  const readState = sync.reload;
   const [chosen, setChosen] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void reload(); void readState(); }, [reload, readState]);
   const title = `Mail proposals of mailbox scope ${String(scopeId)}`;
   const open = rows?.find((p) => p.id === chosen && canBecomeComplaint(p));
+
+  async function syncNow() {
+    setMessage("Syncing: new mail is being fetched. This can take a while.");
+    if (!await sync.act(async () => {
+      const done = await post<Synced>(path, {});
+      await reload();
+      setMessage(outcome(done));
+    })) {
+      setMessage(null);
+    }
+  }
   return (
     <article aria-label={title}>
       <h3>{title}</h3>
       <p>What fixed rules found in your mail, each with the words it was found in. A proposal changes nothing until you
         decide.</p>
-      <button type="button" disabled={busy} onClick={() => { setMessage(null); void reload(); }}>Read again</button>
+      <section aria-label="Mail sync">
+        {sync.rows && <SyncStatus state={sync.rows} />}
+        {sync.rows && <button type="button" disabled={sync.busy} onClick={() => void syncNow()}>Sync now</button>}
+        <ErrorMessage error={sync.error} />
+      </section>
+      <button type="button" disabled={busy || sync.busy}
+        onClick={() => { setMessage(null); void reload(); void readState(); }}>Read again</button>
       <ErrorMessage error={error} />
       <Done message={message} />
       {rows && rows.length === 0 && <p>No proposal in this scope.</p>}
