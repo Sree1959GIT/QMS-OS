@@ -830,7 +830,7 @@ def test_the_sync_can_ask_for_an_approval_but_can_give_none():
     assert {n for n in names if n.startswith("qms_os.connectors")} == {"qms_os.connectors", "qms_os.connectors.gate"}
     tree = ast.parse((API / "qms_os" / "connectors" / "gate.py").read_text(encoding="utf-8"))
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 1 for a in n.names}
-    assert imported == {"MAIL", "usable"}
+    assert imported == {"MAIL", "MODEL", "usable"}          # two names of connectors and one question (R-168)
     assert MS.gate is gate
 
 

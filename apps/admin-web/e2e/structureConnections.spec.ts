@@ -2,7 +2,8 @@
 // R-160), in the browser against the production build, three signed-in people. The IT admin proposes for a position of
 // their own; the holder above finds it under "Waiting for me" and approves the exact digest; the IT admin puts it into
 // use; when the approver's position loses the power, it pauses, and the person whose power is given back approves it
-// again. Provider gmail in mode test, with synthetic names: nothing is fetched. Runs after structure.spec.ts on the same server.
+// again. Provider gmail in mode test, with synthetic names: nothing is fetched. Then the same for two local AI models
+// (R-168), which nobody loads or calls. Runs after structure.spec.ts on the same server.
 import { expect, test } from "@playwright/test";
 
 import { done, HEX64, open, person, type Person, press, reload, setUp, setUpOk } from "./people";
@@ -111,6 +112,36 @@ test("a technical connection is approved up the reporting line, put into use, pa
   await connectors.getByRole("button", { name: "Refresh" }).click();
   await expect(connectors.getByRole("article", { name: "mail version 2" })).toContainText("Not needed (fixture)");
   await press(it, one.getByRole("button", { name: "Revoke" }), connectors.getByRole("status"));
+  await expect(one).toContainText("revoked");
+
+  // local AI models: proposed on the same screen, shown in full with every digest, approved and put into use
+  const [address, small, large] = ["http://127.0.0.1:11439", `sha256:${"a1".repeat(32)}`, `sha256:${"b2".repeat(32)}`];
+  await connectors.getByLabel("Kind of connection").selectOption({ label: "Local AI models" });
+  await expect(connectors.getByRole("article")).toHaveCount(0);
+  await form.getByLabel("Address on this computer").fill(address);
+  await form.getByRole("button", { name: "Add another model" }).click();
+  for (const [n, name, itsDigest, level] of [["1", "fixture-model:1b", small, "internal"],
+    ["2", "fixture-model:cloud", large, "public"]] as const) {
+    const group = form.getByRole("group", { name: `Model ${n}` });
+    await group.getByLabel("Exact name").fill(name);
+    await group.getByLabel("Digest, sha256: and 64 characters").fill(itsDigest);
+    await group.getByLabel("Most sensitive data it may be given").selectOption(level);
+  }
+  await form.getByRole("button", { name: "Propose" }).click();
+  await expect(connectors.getByRole("alert")).toContainText("must not be that of a cloud model");
+  await form.getByRole("group", { name: "Model 2" }).getByLabel("Exact name").fill("fixture-other:2b");
+  await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("status"));
+  const models = connectors.getByRole("article", { name: "model version 1" });
+  for (const text of [address, "fixture-model:1b", small, "fixture-other:2b", large])
+    await expect(models).toContainText(text);
+  await waiting.getByRole("button", { name: "Refresh" }).click();
+  const theirs = waiting.getByRole("article", { name: "model version 1" });
+  await expect(theirs.getByRole("row", { name: `fixture-other:2b ${large} public` })).toBeVisible();
+  await press(above, theirs.getByRole("button", { name: "Approve" }), waiting.getByRole("status"));
+  await connectors.getByRole("button", { name: "Refresh" }).click();
+  await press(it, models.getByRole("button", { name: "Put into use" }), connectors.getByRole("status"));
+  await expect(models).toContainText("approved and in use");
+  await connectors.getByLabel("Kind of connection").selectOption({ label: "Mailbox" });
   await expect(one).toContainText("revoked");
   await done(it, above);
   await boss.close();

@@ -2263,6 +2263,41 @@ from test_memory import (  # noqa: E402,F401
     test_the_store_is_handed_only_bank_ids_the_server_derived,
 )
 
+# The approval a local AI model needs (R-168): the DB-backed tests on PostgreSQL, the kept mutations of the checks
+# included.
+from test_model_approval import (  # noqa: E402,F401
+    lm,
+    test_a_configuration_with_anything_else_is_refused_and_no_value_is_repeated,
+    test_a_gateway_without_an_approval_check_refuses,
+    test_a_local_model_answers_only_after_it_was_proposed_approved_and_put_into_use,
+    test_a_mail_approval_never_opens_a_model_nor_the_other_way_round,
+    test_a_model_configuration_has_exactly_its_fields_and_an_unknown_one_is_not_echoed,
+    test_a_newer_version_ends_the_one_in_use_until_it_is_put_into_use,
+    test_a_paused_model_is_refused_until_the_holder_approves_it_again,
+    test_a_proposal_nobody_decided_lapses_and_opens_nothing,
+    test_a_revoked_model_is_refused_at_once,
+    test_a_simulated_provider_needs_no_approval,
+    test_a_stored_configuration_that_was_changed_opens_nothing,
+    test_an_adapter_that_cannot_name_its_digest_is_refused_and_its_error_is_not_kept,
+    test_an_approval_that_changes_while_the_adapter_answers_is_noticed_before_anything_is_sent,
+    test_an_approval_that_lapsed_cannot_be_used,
+    test_another_model_digest_or_endpoint_is_refused,
+    test_another_provider_mode_or_egress_class_is_refused,
+    test_every_action_on_a_model_needs_a_fresh_step_up_and_the_right_person,
+    test_mutation_a_check_that_is_missing_is_caught,
+    test_mutation_an_approval_that_is_not_read_again_is_caught,
+    test_one_to_eight_models_whose_order_does_not_matter,
+    test_own_approval_a_wrong_digest_and_the_quality_manager_are_refused,
+    test_the_allow_list_still_applies_and_must_carry_the_same_digest,
+    test_the_application_asks_for_the_approval_and_registers_simulated_providers_only,
+    test_the_approval_and_a_call_open_no_connection,
+    test_the_digest_of_one_connector_is_not_that_of_the_other,
+    test_the_exemption_covers_public_data_and_a_local_model_only,
+    test_the_registry_refuses_live_adapters_and_cloud_adapters_that_are_not_simulated,
+    test_the_stricter_of_the_two_data_class_limits_wins,
+    used,
+)
+
 # The review and approve actions on the admin web's record screens (MVP-3 slice 8; R-112 B, R-123): the same tests on
 # PostgreSQL (the six step-up routes, the public refusal reasons, the 404 of an unreadable record).
 from test_record_actions import (  # noqa: E402,F401

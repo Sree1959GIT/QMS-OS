@@ -8,7 +8,8 @@ a temporary SQLite database, created for the run and deleted after it; the appli
 the Admin passed (R-21), egress class ``local`` and the ceiling ``public`` (the prompts are synthetic). Benchmark
 runs therefore bypass the Admin's audited allow-list; the counts of the run's egress-log rows by provider, model,
 egress class and outcome are kept in ``meta.json``, and every aggregate row names the provider, model and egress
-class.
+class. The temporary database has no organisation either, so nobody there can approve a model: the harness names the
+gateway's explicit exemption for that, which allows public data and a local model only (R-168).
 
 Before any model call the harness reads the server version (``GET /api/version``) and the model list (``GET
 /api/tags``) and refuses to run unless the model is listed with exactly the digest the Admin passed. After each cell
@@ -42,7 +43,7 @@ from sqlalchemy import select
 from qms_os.db import create_all, make_engine, make_sessionmaker
 from qms_os.models import ModelEgressLog, ProviderAllowEntry
 from qms_os.providers.contract import DataClass, EgressClass
-from qms_os.providers.gateway import CallContext, ProviderCallFailed, ProviderGateway
+from qms_os.providers.gateway import BENCHMARK_EXEMPTION, CallContext, ProviderCallFailed, ProviderGateway
 from qms_os.providers.registry import ProviderRegistry
 
 from .ollama_adapter import OllamaBenchProvider, http_exchange, loopback_endpoint
@@ -315,7 +316,7 @@ class Harness:
                                      egress_class=EgressClass.LOCAL.value, max_data_class=DataClass.PUBLIC.value))
             s.commit()
         provider = OllamaBenchProvider(PROVIDER_ID, self.endpoint, self.timeout)
-        return ProviderGateway(ProviderRegistry([provider]), sessions), engine
+        return ProviderGateway(ProviderRegistry([provider]), sessions, BENCHMARK_EXEMPTION), engine
 
     def run(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         pre = self.preflight()

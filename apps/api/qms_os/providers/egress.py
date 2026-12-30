@@ -13,6 +13,10 @@ from .contract import EgressClass, ProviderSpec
 
 OLLAMA = "ollama"
 
+# The providers an approval of local models may name, each with its adapter family, which decides the rule for model
+# names (R-168). An adapter needs code, so its name is added here with it.
+LOCAL_PROVIDERS = {"ollama-local": OLLAMA}
+
 
 def is_cloud_model_name(model: str) -> bool:
     return "cloud" in model.casefold()

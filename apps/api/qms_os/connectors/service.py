@@ -1,12 +1,13 @@
 """Approval of a connector's exact configuration, up the reporting line (MVP-4 slices 13 and 14a; ADR 0011 (e), ADR 0012
-(2) and (3); R-153, R-155, R-156, R-160). Mode ``test``; synthetic only.
+(2) and (3); R-153, R-155, R-156, R-160, R-168). Mode ``test``; synthetic only.
 
-**What is approved.** One version of the configuration of one connector: the provider, the mode, the mailbox, the
-scopes, the egress hosts and the name of the secret, never its value. The only connector is ``mail``; its provider is
-the synthetic ``sim-mail`` or ``gmail`` (R-157, R-161: against a local fake), its only mode ``test``, its mailbox and
-hosts are under a reserved ``.example`` domain and its only scope is the provider's read-only one. The **digest** is
-the SHA-256 of the canonical JSON (sorted keys, NFC, as R-59) of the connector, the version and every one of those
-fields; any change gives another digest.
+**What is approved.** One version of the configuration of one connector. ``mail``: the provider, the mode, the mailbox,
+the scopes, the egress hosts and the name of the secret, never its value. Its provider is the synthetic ``sim-mail`` or
+``gmail`` (R-157, R-161: against a local fake), its only mode ``test``, its mailbox and hosts are under a reserved
+``.example`` domain and its only scope is the provider's read-only one. ``model`` (R-168): the local AI models that may
+be used, each with its digest and data class (``model.py``). The **digest** is the SHA-256 of the canonical JSON (sorted
+keys, NFC, as R-59) of the connector, the version and every field; any change gives another digest. Everything below is
+the same for both, and an approval of one is none of the other.
 
 **Who decides.** The IT admin, an account admin who holds a position that may propose technical connections, proposes a
 version. The positions above that may approve them are its route, nearest first, fixed with their limits, the working
@@ -39,6 +40,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -55,11 +57,11 @@ from ..structure import service as ST
 from ..timeutil import utcnow
 from ..workflow.digest import _normalise, dumps
 from . import authority as A
+from . import model as M
 from .authority import APPROVED, ENTITY, PROPOSED, REJECTED, REVOKED, SUPERSEDED
 
 RECORD_SCHEMA = "connector-config/1"
-MAIL = "mail"
-CONNECTORS = (MAIL,)
+MAIL, MODEL = "mail", "model"
 MODE = "test"
 FIELDS = frozenset({"provider", "mode", "mailbox", "scopes", "egress_hosts", "secret_ref"})
 MAX_HOSTS, HOST_LIMIT, MAILBOX_LIMIT = 5, 253, 200
@@ -74,8 +76,9 @@ SECRET_REF_RE = re.compile(r"(?:[a-z]{2,12}-){1,3}secret")
 
 # ---------- the configuration ----------
 
-def _configuration(value) -> dict:
-    """The canonical configuration, or a refusal that names the rule and never the value (nor an unknown key)."""
+def _mail(value) -> dict:
+    """The canonical configuration of ``mail``, or a refusal that names the rule and never the value (nor an unknown
+    key)."""
     if not isinstance(value, dict) or set(value) != FIELDS:
         raise RuleViolation("configuration must have exactly these fields: " + ", ".join(sorted(FIELDS)))
     provider = value["provider"]
@@ -103,6 +106,10 @@ def _configuration(value) -> dict:
                             "12 lower-case letters joined by hyphens, then -secret")
     return {"provider": provider, "mode": MODE, "mailbox": mailbox, "scopes": [scope],
             "egress_hosts": sorted(hosts), "secret_ref": ref}
+
+
+CONFIGURATIONS: dict[str, Callable[[Any], dict]] = {MAIL: _mail, MODEL: M.configuration}
+CONNECTORS = tuple(CONFIGURATIONS)
 
 
 def _digest(connector: str, version: int, configuration: dict) -> str:
@@ -298,7 +305,7 @@ def propose(s: Session, actor: Any, connector: str, *, position_id: Any, expecte
     stale = refuse(409, "another version was proposed since you read them: read them again", "stale_version")
     if type(expected_version) is not int or expected_version != current:
         raise stale
-    config = _configuration(configuration)
+    config = CONFIGURATIONS[connector](configuration)
     org, at = A.Org(s), utcnow()
     if org.out(admin.id) == "quality_role":
         raise refuse(403, "the Quality Manager neither proposes nor approves a technical connection", "quality_role")

@@ -2,7 +2,8 @@
 
 A provider adapter declares who operates the endpoint (its egress class) and whether it is simulated, a test double
 or a live integration. Callers never use an adapter directly: every call goes through ``gateway.ProviderGateway``,
-which applies the allow-list, the cloud switch and the data-class ceiling and writes the egress log.
+which applies the allow-list, the cloud switch and the data-class ceiling and writes the egress log. For an adapter that
+is not simulated it also asks for the approval of the local model in use at that moment (R-168).
 """
 from __future__ import annotations
 
@@ -53,6 +54,14 @@ class ProviderSpec:
     family: str                      # adapter family, e.g. "ollama"; decides model-name rules (egress.py)
     base_egress: EgressClass
     integration_mode: IntegrationMode
+    endpoint: str | None = None      # exactly where an adapter that is not simulated connects to (R-168)
+
+
+@dataclass(frozen=True)
+class ApprovedModel:
+    """What the approval in use allows for one model (R-168; ``connectors/gate.py``)."""
+    digest: str
+    max_data_class: DataClass
 
 
 @dataclass(frozen=True)
@@ -70,3 +79,10 @@ class ModelProvider(Protocol):
     spec: ProviderSpec
 
     def generate(self, request: ModelRequest) -> ModelResult: ...
+
+
+class LocalModelProvider(ModelProvider, Protocol):
+    """An adapter that is not simulated also says which digest its endpoint has for a model now, or None (R-168). The
+    question carries no content. An adapter that cannot answer it is refused by the gateway."""
+
+    def model_digest(self, model: str) -> str | None: ...

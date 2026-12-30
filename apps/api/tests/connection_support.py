@@ -41,10 +41,14 @@ ACCOUNTS = (IT, CHIEF, TOP, BELOW, MA, IT2, ORG, OTHER, OTHER2)
 START = datetime(2026, 3, 2, 10, 30, tzinfo=UTC)                    # a Monday, 11:30 in the time zone used here
 ZONE = "Europe/Paris"
 LIMITS = {"step_limit_days": 3, "use_limit_days": 7, "working_week": "1111100", "time_zone": ZONE}
-ADMIN_BASE = "/api/v1/admin/connectors/mail"
+ADMIN = "/api/v1/admin/connectors"
+ADMIN_BASE = f"{ADMIN}/mail"
 BASE = "/api/v1/connections"
 CONFIG = {"provider": "sim-mail", "mode": "test", "mailbox": "intake@fixture-org.example", "scopes": ["mail-read"],
           "egress_hosts": ["imap.fixture-mail.example"], "secret_ref": "test-mail-secret"}
+MODELS = {"provider": "ollama-local", "mode": "test", "endpoint": "http://127.0.0.1:11439", "models": [
+    {"name": "fixture-model:1b", "digest": "sha256:" + "a1" * 32, "max_data_class": "internal"}]}      # R-168
+CONFIGS = {"mail": CONFIG, "model": MODELS}
 CLOCKED = ("qms_os.timeutil", "qms_os.structure.service", "qms_os.structure.operator", "qms_os.structure.cli",
            "qms_os.connectors.service", "qms_os.connectors.authority", "qms_superadmin.access_segregation")
 
@@ -100,9 +104,10 @@ def set_up(s, positions=None, limits: dict | None = None, *, accounts=ACCOUNTS, 
 
 
 class Connections:
-    """The API as the people of the structure use it, and short ways to change who may do what."""
+    """The API as the people of the structure use it, for one connector, and short ways to change who may do what."""
 
-    def __init__(self, api, engine, now: Now):
+    def __init__(self, api, engine, now: Now, connector: str = "mail"):
+        self.connector, self.admin = connector, f"{ADMIN}/{connector}"
         self.api, self.engine, self.now, self.users = api, engine, now, api.users
         self.db = make_sessionmaker(engine)
 
@@ -124,19 +129,20 @@ class Connections:
     # ----- the IT admin -----
 
     def overview(self, who: str = IT) -> dict:
-        r = self.api.as_(who).get(ADMIN_BASE)
+        r = self.api.as_(who).get(self.admin)
         assert r.status_code == 200, r.text
         return r.json()
 
     def latest(self) -> int:
         with self.db() as s:
-            return max((v.version for v in s.scalars(select(ConnectorVersion))), default=0)
+            return max((v.version for v in s.scalars(select(ConnectorVersion)
+                        .where(ConnectorVersion.connector == self.connector))), default=0)
 
     def try_propose(self, who: str = IT, position: str | int = "i", expected: int | None = None, **changes):
-        return self.api.as_(who).post(f"{ADMIN_BASE}/versions", {
+        return self.api.as_(who).post(f"{self.admin}/versions", {
             "position_id": self.pos(position) if isinstance(position, str) else position,
             "expected_version": self.latest() if expected is None else expected,
-            "configuration": {**CONFIG, **changes}})
+            "configuration": {**CONFIGS[self.connector], **changes}})
 
     def propose(self, who: str = IT, position: str = "i", **changes) -> dict:
         r = self.try_propose(who, position, **changes)
@@ -144,10 +150,10 @@ class Connections:
         return r.json()
 
     def activate(self, v: dict, who: str = IT, **body):
-        return self.api.as_(who).post(f"{ADMIN_BASE}/versions/{v['version']}/activate", {"digest": v["digest"], **body})
+        return self.api.as_(who).post(f"{self.admin}/versions/{v['version']}/activate", {"digest": v["digest"], **body})
 
     def revoke(self, v: dict, who: str = IT):
-        return self.api.as_(who).post(f"{ADMIN_BASE}/versions/{v['version']}/revoke")
+        return self.api.as_(who).post(f"{self.admin}/versions/{v['version']}/revoke")
 
     # ----- approvers -----
 
@@ -155,7 +161,7 @@ class Connections:
         if what != "revoke":
             body = {"digest": v["digest"], **({"reason": "Not needed now (fixture)"} if what == "reject" else {}),
                     **body}
-        return self.api.as_(who).post(f"{BASE}/mail/versions/{v['version']}/{what}", body)
+        return self.api.as_(who).post(f"{BASE}/{self.connector}/versions/{v['version']}/{what}", body)
 
     def done(self, what: str, v: dict, who: str = CHIEF) -> dict:
         r = self.act(what, v, who)
@@ -189,7 +195,7 @@ class Connections:
     def usable(self) -> int | None:
         from qms_os.connectors import service as CS
         with self.db() as s:
-            v = CS.usable(s, "mail")
+            v = CS.usable(s, self.connector)
             return v.version if v is not None else None
 
     def record(self) -> int:
