@@ -661,7 +661,7 @@ def _listed_all(ms) -> list[MailProposal]:
         return list(s.scalars(select(MailProposal).order_by(MailProposal.id)))
 
 
-# ---------- a stored original the parser refuses now (R-165) ----------
+# ---------- a stored original the parser refuses now (R-165 to R-167) ----------
 # A new version of the parser, or of Python, may refuse what was stored before. The owner still gets everything else.
 
 NOT_READABLE = {"detail": "this stored message is not readable: the mail parser refuses it; its original is unchanged"}
@@ -672,11 +672,13 @@ OVER_A_LIMIT = {                                            # the limit: a messa
     "MAX_HEADER_BYTES": lambda: _with_header_bytes("all headers", "headers inside an attached mail", 65537),
     "MAX_CONTENT_HEADER_BYTES": lambda: _with_header_bytes("Content- headers", "headers inside an attached mail",
                                                            16385),
+    "MAX_WORK": lambda: ALL_PARTS["multiparts nested inside an attached mail"](90),
 }
+LESS_WORK = 200_000                                         # what MAX_WORK is lowered to: over 10 million takes seconds
 
 
 def _with_one_not_readable(ms, monkeypatch, limit: str) -> tuple[int, str, dict[str, dict], list[dict]]:
-    """A synced mailbox of three messages with proposals, the middle one just over ``limit``: stored while the limit was
+    """A synced mailbox of three messages with proposals, the middle one over ``limit``: stored while the limit was
     higher, refused since. Returns the scope, that message's SHA-256, and the messages (by SHA-256) and proposals as
     they were listed before."""
     raw = OVER_A_LIMIT[limit]().replace(b"\r\n\r\nBody\r\n", b"\r\n\r\nThe delivery is late.\r\n", 1)
@@ -691,6 +693,8 @@ def _with_one_not_readable(ms, monkeypatch, limit: str) -> tuple[int, str, dict[
         assert (body["stored"], body["refused"]) == (3, 0)
         messages = {m["sha256"]: m for m in ms.as_(OWNER).get(f"{MINE}/{sid}/messages").json()}
         proposals = _listed(ms, sid)
+    if limit == "MAX_WORK":
+        monkeypatch.setattr(P, limit, LESS_WORK)
     assert len(messages) == 3 and all(m["readable"] is True and m["subject"] is not None and m["sender"] and m["date"]
                                       for m in messages.values())
     assert all(p["readable"] is True and p["quote"] for p in proposals)
