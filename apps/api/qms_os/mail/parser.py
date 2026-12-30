@@ -25,10 +25,13 @@ What refuses the whole message before anything is stored (``MailRefused``, ``MES
 ``MAIL_MAX_BYTES``; a NUL byte; a line over 998 bytes; a non-ASCII byte in any header; any defect the ``email``
 package reports (including a missing multipart boundary and bad base64) and any error it raises while reading a header
 (R-164: on some malformed headers it fails instead of reporting a defect); comments nested deeper than
-``MAX_COMMENT_DEPTH`` in a structured header; anything nested so deep that Python stops (``RecursionError``, for
-example mails attached inside each other); a missing or repeated single header; a
+``MAX_COMMENT_DEPTH`` in a structured header, those the package reads in an attached mail included (R-165); anything
+nested so deep that Python stops (``RecursionError``); a missing or repeated single header; a
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
-``MAX_PARTS`` parts or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
+``MAX_ALL_PARTS`` parts, everything inside attached mails counted, which stops the splitting at once (R-165); headers of
+more than ``MAX_HEADER_BYTES`` in all, or ``Content-`` headers of more than ``MAX_CONTENT_HEADER_BYTES``, those of parts
+and of attached mails counted, refused before the header that passes the limit is read (R-166); more than
+``MAX_PARTS`` parts of its own or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
 
 Nothing in this module grants, approves, releases, signs or sends anything, or calls anything that could (R-108,
@@ -40,12 +43,14 @@ import hashlib
 import json
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC
-from email import errors, policy
+from email import errors
 from email.headerregistry import HeaderRegistry, UnstructuredHeader
 from email.message import EmailMessage
 from email.parser import BytesParser
+from email.policy import EmailPolicy, Policy
 
 from ..evidence.contract import DOCX, MAIL_MAX_BYTES
 from ..retrieval.parsers import ParseRefused, docx_preflight, normalise
@@ -53,7 +58,10 @@ from ..retrieval.parsers import ParseRefused, docx_preflight, normalise
 PARSER_VERSION = "mail-parse/1"
 QUOTE_RULES = "quote/1"
 MAX_LINE_BYTES = 998                                    # RFC 5322, section 2.1.1
-MAX_PARTS = 50
+MAX_PARTS = 50                                          # of the message itself; an attached mail is one of them
+MAX_ALL_PARTS = 100                                     # everything the package splits, attached mails included (R-165)
+MAX_HEADER_BYTES = 64 * 1024                            # all headers, attached mails included (R-166)
+MAX_CONTENT_HEADER_BYTES = 16 * 1024                    # of these, the Content- headers: the slowest to read (R-166)
 MAX_DEPTH = 4                                           # multipart levels below the top-level message
 MAX_COMMENT_DEPTH = 20                                  # comments in comments in one structured header
 MAX_IDS = 100                                           # message ids in one In-Reply-To or References header
@@ -74,7 +82,6 @@ MESSAGE_REASONS = ("too_large", "nul_byte", "line_too_long", "non_ascii_header",
 ATTACHMENT_REASONS = ("type_not_allowed", "name_not_allowed", "content_refused")
 SYNTHETIC_REASON = "not_synthetic"                      # refused by ``require_synthetic`` (the evidence store, R-54)
 
-_POLICY = policy.default.clone(raise_on_defect=True)
 # The headers the ``email`` package does not read as unstructured text, fixed when this module loads. It reads a comment
 # in a comment by calling itself, and the limit refuses such a header before it is read (R-164). Newer Python
 # versions read the last two as structured as well; named here, they are limited on every version.
@@ -178,8 +185,35 @@ def _preflight(data: bytes) -> None:
 
 
 def _parse_bytes(data: bytes) -> EmailMessage:
+    made = headers = content_headers = 0                    # of this reading only, never of another message
+
+    def new_part(policy: Policy) -> EmailMessage:           # the package calls this for every part, before it reads it
+        nonlocal made
+        made += 1
+        if made > MAX_ALL_PARTS:
+            raise MailRefused("too_many_parts", f"a message may have at most {MAX_ALL_PARTS} parts, those inside "
+                                                "attached mails included")
+        return EmailMessage(policy=policy)
+
+    def count_header(lines: list[str]) -> None:             # every header, as it is in the original, before it is read
+        nonlocal headers, content_headers
+        size = sum(len(line) for line in lines)             # one character for each byte, line ends included
+        headers += size
+        if headers > MAX_HEADER_BYTES:
+            raise MailRefused("too_large", f"the headers of a message may hold at most {MAX_HEADER_BYTES} bytes in "
+                                           "all, those of its parts and attached mails included")
+        if lines[0].lower().startswith("content-"):
+            content_headers += size
+            if content_headers > MAX_CONTENT_HEADER_BYTES:
+                raise MailRefused("too_large", "the Content- headers of a message may hold at most "
+                                               f"{MAX_CONTENT_HEADER_BYTES} bytes in all, those of its parts and "
+                                               "attached mails included")
+
     try:
-        msg = BytesParser(policy=_POLICY).parsebytes(data)
+        reading = _POLICY.clone(message_factory=new_part, count_header=count_header)      # type: ignore[call-arg]
+        msg = BytesParser(policy=reading).parsebytes(data)
+    except MailRefused:             # one of the fixed limits, with its own reason
+        raise
     except Exception as e:          # it already reads the Content-Type header here (R-164)
         raise MailRefused("parse_defect", f"the message has a defect: {type(e).__name__}") from None
     assert isinstance(msg, EmailMessage)
@@ -199,6 +233,35 @@ def _comment_depth(raw: str) -> int:
     return deepest
 
 
+def _check_comments(name: str, raw: str) -> None:
+    if name.lower() in _STRUCTURED and _comment_depth(raw) > MAX_COMMENT_DEPTH:
+        raise MailRefused("parse_defect", f"the {name} header nests comments deeper than {MAX_COMMENT_DEPTH}")
+
+
+class _Headers(HeaderRegistry):
+    """What the package calls to read any header. It also reads some of an attached mail, which ``_check_headers`` never
+    sees, so the limit on nested comments stands here too (R-165)."""
+
+    def __call__(self, name: str, value: str):
+        _check_comments(name, value)
+        return super().__call__(name, value)
+
+
+class _Policy(EmailPolicy):
+    """The package hands it every header with its folded lines as they are in the original, those of attached mails too,
+    before it reads any of it. ``_parse_bytes`` sets ``count_header`` anew for each message (R-166)."""
+
+    count_header: Callable[[list[str]], None] | None = None
+
+    def header_source_parse(self, sourcelines: list[str]) -> tuple[str, str]:
+        assert self.count_header is not None                # never read uncounted
+        self.count_header(sourcelines)
+        return super().header_source_parse(sourcelines)
+
+
+_POLICY = _Policy(raise_on_defect=True, header_factory=_Headers())
+
+
 def _check_headers(part: EmailMessage, single: tuple[str, ...]) -> None:
     for name, raw in part.raw_items():
         if not (name + raw).isascii():
@@ -208,8 +271,7 @@ def _check_headers(part: EmailMessage, single: tuple[str, ...]) -> None:
         if names.count(name) > 1:
             raise MailRefused("duplicate_header", f"the {name} header appears more than once")
     for name, raw in part.raw_items():
-        if name.lower() in _STRUCTURED and _comment_depth(raw) > MAX_COMMENT_DEPTH:
-            raise MailRefused("parse_defect", f"the {name} header nests comments deeper than {MAX_COMMENT_DEPTH}")
+        _check_comments(name, raw)
     try:                            # Message-ID is checked by ``_ids`` instead: the same rule on every Python version
         defects = [d for name, value in part.items() if name.lower() != "message-id"
                    for d in getattr(value, "defects", ())]

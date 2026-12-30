@@ -29,20 +29,25 @@ and_everyone_else_gets_the_404_of_a_missing_scope``, ``test_an_agent_reads_its_p
 and_never_decides``, ``test_a_scope_limited_to_folders_shows_only_the_proposals_of_its_folders``,
 ``test_the_owner_accepts_or_discards_once_and_nothing_else_changes``, ``test_a_scope_that_is_no_longer_active_reads_
 and_decides_nothing``, ``test_the_proposal_routes_are_the_planned_set``.
+R-165 (a stored original the parser refuses now): ``test_a_stored_message_the_parser_refuses_now_is_shown_as_not_
+readable_among_the_others``.
 """
 from __future__ import annotations
 
 import base64
 import dataclasses
+import hashlib
 import importlib
 import inspect
 import re
+import sys
 from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
 from sqlalchemy import func, insert, select
 from sqlalchemy.exc import IntegrityError
+from test_mail import ALL_PARTS, _with_header_bytes
 from test_mail_sync import (
     API,
     FORBIDDEN_QMS,
@@ -56,6 +61,8 @@ from test_mail_sync import (
     make_ms,
 )
 
+from qms_os.api import mail_proposal_routes as PROPOSAL_ROUTES
+from qms_os.api import mailbox_routes as MAILBOX_ROUTES
 from qms_os.db import Base
 from qms_os.mail import facts as FX
 from qms_os.mail import fixtures as F
@@ -306,7 +313,8 @@ def test_each_proposal_cites_its_original_and_a_span_of_its_new_text(ms):
         assert (p["rules"], p["parser"], p["status"], p["decided_by_id"]) == (FX.RULES, P.PARSER_VERSION,
                                                                                "proposed", None)
         assert set(p) == {"id", "sha256", "rules", "parser", "kind", "span", "value", "status", "decided_by_id",
-                          "decided_at", "created_at", "folder", "quote"}
+                          "decided_at", "created_at", "folder", "readable", "quote"}
+        assert p["readable"] is True
     with ms.session() as s:
         for p in s.scalars(select(MailProposal)):
             obj = s.get(EvidenceObject, p.sha256)
@@ -651,6 +659,97 @@ def test_a_scope_limited_to_folders_shows_only_the_proposals_of_its_folders(ms):
 def _listed_all(ms) -> list[MailProposal]:
     with ms.session() as s:
         return list(s.scalars(select(MailProposal).order_by(MailProposal.id)))
+
+
+# ---------- a stored original the parser refuses now (R-165) ----------
+# A new version of the parser, or of Python, may refuse what was stored before. The owner still gets everything else.
+
+NOT_READABLE = {"detail": "this stored message is not readable: the mail parser refuses it; its original is unchanged"}
+
+
+OVER_A_LIMIT = {                                            # the limit: a message just over it
+    "MAX_ALL_PARTS": lambda: ALL_PARTS["side by side in an attached mail"](101),
+    "MAX_HEADER_BYTES": lambda: _with_header_bytes("all headers", "headers inside an attached mail", 65537),
+    "MAX_CONTENT_HEADER_BYTES": lambda: _with_header_bytes("Content- headers", "headers inside an attached mail",
+                                                           16385),
+}
+
+
+def _with_one_not_readable(ms, monkeypatch, limit: str) -> tuple[int, str, dict[str, dict], list[dict]]:
+    """A synced mailbox of three messages with proposals, the middle one just over ``limit``: stored while the limit was
+    higher, refused since. Returns the scope, that message's SHA-256, and the messages (by SHA-256) and proposals as
+    they were listed before."""
+    raw = OVER_A_LIMIT[limit]().replace(b"\r\n\r\nBody\r\n", b"\r\n\r\nThe delivery is late.\r\n", 1)
+    original = MP.fixture_bytes
+    changes = tuple(MP.Change(m, "r1", "Inbox") for m in ("fx-msg-0001", "fx-old-0001", "fx-msg-0002"))
+    with monkeypatch.context() as m:
+        m.setattr(P, limit, getattr(P, limit) + 1)
+        m.setattr(MP, "fixture_bytes", lambda i, r: raw if i == "fx-old-0001" else original(i, r))
+        ms.use(MP.SimulatedMailProvider(changes=changes))
+        sid = ms.activate()
+        body = _full(ms, sid)
+        assert (body["stored"], body["refused"]) == (3, 0)
+        messages = {m["sha256"]: m for m in ms.as_(OWNER).get(f"{MINE}/{sid}/messages").json()}
+        proposals = _listed(ms, sid)
+    assert len(messages) == 3 and all(m["readable"] is True and m["subject"] is not None and m["sender"] and m["date"]
+                                      for m in messages.values())
+    assert all(p["readable"] is True and p["quote"] for p in proposals)
+    return sid, hashlib.sha256(raw).hexdigest(), messages, proposals
+
+
+@pytest.mark.parametrize("limit", list(OVER_A_LIMIT))
+def test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch, limit):
+    sid, old, messages_before, proposals_before = _with_one_not_readable(ms, monkeypatch, limit)
+    owner, messages = ms.as_(OWNER), f"{MINE}/{sid}/messages"
+    r = owner.get(messages)
+    assert r.status_code == 200, r.text
+    nothing = {"readable": False, "date": None, "subject": None, "sender": None}
+    rows = {m["sha256"]: m for m in r.json()}
+    assert rows[old]["readable"] is False
+    assert rows == {**messages_before, old: {**messages_before[old], **nothing}}
+    r = owner.get(f"{messages}/{old}")
+    assert (r.status_code, r.json()) == (422, NOT_READABLE)
+    assert all(owner.get(f"{messages}/{sha}").json()["message"]["original_sha256"] == sha for sha in messages_before
+               if sha != old)
+    assert _listed(ms, sid) == [{**p, "readable": False, "quote": None} if p["sha256"] == old else p
+                                for p in proposals_before]
+    assert [(p["kind"], p["value"]) for p in proposals_before if p["sha256"] == old] == [("complaint", "late")]
+    assert {p["sha256"] for p in proposals_before} > {old}
+    # who may read is decided first, as before: for anybody else it is the 404 of a missing message or scope
+    for who, path in (("viewer", f"{messages}/{old}"), ("ma", f"{messages}/{old}"), ("ma", messages),
+                      ("ma", f"{MINE}/{sid}/{PROPOSALS}"), (OWNER, f"{messages}/{'0' * 64}")):
+        assert ms.as_(who).get(path).status_code == 404
+    with ms.session() as s:                                 # nothing was changed or taken away by reading
+        assert s.get(EvidenceObject, old) is not None and ms.store.read(old)
+
+
+@pytest.mark.parametrize("module, route", [(MAILBOX_ROUTES, "scope_messages"), (MAILBOX_ROUTES, "scope_message"),
+                                           (PROPOSAL_ROUTES, "scope_proposals")])
+def test_mutation_a_stored_message_that_is_refused_taking_the_others_away_is_caught(ms, monkeypatch, module, route):
+    """Each route on its own as it was before: the refusal of one message is a server error."""
+    kept, refused_in = MAILBOX_ROUTES.read_stored, []
+
+    def as_before(data: bytes):
+        if sys._getframe(1).f_code.co_name != route:
+            return kept(data)
+        try:
+            return P.parse(data)
+        except P.MailRefused:
+            refused_in.append(route)
+            raise
+    monkeypatch.setattr(module, "read_stored", as_before)
+    with pytest.raises(P.MailRefused, match="at most 100 parts"):
+        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch,
+                                                                                               "MAX_ALL_PARTS")
+    assert refused_in == [route]
+
+
+def test_mutation_a_message_that_is_not_readable_marked_as_readable_is_caught(ms, monkeypatch):
+    row = MAILBOX_ROUTES.message_row
+    monkeypatch.setattr(MAILBOX_ROUTES, "message_row", lambda *a: {**row(*a), "readable": True})
+    with pytest.raises(AssertionError, match="assert True is False"):
+        test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_the_others(ms, monkeypatch,
+                                                                                               "MAX_ALL_PARTS")
 
 
 def test_the_owner_accepts_or_discards_once_and_nothing_else_changes(ms):
