@@ -1,7 +1,12 @@
-"""The only way to call a model provider (R-17 to R-19): checks, then the egress log, then the call.
+"""The only way to call a model provider (R-17 to R-19, R-168): checks, then the egress log, then the call.
 
 Order of checks: known provider, well-formed provider id and model name, a stated data class, the cloud switch,
 the allow-list entry (present, enabled, same egress class as the adapter says), the entry's data-class ceiling.
+Then, for every adapter that is not simulated, the approval of the local model in use at that moment (R-168): it must
+name exactly this provider, mode, endpoint and model, allow the data class, and carry the digest that the allow-list
+entry carries and that the adapter reports. The adapter is asked for the digest only once the approval allows the model,
+and the approval is read again after its answer. Both the allow-list and the approval must allow a call, so the stricter
+limit wins. A gateway that was given no approval check refuses every such call.
 Every decision writes ``model_egress_log`` rows in their own committed transaction, so a rollback of the caller's
 request cannot erase them. No prompt, response or provider error text reaches the log, an exception message or a
 Python log record.
@@ -13,6 +18,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -20,7 +26,16 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ..models import ModelEgressLog, ProviderAllowEntry, ProviderEgressSetting
 from ..services.common import ServiceError
-from .contract import DataClass, EgressClass, IntegrationMode, ModelRequest, permits
+from .contract import (
+    ApprovedModel,
+    DataClass,
+    EgressClass,
+    IntegrationMode,
+    ModelProvider,
+    ModelRequest,
+    ProviderSpec,
+    permits,
+)
 from .egress import cloud_by_name, effective_egress
 from .registry import ProviderRegistry
 
@@ -34,10 +49,30 @@ REASONS = {
     "entry_disabled": "the allow-list entry is disabled",
     "egress_mismatch": "the allow-list entry's egress class no longer matches the adapter",
     "data_class_forbidden": "the data class is above the allow-list entry's ceiling",
+    "no_approval_check": "this gateway cannot ask for the approval that a provider which is not simulated needs",
+    "connection_not_in_use": "no approval of local models is in use",
+    "connection_differs": "the approval in use does not name this provider, mode, endpoint and model",
+    "approval_data_class": "the data class is above what the approval allows for this model",
+    "allowlist_digest_differs": "the allow-list entry does not carry the approved digest",
+    "digest_differs": "the provider does not report the approved digest for this model",
+    "exemption_limits": "without an approval the benchmark may send public data to a local model only",
     "provider_error": "the provider call failed",
 }
 # identifiers only: no spaces, so free text (a prompt) cannot pass as a model name into the log
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]*")
+
+
+# Says what the approval in use allows for a model, or the reason why it does not (``connectors/gate.approved_model``).
+ApprovalCheck = Callable[[Session, ProviderSpec, str], ApprovedModel | str]
+
+
+class BenchmarkExemption:
+    """The benchmark harness runs on a temporary database without an organisation, so nobody there can approve. It names
+    this exemption instead: public data and a local model only. Nothing but ``qms_bench`` may use it
+    (tests/test_model_approval.py)."""
+
+
+BENCHMARK_EXEMPTION = BenchmarkExemption()
 
 
 class ProviderRefused(ServiceError):
@@ -93,20 +128,54 @@ def _data_class(value: object) -> DataClass | None:
         return None
 
 
+def _reported_digest(provider: ModelProvider, model: str) -> str | None:
+    """The digest the adapter says its endpoint has for this model; None if it cannot say."""
+    ask = getattr(provider, "model_digest", None)
+    try:
+        return ask(model) if ask is not None else None
+    except Exception:                              # an endpoint that is down: refused, and its message is not kept
+        return None
+
+
 def cloud_enabled(s: Session) -> bool:
     row = s.get(ProviderEgressSetting, 1)
     return bool(row and row.third_party_cloud_enabled)
 
 
 class ProviderGateway:
-    def __init__(self, registry: ProviderRegistry, sessions: sessionmaker):
-        self.registry, self._sessions = registry, sessions
+    def __init__(self, registry: ProviderRegistry, sessions: sessionmaker,
+                 approval: ApprovalCheck | BenchmarkExemption | None = None):
+        self.registry, self._sessions, self._approval = registry, sessions, approval
 
     def _log(self, ctx: CallContext, request_id: str, outcome: str, **cols) -> None:
         with self._sessions() as s:
             s.add(ModelEgressLog(request_id=request_id, outcome=outcome, actor_id=ctx.actor_id,
                                  actor_kind=ctx.actor_kind, channel=ctx.channel, **cols))
             s.commit()
+
+    def _approval_refusal(self, provider: ModelProvider, model: str, data_class: DataClass, egress: EgressClass,
+                          entry_digest: str | None) -> str | None:
+        """Why an adapter that is not simulated may not be given this now, or None when it may (R-168)."""
+        check, spec = self._approval, provider.spec
+        if isinstance(check, BenchmarkExemption):
+            return None if data_class is DataClass.PUBLIC and egress is EgressClass.LOCAL else "exemption_limits"
+        if check is None:
+            return "no_approval_check"
+        with self._sessions() as s:
+            approved = check(s, spec, model)
+        if isinstance(approved, str):
+            return approved
+        if not permits(approved.max_data_class, data_class):
+            return "approval_data_class"
+        if entry_digest != approved.digest:
+            return "allowlist_digest_differs"
+        if _reported_digest(provider, model) != approved.digest:
+            return "digest_differs"
+        with self._sessions() as s:                # the answer took time: the approval must still be the same
+            still = check(s, spec, model)
+        if isinstance(still, str):
+            return still
+        return None if still == approved else "connection_differs"
 
     def call(self, *, provider_id: str, model: str, data_class: DataClass | str | None, prompt: str,
              ctx: CallContext) -> GatewayResult:
@@ -142,6 +211,10 @@ class ProviderGateway:
             raise refuse("egress_mismatch")
         if not permits(DataClass(entry.max_data_class), dc):
             raise refuse("data_class_forbidden")
+        if provider.spec.integration_mode is not IntegrationMode.SIMULATED:
+            reason = self._approval_refusal(provider, mdl, dc, egress, entry.model_digest)
+            if reason is not None:
+                raise refuse(reason)
 
         self._log(ctx, request_id, "dispatched", **cols)          # before any data leaves
         try:

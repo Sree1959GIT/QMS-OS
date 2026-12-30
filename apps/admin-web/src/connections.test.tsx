@@ -1,4 +1,4 @@
-// The screens for technical connections (MVP-4 slice 14a; ADR 0012 (2), (3); R-160): whose turn it is on the
+// The screens for technical connections (MVP-4 slice 14a; ADR 0012 (2), (3); R-160, for local AI models R-168): whose turn it is on the
 // organisation's clock, the exact configuration and digest a person decides on, and what each action sends. Refusals
 // are shown with the server's code; every request is on the screens' list; no action is offered that the state rules
 // out.
@@ -153,6 +153,108 @@ describe("connectors", () => {
       render(<Connectors />);
       expect((await card(1)).queryAllByRole("button").map((b) => b.textContent)).toEqual(buttons);
     });
+});
+
+describe("local AI models", () => {
+  const MODEL_ADMIN = "/api/v1/admin/connectors/model";
+  const model = (name: string, letter: string, max_data_class = "internal") =>
+    ({ name, digest: `sha256:${letter.repeat(64)}`, max_data_class });
+  const ONE = model("fixture-model:1b", "a");
+  const TWO = model("fixture-other:2b", "b", "public");
+  const MODELS: Version = { ...VERSION, connector: "model", version: 1, configuration: { provider: "ollama-local",
+    mode: "test", endpoint: "http://127.0.0.1:11439", models: [ONE, TWO] } };
+  const open = async (overview: object = {}, more: Record<string, Reply[]> = {}): Promise<Call[]> => {
+    const calls = admin({}, { [`GET ${MODEL_ADMIN}`]: ok({ ...OVERVIEW, connector: "model", latest_version: 1,
+      approved_version: null, versions: [MODELS], ...overview }), ...more });
+    render(<Connectors />);
+    await card(2);
+    type(screen.getByLabelText("Kind of connection"), "model");
+    await screen.findByText(/^Local models only\. No model may be used without an approval in use\./);
+    return calls;
+  };
+  const shown = async () => within(await screen.findByRole("article", { name: "model version 1" }));
+  const rows = (c: ReturnType<typeof within>) => within(c.getByRole("table", { name: "Models" })).getAllByRole("row")
+    .slice(1).map((r) => [...r.children].map((d) => d.textContent));
+  const form = async () => within(await screen.findByRole("form", { name: "Propose a connection" }));
+  const fill = (f: ReturnType<typeof within>, n: number, m: typeof ONE) => {
+    const g = within(f.getByRole("group", { name: `Model ${String(n)}` }));
+    type(g.getByLabelText("Exact name"), m.name);
+    type(g.getByLabelText(/^Digest/), m.digest);
+    type(g.getByLabelText("Most sensitive data it may be given"), m.max_data_class);
+  };
+
+  it("are a list of their own that shows every model with its whole digest and data limit", async () => {
+    const calls = await open();
+    const c = await shown();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(c.getByText("http://127.0.0.1:11439")).toBeTruthy();
+    expect(rows(c)).toEqual([ONE, TWO].map((m) => [m.name, m.digest, m.max_data_class]));
+    expect(c.queryByText("Mailbox")).toBeNull();
+    type(screen.getByLabelText("Kind of connection"), "mail");
+    expect((await card(2)).getByText("intake@fixture-org.example")).toBeTruthy();
+    expect(screen.queryByRole("article", { name: "model version 1" })).toBeNull();
+    expect([posts(calls), unlisted(calls)]).toEqual([[], []]);
+  });
+
+  it("are proposed with exactly the fields typed, nothing filled in for the person", async () => {
+    const calls = await open({ latest_version: 0, versions: [] }, { [`POST ${MODEL_ADMIN}/versions`]: ok(MODELS) });
+    const f = await form();
+    expect(f.getByText(/^Mode test, local models on this computer only\./)).toBeTruthy();
+    expect(f.getByLabelText<HTMLInputElement>("Address on this computer").value).toBe("");
+    expect(f.getByLabelText<HTMLSelectElement>("Most sensitive data it may be given").value).toBe("public");
+    type(f.getByLabelText("Address on this computer"), "http://127.0.0.1:11439");
+    fill(f, 1, ONE);
+    fireEvent.click(f.getByRole("button", { name: "Add another model" }));
+    fill(f, 2, model("fixture-mistake:3b", "c"));
+    fireEvent.click(f.getByRole("button", { name: "Add another model" }));
+    fill(f, 3, TWO);
+    fireEvent.click(f.getByRole("button", { name: "Remove model 2" }));
+    fireEvent.click(f.getByRole("button", { name: "Propose" }));
+    await screen.findByText(/^Proposed\. It goes up the reporting line/);
+    expect(posts(calls).map((c) => [c.path, c.body])).toEqual([[`${MODEL_ADMIN}/versions`, { position_id: 3,
+      expected_version: 0, configuration: MODELS.configuration }]]);
+    expect(unlisted(calls)).toEqual([]);
+  });
+
+  it("start from the last version, one to eight of them, and a refusal keeps what was typed", async () => {
+    await open({}, { [`POST ${MODEL_ADMIN}/versions`]: refusal(422, "each model may be given once") });
+    const f = await form();
+    expect(f.getAllByRole("group").map((g) => within(g).getByLabelText<HTMLInputElement>("Exact name").value))
+      .toEqual([ONE.name, TWO.name]);
+    for (let n = 3; n <= 8; n += 1) fireEvent.click(f.getByRole("button", { name: "Add another model" }));
+    expect(f.getAllByRole("group")).toHaveLength(8);
+    expect(f.queryByRole("button", { name: "Add another model" })).toBeNull();
+    for (let n = 8; n >= 2; n -= 1) fireEvent.click(f.getByRole("button", { name: `Remove model ${String(n)}` }));
+    expect(f.queryByRole("button", { name: /^Remove/ })).toBeNull();
+    fireEvent.click(f.getByRole("button", { name: "Propose" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("each model may be given once");
+    expect((await form()).getByLabelText<HTMLInputElement>("Exact name").value).toBe(ONE.name);
+  });
+
+  it("are put into use and revoked on their own route, and a pause says what it means", async () => {
+    const calls = await open({ versions: [{ ...MODELS, status: "approved", state: "approved" }] },
+      { [`POST ${MODEL_ADMIN}/versions/1/activate`]: ok(MODELS), [`POST ${MODEL_ADMIN}/versions/1/revoke`]: ok(MODELS) });
+    fireEvent.click((await shown()).getByRole("button", { name: "Put into use" }));
+    await screen.findByText("Put into use: accepted by the server for model version 1.");
+    fireEvent.click((await shown()).getByRole("button", { name: "Revoke" }));
+    await screen.findByText("Revoke: accepted by the server for model version 1.");
+    expect(posts(calls).map((c) => c.path)).toEqual(["activate", "revoke"].map((a) => `${MODEL_ADMIN}/versions/1/${a}`));
+    expect(unlisted(calls)).toEqual([]);
+    cleanup();
+    await open({ versions: [{ ...MODELS, state: "paused" }] });
+    expect((await shown()).getByRole("heading").textContent).toContain("paused: no model may be used");
+  });
+
+  it("are shown in full to the person who approves them", async () => {
+    const path = `${MINE}/model/versions/1/approve`;
+    const calls = mine({ decide: [MODELS] }, { [`POST ${path}`]: ok(MODELS) });
+    render(<WaitingForMe />);
+    const c = await shown();
+    expect(rows(c)).toEqual([ONE, TWO].map((m) => [m.name, m.digest, m.max_data_class]));
+    fireEvent.click(c.getByRole("button", { name: "Approve" }));
+    await screen.findByText("Approve: accepted by the server for model version 1.");
+    expect(posts(calls).map((p) => [p.path, p.body])).toEqual([[path, { digest: DIGEST }]]);
+  });
 });
 
 describe("waiting for me", () => {

@@ -89,7 +89,8 @@ def test_the_screens_source_names_no_other_path():
     for name in NEW_SOURCES:
         code = "\n".join(line for line in (SRC / name).read_text(encoding="utf-8").splitlines()
                          if not line.startswith("//"))
-        named = {re.sub(r"(/admin/connectors)/mail$", r"\1/{id}", p) for p in re.findall(r"/api/v1/[a-z0-9/-]+", code)}
+        named = {re.sub(r"(/admin/connectors)/(?:mail|model)$", r"\1/{id}", p)
+                 for p in re.findall(r"/api/v1/[a-z0-9/-]+", code)}
         assert named <= listed, name
         assert not re.search(r"\bfetch\(|\bpatch[<(]|XMLHttpRequest|WebSocket", code), name
 

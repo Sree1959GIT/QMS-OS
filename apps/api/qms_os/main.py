@@ -38,6 +38,7 @@ from .api import (
 from .auth.keys import KEY_ENV, SecretBox, load_key_file
 from .auth.limits import AuthConfigError, AuthLimits
 from .auth.service import AuthContext
+from .connectors.gate import approved_model
 from .db import make_engine, make_sessionmaker, prepare_schema
 from .evidence.contract import StoreRefused
 from .evidence.local import EVIDENCE_ENV, LocalContentStore
@@ -103,7 +104,8 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     app.state.policy_ctx = policy_ctx
     app.state.auth = AuthContext(box=box, limits=auth_limits or AuthLimits(), now=now)
     app.state.test_identity = identity_provider
-    app.state.providers = ProviderGateway(default_registry(policy_ctx.mode), app.state.sessionmaker)
+    # simulated providers only; the approval of local models is asked for every other one (R-168)
+    app.state.providers = ProviderGateway(default_registry(policy_ctx.mode), app.state.sessionmaker, approved_model)
     # MVP-3 slice 1: simulated only (R-115); slice 5: an outage only when QMS_SIMULATED_SPEECH_OUTAGE asks (R-119)
     app.state.speech = default_speech_registry(policy_ctx.mode, os.environ if env is None else env)
     app.state.evidence_store = _evidence_store(policy_ctx.mode, os.environ if env is None else env, evidence_store)

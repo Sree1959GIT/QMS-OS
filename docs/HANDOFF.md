@@ -9,7 +9,13 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `167200b` (pull request #102 merged 2026-12-30 03:44:20 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `8a02eb2` (pull request #104 merged 2026-12-30 09:51:20 UTC, read with `gh pr view
+  104`: documentation only, six reviewed open-source tools recorded as not adopted in `docs/UPSTREAMS.md`; head `4deadb9`;
+  squash-merged; the pull request's CI run 52721734529, all ten checks `pass`; `main` run 52724983654 on `8a02eb2` `success`
+  with `gh run view`, all ten jobs), on top of `540d294` (pull request #103 merged 2026-12-30 09:28:54 UTC, read with `gh pr
+  view 103`: a fixed limit on the total work of reading one mail; **R-167 Accepted with it** (Admin, 2026-12-30); head
+  `045ceb0`, whose tree is the same as `540d294`'s; squash-merged; the pull request's CI run 52710212160, all ten checks
+  `pass`; `main` run 52721383899 on `540d294` `success`), on top of `167200b` (pull request #102 merged 2026-12-30 03:44:20 UTC, read with `gh pr view
   102`: a fixed limit on the size of all headers of a mail together; **R-166 Accepted with it** (Admin, 2026-12-30); head
   `b1d8372`; squash-merged; the pull request's CI run 52670226804, all ten checks `pass`; `main` run 52673365242 on
   `167200b` `success` with `gh run view`, all ten jobs), on top of `b267b56` (pull request #101 merged 2026-12-29 14:02:53 UTC, read with `gh pr view
@@ -135,8 +141,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `fix/mail-work-limit`: a fixed limit on the total work of reading one mail (**R-167 Accepted**, Admin,
-  2026-12-30, via pull request #103). It waits for the Admin's merge.
+  progress: branch `feat/local-model-approval`: AI inside QMS-OS runs on local models only, and the approval a local model
+  needs (**R-168 Proposed**, 2026-12-30; pull request #105). It waits for the Admin's decision.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -165,7 +171,30 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **A limit on the work of reading one mail (2026-12-30): on `fix/mail-work-limit` (pull request #103); R-167 Accepted (Admin, 2026-12-30, via pull request #103); mode `test` and `simulated`, synthetic data only.**
+- **Local models only, and the approval of a local model (2026-12-30): on `feat/local-model-approval` (pull request #105); R-168 Proposed; mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
+  Built: `qms_os/connectors/model.py` (what an approval of local models may name), the connector `model` in
+  `connectors/service.py` on the unchanged approval code, `connectors/gate.py::approved_model`, the check in
+  `providers/gateway.py` before the `dispatched` row, the refusal of cloud adapters in `providers/registry.py`, the
+  explicit exemption named by `qms_bench/harness.py`, and a choice of the kind of connection on the *Connectors* screen.
+  No migration, route or dependency. The application registers simulated providers only, as before.
+  - Tests in `tests/test_model_approval.py` (57 on SQLite; 51 of them, all that use the database, also on PostgreSQL): a fake
+    local adapter answers only after propose, approve and activate, and not before each step; own approval, a wrong digest,
+    the Quality Manager, paused, revoked, lapsed; another model, digest, endpoint, provider, mode or higher data class; the
+    allow-list entry missing or different; a mail approval never opens a model, nor the other way round; cloud names and 36
+    wrong or look-alike endpoints; no refusal repeats a value; the digests of two mail configurations are those of `main`.
+  - Kept mutations (16): the approval not asked, not read again, a missing check let through; the reported digest, the
+    allow-list's digest, the data class, the endpoint, the provider, the mode or the egress class not compared; the exemption
+    for any data, for any egress, or used elsewhere. Each must fail at the named assertion.
+  - Existing tests changed, none weakened: `connection_support.py` (its helper now takes the connector; mail is the default),
+    `test_connectors.py` (`main.py` may import the gate) and `test_gmail_adapter.py` (the gate also takes the constant
+    `MODEL`), both still exact lists; `test_mvp4_screens.py` (the screen's list of routes also names `model`);
+    `connections.test.tsx` and `structureConnections.spec.ts` got new parts, their old ones are unchanged.
+  - Local checks (2026-12-30): whole SQLite suite, 78 files: 2,750 passed, 39 skipped, 2 failed (the exact list in
+    `test_gmail_adapter.py`, and the word "requests" in a new comment, which a test forbids in the code); both were
+    corrected and their files passed. PostgreSQL: the 51 new tests, and 204 of the connector, provider and benchmark
+    files. 275 component tests; all 22 browser tests, in two runs because the first one was stopped by a time limit of
+    Claude Code's own command after 13. ruff, mypy (168 files), eslint, typecheck, bundle check and gitleaks: no finding.
+- **A limit on the work of reading one mail (2026-12-30): merged as `540d294` (pull request #103); R-167 Accepted (Admin, 2026-12-30, via pull request #103); mode `test` and `simulated`, synthetic data only.**
   Changed product code: `mail/parser.py` only. Reading a message may take 10,000,000 steps (calls and returns, counted on
   the reading thread), and each defect the `email` package finds costs 10,000 more; over it the message is refused with
   the new reason `too_much_work`. No dependency, route, migration or permission check.
@@ -2862,6 +2891,10 @@ Each item says how it was verified.
 - **R-167 (a limit on the total work of reading one mail): Accepted (Admin, 2026-12-30, via pull request
   #103)**, including its three choices, with one sentence corrected. It closes the open decision about the mails that kept the parser busy for minutes (found 2026-12-29;
   ordered 2026-12-30): both shapes and the mail of many parts are stopped by the count.
+- **R-168 (AI inside QMS-OS runs on local models only, and who approves a local model): Proposed (2026-12-30)**, on the Admin's
+  order of the same day; for the Admin to decide on the pull request, with Claude Code's four choices. Not decided here: the
+  main model (Qwen 4 is intended; the bake-off waits until the Admin says that the testing of Founder-OS has stopped), R-27,
+  and when a real adapter may be registered.
 - **To do before a mailbox with many mails, or real mails, is connected (Admin, 2026-12-30); not needed for slice 14c's
   small test mailbox: the message list and the proposal list in pages.** Not started. The message list
   (`api/mailbox_routes.py`, `scope_messages`) reads every stored mail of the scope again at each opening, and the proposal
@@ -3046,8 +3079,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    R-165 Accepted, Admin, 2026-12-29), mode `test` and `simulated`, not an exit item; results under *Verified state*.
 45. Done: pull request #102 merged (`167200b`; a limit on the size of all headers together; R-166 Accepted, Admin,
    2026-12-30), mode `test` and `simulated`, not an exit item; results under *Verified state*.
-46. **The Admin merges pull request #103** (`fix/mail-work-limit`; R-167 Accepted, Admin, 2026-12-30). Slices 14c,
-   15 and 16 are not started and not claimed; no slice starts before the Admin says so.
+46. Done: pull request #103 merged (`540d294`; a limit on the total work of reading one mail; R-167 Accepted, Admin,
+   2026-12-30), mode `test` and `simulated`, not an exit item; results under *Verified state*. Pull request #104 (documentation
+   only) merged as `8a02eb2`.
+47. **The Admin decides R-168** on `feat/local-model-approval` (pull request #105). No model is loaded, downloaded or called before
+   the Admin says that the testing of Founder-OS has stopped. Slices 14c, 15 and 16 are not started and not claimed; no
+   slice starts before the Admin says so.
 
 ## Binding design decisions
 

@@ -505,9 +505,10 @@ def test_the_module_imports_nothing_that_connects_and_only_its_routes_import_it(
     users = sorted(p.relative_to(package).as_posix() for p in package.rglob("*.py")
                    if any(n.startswith("qms_os.connectors") for n in _imports(p)))
     authority = {p for p in users if (package / p).read_text(encoding="utf-8").count("changing_rights(s)")}
-    # since slice 14b the mail sync asks whether a connection may be used, through ``gate`` alone (R-161)
+    # since slice 14b the mail sync asks whether a connection may be used, through ``gate`` alone (R-161), and the
+    # application gives the model gateway the same kind of question (R-168)
     assert users == sorted({"api/connector_routes.py", "connectors/__main__.py", "connectors/service.py",
-                            "connectors/gate.py", "services/mail_sync.py"} | authority)
+                            "connectors/gate.py", "main.py", "services/mail_sync.py"} | authority)
     assert authority == {"auth/service.py", "connectors/authority.py", "services/org.py", "structure/operator.py",
                          "structure/service.py"} - {"connectors/authority.py"}
     readers = sorted(p.relative_to(package).as_posix() for p in package.rglob("*.py")
