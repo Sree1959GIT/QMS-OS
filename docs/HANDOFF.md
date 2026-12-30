@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `8a02eb2` (pull request #104 merged 2026-12-30 09:51:20 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `13a6658` (pull request #105 merged 2026-12-30 13:44:40 UTC, read with `gh pr view
+  105`: AI inside QMS-OS runs on local models only, and the approval a local model needs; **R-168 Accepted with it** (Admin,
+  2026-12-30); head `612c2f5`, whose tree is the same as `13a6658`'s; squash-merged; the pull request's CI run 52745207552,
+  all ten checks `pass`; `main` run 52762587851 on `13a6658` `success` with `gh run view`, all ten jobs), on top of
+  `8a02eb2` (pull request #104 merged 2026-12-30 09:51:20 UTC, read with `gh pr view
   104`: documentation only, six reviewed open-source tools recorded as not adopted in `docs/UPSTREAMS.md`; head `4deadb9`;
   squash-merged; the pull request's CI run 52721734529, all ten checks `pass`; `main` run 52724983654 on `8a02eb2` `success`
   with `gh run view`, all ten jobs), on top of `540d294` (pull request #103 merged 2026-12-30 09:28:54 UTC, read with `gh pr
@@ -141,8 +145,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/local-model-approval`: AI inside QMS-OS runs on local models only, and the approval a local model
-  needs (**R-168 Accepted**, Admin, 2026-12-30, via pull request #105). It waits for the Admin's merge.
+  progress: branch `feat/mail-sync-now`: the button "Sync now" for the owner of a mailbox scope (**R-169 Proposed**), and
+  the decision list for the live test mailbox (`docs/SLICE-14C-DECISIONS.md`, nothing decided or built).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -171,7 +175,21 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **Local models only, and the approval of a local model (2026-12-30): on `feat/local-model-approval` (pull request #105); R-168 Accepted (Admin, 2026-12-30, via pull request #105); mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
+- **"Sync now" for the owner of a mailbox scope (2026-12-30): on `feat/mail-sync-now`; R-169 Proposed; mode `simulated` and
+  `test`, synthetic data only. No live mailbox, credential or Google service was used; only Google's and Microsoft's public
+  documentation was read for the decision list.** The view that "Open proposals" opens (`apps/admin-web/src/ScopeProposals.tsx`)
+  shows the state of the sync and starts one on the press only. The API is unchanged; both sync routes are on the list of
+  what the screens may send.
+  - Component tests: 15 new ones in `scopeProposals.test.tsx` (290 in all): each state in plain words, a success, nothing
+    new, "stopped at its limit", refusals 404, 409, 502 and 503, a double press, no `POST` on opening, no button unless active.
+    Six deliberate breakages of the screen, by hand, all failed a test.
+  - Browser test `mailToDraft.spec.ts`: the owner syncs with the button and registers the complaint; a second press adds no
+    message and no proposal.
+  - **Found, not changed:** a sync that finds nothing new answers `more: true` (`services/mail_sync.py`); the screen does not
+    repeat it (R-169, 4).
+  - **Found for slice 14c** (scratch test against the local fake, not committed): with Google's usage limits since 1 May 2026,
+    the first sync of 200 messages costs 16,230 units at 6,000 a minute, and in the worst case never got beyond 100 messages.
+- **Local models only, and the approval of a local model (2026-12-30): merged as `13a6658` (pull request #105); R-168 Accepted (Admin, 2026-12-30, via pull request #105); mode `test`, synthetic data only. No model was loaded, downloaded or called, and no test connects outside this computer.**
   Built: `qms_os/connectors/model.py` (what an approval of local models may name), the connector `model` in
   `connectors/service.py` on the unchanged approval code, `connectors/gate.py::approved_model`, the check in
   `providers/gateway.py` before the `dispatched` row, the refusal of cloud adapters in `providers/registry.py`, the
@@ -3089,9 +3107,12 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 46. Done: pull request #103 merged (`540d294`; a limit on the total work of reading one mail; R-167 Accepted, Admin,
    2026-12-30), mode `test` and `simulated`, not an exit item; results under *Verified state*. Pull request #104 (documentation
    only) merged as `8a02eb2`.
-47. **The Admin merges pull request #105** (`feat/local-model-approval`; R-168 Accepted, Admin, 2026-12-30). No model is
+47. Done: pull request #105 merged (`13a6658`; AI on local models only, and the approval a local model needs; R-168
+   Accepted, Admin, 2026-12-30), mode `test`; results under *Verified state*. No model is
    loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped. Slices 14c, 15 and 16 are not started and not claimed; no
    slice starts before the Admin says so.
+48. **The Admin decides on R-169 and the pull request of `feat/mail-sync-now`** ("Sync now"), and later on the points in
+   `docs/SLICE-14C-DECISIONS.md`. Slice 14c waits for those decisions.
 
 ## Binding design decisions
 
