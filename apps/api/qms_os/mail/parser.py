@@ -28,7 +28,9 @@ package reports (including a missing multipart boundary and bad base64) and any 
 ``MAX_COMMENT_DEPTH`` in a structured header, those the package reads in an attached mail included (R-165); anything
 nested so deep that Python stops (``RecursionError``); a missing or repeated single header; a
 malformed message id, address or date; a multipart type other than mixed, alternative or related; more than
-``MAX_ALL_PARTS`` parts, everything inside attached mails counted, which stops the splitting at once (R-165); more than
+``MAX_ALL_PARTS`` parts, everything inside attached mails counted, which stops the splitting at once (R-165); headers of
+more than ``MAX_HEADER_BYTES`` in all, or ``Content-`` headers of more than ``MAX_CONTENT_HEADER_BYTES``, those of parts
+and of attached mails counted, refused before the header that passes the limit is read (R-166); more than
 ``MAX_PARTS`` parts of its own or nesting deeper than ``MAX_DEPTH``; a transfer encoding other than 7bit, 8bit,
 quoted-printable or base64; a body charset other than US-ASCII or UTF-8; body text that does not decode.
 
@@ -41,13 +43,14 @@ import hashlib
 import json
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC
-from email import errors, policy
+from email import errors
 from email.headerregistry import HeaderRegistry, UnstructuredHeader
 from email.message import EmailMessage
 from email.parser import BytesParser
-from email.policy import Policy
+from email.policy import EmailPolicy, Policy
 
 from ..evidence.contract import DOCX, MAIL_MAX_BYTES
 from ..retrieval.parsers import ParseRefused, docx_preflight, normalise
@@ -57,6 +60,8 @@ QUOTE_RULES = "quote/1"
 MAX_LINE_BYTES = 998                                    # RFC 5322, section 2.1.1
 MAX_PARTS = 50                                          # of the message itself; an attached mail is one of them
 MAX_ALL_PARTS = 100                                     # everything the package splits, attached mails included (R-165)
+MAX_HEADER_BYTES = 64 * 1024                            # all headers, attached mails included (R-166)
+MAX_CONTENT_HEADER_BYTES = 16 * 1024                    # of these, the Content- headers: the slowest to read (R-166)
 MAX_DEPTH = 4                                           # multipart levels below the top-level message
 MAX_COMMENT_DEPTH = 20                                  # comments in comments in one structured header
 MAX_IDS = 100                                           # message ids in one In-Reply-To or References header
@@ -180,7 +185,7 @@ def _preflight(data: bytes) -> None:
 
 
 def _parse_bytes(data: bytes) -> EmailMessage:
-    made = 0
+    made = headers = content_headers = 0                    # of this reading only, never of another message
 
     def new_part(policy: Policy) -> EmailMessage:           # the package calls this for every part, before it reads it
         nonlocal made
@@ -190,9 +195,24 @@ def _parse_bytes(data: bytes) -> EmailMessage:
                                                 "attached mails included")
         return EmailMessage(policy=policy)
 
+    def count_header(lines: list[str]) -> None:             # every header, as it is in the original, before it is read
+        nonlocal headers, content_headers
+        size = sum(len(line) for line in lines)             # one character for each byte, line ends included
+        headers += size
+        if headers > MAX_HEADER_BYTES:
+            raise MailRefused("too_large", f"the headers of a message may hold at most {MAX_HEADER_BYTES} bytes in "
+                                           "all, those of its parts and attached mails included")
+        if lines[0].lower().startswith("content-"):
+            content_headers += size
+            if content_headers > MAX_CONTENT_HEADER_BYTES:
+                raise MailRefused("too_large", "the Content- headers of a message may hold at most "
+                                               f"{MAX_CONTENT_HEADER_BYTES} bytes in all, those of its parts and "
+                                               "attached mails included")
+
     try:
-        msg = BytesParser(policy=_POLICY.clone(message_factory=new_part)).parsebytes(data)
-    except MailRefused:             # one of the two limits, with its own reason
+        reading = _POLICY.clone(message_factory=new_part, count_header=count_header)      # type: ignore[call-arg]
+        msg = BytesParser(policy=reading).parsebytes(data)
+    except MailRefused:             # one of the fixed limits, with its own reason
         raise
     except Exception as e:          # it already reads the Content-Type header here (R-164)
         raise MailRefused("parse_defect", f"the message has a defect: {type(e).__name__}") from None
@@ -227,7 +247,19 @@ class _Headers(HeaderRegistry):
         return super().__call__(name, value)
 
 
-_POLICY = policy.default.clone(raise_on_defect=True, header_factory=_Headers())
+class _Policy(EmailPolicy):
+    """The package hands it every header with its folded lines as they are in the original, those of attached mails too,
+    before it reads any of it. ``_parse_bytes`` sets ``count_header`` anew for each message (R-166)."""
+
+    count_header: Callable[[list[str]], None] | None = None
+
+    def header_source_parse(self, sourcelines: list[str]) -> tuple[str, str]:
+        assert self.count_header is not None                # never read uncounted
+        self.count_header(sourcelines)
+        return super().header_source_parse(sourcelines)
+
+
+_POLICY = _Policy(raise_on_defect=True, header_factory=_Headers())
 
 
 def _check_headers(part: EmailMessage, single: tuple[str, ...]) -> None:
