@@ -99,6 +99,10 @@ Its own slice, before slice 14; called **slice 13b** here.
 A technical connection is a mailbox, a proxy or a similar connection to another system. Only `mail` exists today; any
 later kind follows this rule unless a decision says otherwise. Model providers stay under R-25.
 
+**Cross-reference added 2026-12-30:** R-168 (Proposed) changes this. A local AI model is approved by this same rule, as
+the connection `model` beside `mail`; that is the two-person approval R-25 asks for. No cloud model is used inside
+QMS-OS.
+
 1. **Proposer:** the IT admin, that is `account_admin` with a fresh step-up **and** the current holder of a position
    that may propose technical connections. A person whose QMS role is `MA` is refused (`quality_role`). *Detail:* a
    deputy may not propose.
@@ -184,7 +188,7 @@ and nothing reads an approval.
 | Each with a fresh step-up | Kept |
 | Bound to the digest of the exact configuration; any change needs a new approval | Kept |
 | Synthetic accounts, mode `test`; activates nothing by itself | Kept: activation is a separate act |
-| A live model provider is a separate decision | Kept (R-25) |
+| A live model provider is a separate decision | Kept (R-25); since 2026-12-30 R-168 (Proposed) says how a local model is approved, and `live` adapters stay refused |
 | Real use needs two real account admins | **Replaced for connectors:** one IT admin and at least one other person in a position above. ADR 0003 still needs two account admins for resets and invitations |
 
 | R-153 | After R-155 and R-156 |
