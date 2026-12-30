@@ -517,6 +517,43 @@ any use.
   data-retention region and endpoint checked, not a code licence.
 - Docker Desktop and WSL2 (the local platform): their licence and subscription terms are not recorded here yet.
 
+## Open-source tools reviewed, not adopted (read 2026-12-28 and 2026-12-30)
+
+Six public projects the Admin asked about on 2026-12-28. **None is adopted**: no dependency, download, container or
+network call was added, no code or text was copied, and nothing was run. Any use needs its own entry, its own decision
+row and the Admin's go-ahead. This section approves nothing.
+
+How it was read: the README and licence file of each project at the commit below, on 2026-12-30, without credentials.
+Statements marked † come from the first reading on 2026-12-28 (READMEs, licences and some issues) and were not read
+again. Performance figures are the projects' own claims.
+
+| Project | Commit read | Licence stated there | Possible use here | Verdict |
+|---|---|---|---|---|
+| tinyasr (`dkaraush/tinyasr`) | `c2e03f26442ab2e4b9e14c3919a85eede2f86d84` | Apache-2.0, model files included; GPL-3.0 until `ded454f` (2026-12-29) | local speech recognition | **Not adopted; possible later test** |
+| NeuTTS (`neuphonic/neutts`) | `dfd1c3c88297c190f69ca6b7f7b3431373a211fa` | code and Mini 1: NeuTTS Open License 1.1; NeuTTS-2E model: Apache-2.0 | local spoken answers | **Not adopted; possible later test, 2E only** |
+| RustXNG (`RustXNG/RustXNG`) | `b1f06f9e758910c69c7cbcaa7bd1797818a9899c` | AGPL-3.0-or-later | alternative to SearXNG (A29) | **Not adopted; later option** |
+| OntoSmith (`Dongbumlee/ontosmith`) | `ae106513555f2ff00a76f3bbfb78b1f622b740af` | MIT | links between CAPAs, findings and SOPs | **Not adopted; ideas only** |
+| Atlas (`navant/atlas`) | `ef469e676052e72df639ded24a8478fd7ddc3957` | Apache-2.0 | agent memory | **Rejected** |
+| NucleusIQ (`nucleusbox/NucleusIQ`) | `2ef55068e719cbd5c6ae7a18eaacc341eb1f60e4` | MIT | agent runtime | **Rejected** |
+
+Reasons:
+
+- **tinyasr:** the README states an English word error rate of 7.8% (FLEURS) and 13.5% (Common Voice 17); no figure
+  for Indian-accented English was seen. The library's C header offers no confidence score for the recognised words,
+  which the voice design needs to ask about unclear names, dates and amounts. An open issue (number 12) reports
+  Italian amounts losing a zero.†
+- **NeuTTS:** the NeuTTS Open License limits commercial use at a yearly revenue of US$1 million or more, and it covers
+  the Python package, so the 2E model would need another way to run. 2E speaks English only. Model downloads need a
+  Hugging Face account. Mini 1 sends anonymous usage counts unless `NEUTTS_TELEMETRY=0` is set.
+- **RustXNG:** about two months old; an audit in November 2026 found serious security gaps, and whether all are fixed
+  was not checked.† Its AGPL licence raises the question still open for WeKnora's AGPL parts.
+- **OntoSmith:** a build needs Neo4j and a language model, and its default setup sends document text to a cloud
+  service.† Idea worth keeping: a list of link types approved by a person, with evidence for every proposed link,
+  which PostgreSQL can hold.
+- **Atlas:** the project states that it is early (0.4). QMS OS has its own memory banks and vault export, with
+  access rules enforced by the server.
+- **NucleusIQ:** overlaps with Hermes (A28), the agent runtime the specification names.
+
 ## Claims register (slice 2 labelling pass; added 2026-10-13)
 
 Every statement in `docs/` (this file, `ROADMAP.md`, `DECISIONS.md`, `HANDOFF.md`, `BENCHMARK-PLAN.md`, `adr/`,
