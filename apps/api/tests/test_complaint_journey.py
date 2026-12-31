@@ -78,9 +78,7 @@ class Jx(Dx):
         self.cx = cx
 
     def proposals(self, sid: int, kind="complaint") -> list[dict]:
-        r = self.as_(SALES).get(f"{MINE}/{sid}/proposals")
-        assert r.status_code == 200, r.text
-        return [p for p in r.json() if p["kind"] == kind]
+        return [p for p in self.as_(SALES).whole_list(f"{MINE}/{sid}/proposals") if p["kind"] == kind]
 
     def accept(self, sid: int, pid: int, who=SALES, headers=None, **body):
         return self.as_(who, **(headers or {})).post(
@@ -522,7 +520,7 @@ def test_the_journey_joins_the_existing_services_and_checks_nothing_itself():
     calls = {f"{n.value.id}.{n.attr}" for n in ast.walk(tree) if isinstance(n, ast.Attribute)
              and isinstance(n.value, ast.Name) and n.value.id in ("CS", "DS", "PR")}
     # each step is the service's own function, with its own checks; no approval, delivery or transition is reachable
-    assert calls == {"PR.decide", "PR.proposals_in_scope", "CS.register", "CS.require", "CS.evidence_links",
+    assert calls == {"PR.decide", "PR.proposal_in_scope", "CS.register", "CS.require", "CS.evidence_links",
                      "CS.COMPLAINT", "DS.create", "DS._audit", "DS._author"}
     names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} \
         | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}

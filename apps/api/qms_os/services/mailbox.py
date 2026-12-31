@@ -22,7 +22,8 @@ Who reads a mail original filed in a mailbox (``mailbox_messages``):
 
 The evidence routes serve a mail original only through ``can_read_original`` (R-141 kept the 404 until this slice).
 There is no route or function that searches or lists across mailboxes: every mail read names one scope the reader
-holds, or one original.
+holds, or one original. A list is read a page at a time, newest first (R-172): the database applies the whole rule
+(mailbox, folders, classification) before it cuts the page, so a page never gets shorter because of what is hidden.
 
 Mail text never decides anything here (R-108, R-129): the decision reads only scope rows, the person and agent rows,
 the filing row and the original's classification; the text is parsed only after the decision, to be returned as
@@ -34,11 +35,11 @@ import json
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from ..auth.service import locked_person
-from ..evidence.contract import MAIL
+from ..evidence.contract import HASH_RE, MAIL
 from ..models import AgentProfile, EvidenceObject, MailboxMessage, MailboxScope, User
 from ..timeutil import utcnow
 from .access import LEVELS
@@ -46,6 +47,8 @@ from .common import AuditedRefusal, NotFound, RuleViolation, log
 
 NOT_FOUND = "mailbox scope not found"
 MESSAGE_NOT_FOUND = "message not found"
+PAGE_SIZE = 20                       # messages or proposals on one page (R-172)
+MAX_ID = 2**31 - 1                   # the largest id the database can hold (PostgreSQL INTEGER)
 MAX_FOLDERS = 20
 FOLDER_MAX = 100
 _FOLDER_BAD = re.compile(r"[\x00-\x1f\x7f]")
@@ -256,26 +259,41 @@ def readable_scope(s: Session, reader: Reader, scope_id: int) -> MailboxScope:
     return scope
 
 
-def messages_in_scope(s: Session, reader: Reader, scope_id: int) -> list[tuple[MailboxMessage, EvidenceObject]]:
-    """The originals one active scope covers that the reader may read, by filing order. Never across scopes."""
+def covered(s: Session, reader: Reader, scope_id: int) -> Select[MailboxMessage, EvidenceObject]:
+    """The query for every filed original that one active scope covers and the reader may read: the whole rule, decided
+    by the database, so a caller can narrow, order and cut it but never widen it. Or the 404 of a missing scope."""
     scope = readable_scope(s, reader, scope_id)
     r = _reader(s, reader)
     assert r is not None
-    out = []
-    for m in s.scalars(select(MailboxMessage).where(MailboxMessage.mailbox_ref == scope.mailbox_ref)
-                       .order_by(MailboxMessage.id)):
-        obj = s.get(EvidenceObject, m.sha256)
-        if obj is not None and obj.mime == MAIL and covers(scope, m.mailbox_ref, m.folder) \
-                and _within(r.ceiling, obj.classification):
-            out.append((m, obj))
-    return out
+    query = (select(MailboxMessage, EvidenceObject)
+             .join(EvidenceObject, EvidenceObject.sha256 == MailboxMessage.sha256)
+             .where(MailboxMessage.mailbox_ref == scope.mailbox_ref, EvidenceObject.mime == MAIL))
+    folders = folder_list(scope)
+    if folders is not None:
+        query = query.where(MailboxMessage.folder.in_(folders))
+    if r.ceiling is not None:
+        query = query.where(EvidenceObject.classification.in_([c for c in LEVELS if _within(r.ceiling, c)]))
+    return query
+
+
+def messages_in_scope(s: Session, reader: Reader, scope_id: int,
+                      before: int | None = None) -> list[tuple[MailboxMessage, EvidenceObject]]:
+    """The newest filings one active scope covers that the reader may read, only those with an id below ``before`` if
+    it is given: one page and, if there are more, one further row that says so. Never across scopes."""
+    query = covered(s, reader, scope_id)
+    if before is not None:
+        query = query.where(MailboxMessage.id < before)
+    return [(m, obj) for m, obj in s.execute(query.order_by(MailboxMessage.id.desc()).limit(PAGE_SIZE + 1))]
 
 
 def message_in_scope(s: Session, reader: Reader, scope_id: int, sha256: str) -> tuple[MailboxMessage, EvidenceObject]:
-    for m, obj in messages_in_scope(s, reader, scope_id):
-        if m.sha256 == sha256:
-            return m, obj
-    raise NotFound(MESSAGE_NOT_FOUND)
+    """One message by its original (its first filing, if several are covered), looked up alone."""
+    query = covered(s, reader, scope_id)
+    found = s.execute(query.where(MailboxMessage.sha256 == sha256).order_by(MailboxMessage.id).limit(1)).first() \
+        if HASH_RE.fullmatch(sha256) else None
+    if found is None:
+        raise NotFound(MESSAGE_NOT_FOUND)
+    return found[0], found[1]
 
 
 def can_read_original(s: Session, reader: Reader, sha256: str) -> bool:

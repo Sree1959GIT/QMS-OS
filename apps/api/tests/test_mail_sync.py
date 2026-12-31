@@ -218,7 +218,7 @@ def test_m1_a_change_delivered_twice_is_recorded_and_stored_once(ms):
     again = _full(ms, sid)                                            # nothing new: no batch, no cursor change
     assert (again["batches"], again["stored"]) == (0, 0) and ms.state() == before
     # the owner reads what was synced through the scope (slice 2's rule), parsed from the stored original
-    listed = ms.as_(OWNER).get(f"{MINE}/{sid}/messages").json()
+    listed = ms.as_(OWNER).whole_list(f"{MINE}/{sid}/messages")
     assert len(listed) == DISTINCT_BYTES
 
 

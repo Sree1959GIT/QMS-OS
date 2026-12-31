@@ -129,7 +129,7 @@ def mb(engine, clock, tmp_path, monkeypatch):
             p, h = self.as_(who, **extra), shas[name]
             return [p.get(f"/api/v1/evidence/{h}").status_code, p.get(f"/api/v1/evidence/{h}/content").status_code,
                     p.get(f"{MINE}/{sid}/messages/{h}").status_code,
-                    int(h in [m["sha256"] for m in p.get(f"{MINE}/{sid}/messages").json()]
+                    int(h in [m["sha256"] for m in p.whole_list(f"{MINE}/{sid}/messages")]
                         if p.get(f"{MINE}/{sid}/messages").status_code == 200 else 0)]
 
         def scopes(self) -> list[MailboxScope]:
@@ -242,7 +242,7 @@ def test_the_folders_named_in_the_scope_limit_it(mb):
     sid = mb.activate(folders=["Inbox"])
     assert mb.reads("fin_head", sid, "inquiry") == ALLOWED
     assert mb.reads("fin_head", sid, "encoded") == DENIED                      # filed in Payroll
-    listed = mb.as_("fin_head").get(f"{MINE}/{sid}/messages").json()
+    listed = mb.as_("fin_head").whole_list(f"{MINE}/{sid}/messages")
     assert sorted(m["sha256"] for m in listed) == sorted([mb.sha["inquiry"], mb.sha["injection"]])
     assert {m["folder"] for m in listed} == {"Inbox"}
     assert mb.as_("viewer").post(f"{ORG}/{sid}/revoke").status_code == 200
@@ -402,7 +402,7 @@ def test_an_agent_reads_only_the_scopes_of_the_person_it_assists(mb):
         assert not MB.can_read_original(s, fin_agent, mb.sha["reply_quoting"])
         assert MB.readable_scope(s, fin_agent, fin_scope).id == fin_scope
         assert [m.sha256 for m, _ in MB.messages_in_scope(s, fin_agent, fin_scope)] == \
-            [mb.sha["inquiry"], mb.sha["injection"], mb.sha["encoded"]]
+            [mb.sha["encoded"], mb.sha["injection"], mb.sha["inquiry"]]                    # newest first (R-172)
         for agent, scope_id in ((fin_agent, mkt_scope), (mkt_agent, fin_scope), (agents["eng_auditor"], fin_scope),
                                 (agents["ma"], mkt_scope)):
             with pytest.raises(NotFound):
@@ -415,7 +415,7 @@ def test_an_agent_reads_only_the_scopes_of_the_person_it_assists(mb):
         assert MB.can_read_original(s, fin_agent, mb.sha["inquiry"])
         assert not MB.can_read_original(s, fin_agent, mb.sha["encoded"])
         assert [m.sha256 for m, _ in MB.messages_in_scope(s, fin_agent, fin_scope)] == \
-            [mb.sha["inquiry"], mb.sha["injection"]]
+            [mb.sha["injection"], mb.sha["inquiry"]]
         with pytest.raises(NotFound):
             MB.message_in_scope(s, fin_agent, fin_scope, mb.sha["encoded"])
         # a revoked agent reads nothing, even of its person's active scope
@@ -454,7 +454,8 @@ def _walk(routes):
 
 def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
     """Every mail route names one scope (or one original, on the evidence routes), or lists the caller's own scopes,
-    or is the org admin's scope management, which returns scope rows only; no mail route takes a query parameter;
+    or is the org admin's scope management, which returns scope rows only; no mail route takes a query parameter but
+    ``before`` on the two lists that come in pages (R-172), which can only leave items out;
     and the service offers no function that reads messages without naming a scope or an original."""
     app = create_app(engine=engine, today=clock, mode="test", identity_provider=TestIdentityProvider())
     mail_routes = {(m, r.path): r for r in _walk(app.routes) for m in r.methods
@@ -475,7 +476,8 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
     accept = mail_routes["POST", "/api/v1/complaints/from-mail-proposal"].body_field.field_info.annotation.model_fields
     assert accept["scope_id"].is_required() and accept["proposal_id"].is_required()
     for (_, path), r in mail_routes.items():
-        assert r.dependant.query_params == [], path
+        paged = path in (f"{MINE}/{{scope_id}}/messages", f"{MINE}/{{scope_id}}/proposals")
+        assert [p.alias for p in r.dependant.query_params] == (["before"] if paged else []), path
         if "messages" in path or "proposals" in path:
             assert "{scope_id}" in path, path
     sid = mb.activate()
@@ -486,10 +488,10 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
     public = {n for n, v in vars(MB).items() if callable(v) and not n.startswith("_")
               and getattr(v, "__module__", "") == MB.__name__}
     assert public == {"state", "is_active", "folder_list", "covers", "scope_row", "list_scopes", "grant", "revoke",
-                      "own_scope", "own_scopes", "opt_in", "opt_out", "readable_scope", "messages_in_scope",
+                      "own_scope", "own_scopes", "opt_in", "opt_out", "readable_scope", "covered", "messages_in_scope",
                       "message_in_scope", "can_read_original", "file_message"}
     import inspect
-    for fn in (MB.readable_scope, MB.messages_in_scope, MB.message_in_scope):
+    for fn in (MB.readable_scope, MB.covered, MB.messages_in_scope, MB.message_in_scope):
         assert "scope_id" in inspect.signature(fn).parameters
     assert "sha256" in inspect.signature(MB.can_read_original).parameters
 
@@ -497,8 +499,8 @@ def test_no_route_searches_or_lists_across_mailboxes(mb, engine, clock):
 def test_a_scope_lists_only_its_own_mailbox(mb):
     fin_scope = mb.activate()
     mkt_scope = mb.activate("mkt_head", MKT)
-    fin = {m["sha256"] for m in mb.as_("fin_head").get(f"{MINE}/{fin_scope}/messages").json()}
-    mkt = {m["sha256"] for m in mb.as_("mkt_head").get(f"{MINE}/{mkt_scope}/messages").json()}
+    fin = {m["sha256"] for m in mb.as_("fin_head").whole_list(f"{MINE}/{fin_scope}/messages")}
+    mkt = {m["sha256"] for m in mb.as_("mkt_head").whole_list(f"{MINE}/{mkt_scope}/messages")}
     assert fin == {mb.sha["inquiry"], mb.sha["injection"], mb.sha["encoded"]} and mkt == {mb.sha["reply_quoting"]}
     assert mb.reads("fin_head", mkt_scope, "reply_quoting") == DENIED
     assert mb.reads("mkt_head", fin_scope, "inquiry") == DENIED

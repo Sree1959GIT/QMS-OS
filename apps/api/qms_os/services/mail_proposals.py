@@ -10,7 +10,7 @@ and a character span of its parsed text. A proposal is a record and nothing more
   unique constraint stands behind the check (the exit's "one set of proposals", ADR 0011).
 - **Read through the scope.** Only a reader of the message reads its proposals: the owner of an active scope
   covering the message's mailbox and folder, or an agent of the owner within its ceiling (service only, R-48); the
-  rule is ``services.mailbox.messages_in_scope``, and every other read is the same 404 as a missing proposal, with no
+  rule is ``services.mailbox.covered``, and every other read is the same 404 as a missing proposal, with no
   kind, value or quote.
 - **Decided by the owner, once.** Only the mailbox owner, a signed-in human, accepts or discards a proposal (an
   agent never does); the decision is final, recorded with who and when, audited (``mail.proposal.accepted`` or
@@ -21,7 +21,7 @@ and a character span of its parsed text. A proposal is a record and nothing more
 """
 from __future__ import annotations
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, select, true, update
 from sqlalchemy.orm import Session
 
 from ..mail import facts as FX
@@ -63,23 +63,37 @@ def row(p: MailProposal) -> dict:
             "decided_by_id": p.decided_by_id, "decided_at": p.decided_at, "created_at": p.created_at}
 
 
-def proposals_in_scope(s: Session, reader: MB.Reader, scope_id) -> list[tuple[MailProposal, MailboxMessage,
-                                                                               EvidenceObject]]:
-    """The proposals of the messages one active scope covers that the reader may read (slice 2's rule), by id."""
+Found = tuple[MailProposal, MailboxMessage, EvidenceObject]
+
+
+def _found(s: Session, reader: MB.Reader, scope_id, narrow: ColumnElement[bool], limit: int) -> list[Found]:
+    """The newest proposals that ``narrow`` leaves of those the reader may read through this scope, each once, with
+    its message. A message filed in several covered folders is shown in the one it was filed in last."""
     scope = MB.readable_scope(s, reader, scope_id)
-    readable = {obj.sha256: (m, obj) for m, obj in MB.messages_in_scope(s, reader, scope_id)}
-    return [(p, *readable[p.sha256]) for p in s.scalars(
-        select(MailProposal).where(MailProposal.mailbox_ref == scope.mailbox_ref).order_by(MailProposal.id))
-        if p.sha256 in readable]
+    covered = MB.covered(s, reader, scope_id)
+    found = list(s.scalars(
+        select(MailProposal)
+        .where(MailProposal.mailbox_ref == scope.mailbox_ref, narrow,
+               MailProposal.sha256.in_(covered.with_only_columns(MailboxMessage.sha256)))
+        .order_by(MailProposal.id.desc()).limit(limit)))
+    filed = {m.sha256: (m, obj) for m, obj in s.execute(
+        covered.where(MailboxMessage.sha256.in_({p.sha256 for p in found})).order_by(MailboxMessage.id))}
+    return [(p, *filed[p.sha256]) for p in found]
 
 
-def proposal_in_scope(s: Session, reader: MB.Reader, scope_id, proposal_id) -> MailProposal:
-    """One proposal the reader may read through this scope, or the same 404 whether it is missing or not readable."""
-    if not isinstance(proposal_id, int) or isinstance(proposal_id, bool):
-        raise NotFound(NOT_FOUND)
-    for p, _, _ in proposals_in_scope(s, reader, scope_id):
-        if p.id == proposal_id:
-            return p
+def proposals_in_scope(s: Session, reader: MB.Reader, scope_id, before: int | None = None) -> list[Found]:
+    """The newest proposals of the messages one active scope covers that the reader may read (slice 2's rule), only
+    those with an id below ``before`` if it is given: one page and, if there are more, one further row (R-172)."""
+    return _found(s, reader, scope_id, true() if before is None else MailProposal.id < before, MB.PAGE_SIZE + 1)
+
+
+def proposal_in_scope(s: Session, reader: MB.Reader, scope_id, proposal_id) -> Found:
+    """One proposal the reader may read through this scope with its message, looked up alone; or the same 404 whether
+    it is missing or not readable. The scope is decided first, whatever the id is."""
+    MB.readable_scope(s, reader, scope_id)
+    if isinstance(proposal_id, int) and not isinstance(proposal_id, bool) and 1 <= proposal_id <= MB.MAX_ID:
+        for found in _found(s, reader, scope_id, MailProposal.id == proposal_id, 1):
+            return found
     raise NotFound(NOT_FOUND)
 
 
@@ -89,7 +103,7 @@ def decide(s: Session, owner, scope_id, proposal_id, decision: str) -> MailPropo
         raise RuleViolation("a decision is accept or discard")
     if not isinstance(owner, User):                     # an agent never decides; nobody else reads the proposal
         raise NotFound(MB.NOT_FOUND)
-    p = proposal_in_scope(s, owner, scope_id, proposal_id)
+    p, _, _ = proposal_in_scope(s, owner, scope_id, proposal_id)
     status = DECISIONS[decision]
     done = s.execute(update(MailProposal)
                      .where(MailProposal.id == p.id, MailProposal.status == "proposed")

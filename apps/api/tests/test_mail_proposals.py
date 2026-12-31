@@ -153,9 +153,7 @@ def _stored(ms) -> list[tuple[str, str, int, int, str]]:
 
 
 def _listed(ms, sid: int, who: str = OWNER) -> list[dict]:
-    r = ms.as_(who).get(f"{MINE}/{sid}/{PROPOSALS}")
-    assert r.status_code == 200, r.text
-    return r.json()
+    return ms.as_(who).whole_list(f"{MINE}/{sid}/{PROPOSALS}")
 
 
 def _snapshot(ms) -> dict[str, list[str]]:
@@ -691,7 +689,7 @@ def _with_one_not_readable(ms, monkeypatch, limit: str) -> tuple[int, str, dict[
         sid = ms.activate()
         body = _full(ms, sid)
         assert (body["stored"], body["refused"]) == (3, 0)
-        messages = {m["sha256"]: m for m in ms.as_(OWNER).get(f"{MINE}/{sid}/messages").json()}
+        messages = {m["sha256"]: m for m in ms.as_(OWNER).whole_list(f"{MINE}/{sid}/messages")}
         proposals = _listed(ms, sid)
     if limit == "MAX_WORK":
         monkeypatch.setattr(P, limit, LESS_WORK)
@@ -708,7 +706,7 @@ def test_a_stored_message_the_parser_refuses_now_is_shown_as_not_readable_among_
     r = owner.get(messages)
     assert r.status_code == 200, r.text
     nothing = {"readable": False, "date": None, "subject": None, "sender": None}
-    rows = {m["sha256"]: m for m in r.json()}
+    rows = {m["sha256"]: m for m in r.json()["items"]}
     assert rows[old]["readable"] is False
     assert rows == {**messages_before, old: {**messages_before[old], **nothing}}
     r = owner.get(f"{messages}/{old}")
@@ -836,4 +834,5 @@ def test_the_proposal_routes_are_the_planned_set():
             assert deps.current_user in calls and deps.step_up_user not in calls, path
         else:                                                # a decision: a fresh step-up (R-3, R-144)
             assert deps.step_up_user in calls and deps.current_user not in calls, path
-        assert not r.dependant.query_params, r.path
+        listed = method == "GET"                             # only the list takes one: its page (R-172)
+        assert [p.alias for p in r.dependant.query_params] == (["before"] if listed else []), r.path

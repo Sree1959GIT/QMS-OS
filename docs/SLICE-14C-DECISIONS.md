@@ -12,7 +12,7 @@ where a line says otherwise.
 
 Part 1 is built on `feat/mail-live-part1` (R-170, Accepted, Admin, 2026-12-31): the setting, mode `live` for the one address, the encrypted adapter
 with its two hosts, and the correction of "more". It is merged as `9d07515` (pull request #107) and reaches no live mailbox.
-**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2` (R-171, Accepted, Admin, 2026-12-31, via pull request #108): the sign-in, the key and the guide
+**Part 2 is ordered by the Admin (2026-12-31)** and is merged as `9830900` (R-171, Accepted, Admin, 2026-12-31, via pull request #108): the sign-in, the key and the guide
 [LIVE-MAILBOX-TEST.md](LIVE-MAILBOX-TEST.md). Nothing in it was tried against Google; the live test is the Admin's.
 
 **Two findings before part 2 (2026-12-31):**
@@ -306,7 +306,7 @@ the reason for point 7. Before a **real** mailbox, deleting single mails needs a
 
 **Decided by the Admin (2026-12-30): a separate slice, before a large or real mailbox.** Checked: it is not needed here. The
 two lists read every stored mail at each opening, about 21 milliseconds for a short one (R-167), so about four seconds
-for 200. The point stands in `docs/HANDOFF.md`.
+for 200. The point stands in `docs/HANDOFF.md`. **Built after slice 14c (2026-12-31):** R-172, Proposed.
 
 ## 11. What was missing
 
