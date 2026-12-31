@@ -7,11 +7,27 @@ where a line says otherwise.
 | Points | State |
 |---|---|
 | 1, 2, 4 (upload, option B), 5, 6, 7, 9, 10, 11 | **Ordered by the Admin (2026-12-30):** the build follows the recommendations |
-| 3 (under which Windows user the key lies) | **Open**, for the Admin to decide |
-| 8 (the people) | **Open**, for the Admin to decide |
+| 3 (under which Windows user the key lies) | **Decided by the Admin (2026-12-31): B**, a second Windows login, a standard user named "QMS Test", that runs only QMS-OS for this test |
+| 8 (the people) | **Decided by the Admin (2026-12-31):** the IT admin proposes the connection; the person in the position above approves it; the manager who runs Google Workspace creates the mailbox and the *Internal* app and is the organisation admin. **Still open: who owns the mailbox** |
 
 Part 1 is built on `feat/mail-live-part1` (R-170, Accepted, Admin, 2026-12-31): the setting, mode `live` for the one address, the encrypted adapter
-with its two hosts, and the correction of "more". It reaches no live mailbox. Part 2 is not started; it needs points 3 and 8.
+with its two hosts, and the correction of "more". It is merged as `9d07515` (pull request #107) and reaches no live mailbox.
+**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2`: the sign-in, the key and the guide. Nothing
+in it is tried against Google; the live test is the Admin's.
+
+**Two findings before part 2 (2026-12-31):**
+
+- **Google's certificate.** The Admin found that Gmail's certificate chain also ends at the root "GlobalSign Root CA", which is
+  valid until 2028-01-28. Read on this computer, without adding anything: exactly that root is in the Windows store of trusted
+  root certificates (subject `CN=GlobalSign Root CA, OU=Root CA, O=GlobalSign nv-sa, C=BE`, valid 1998-09-01 to 2028-01-28,
+  SHA-256 `ebd41040e4bb3ec742c9e381d31ef2a41a48b6685c96e7cef3c1df6cd4331c99`), and Windows trusts it for servers. Google's
+  own root was not seen there (2026-12-30). So the first connection should be accepted; the command `check-google` shows it before
+  any sign-in. This was read under the Admin's login; "QMS Test" uses the same store of the computer, plus its own. From
+  2028-01-28 on this root no longer helps.
+- **Python.** The Admin found that on Python 3.13.18 four tests in `tests/test_mail.py` fail, also on `main`: a path in the name of an
+  attachment is not refused there. So QMS-OS stays on Python 3.12.10, the version CI uses, until that is corrected. Not
+  repeated here: 3.13.18 is not on this computer, whose environment has 3.12.7. The `email` package of 3.12.7 and of 3.14.5 both
+  hand over such a name whole, so the refusal works there. The correction is a slice of its own and is not started.
 
 Slice 14c lets QMS-OS read **one** real Gmail mailbox that holds only invented messages (R-131, R-157). Today the Gmail
 adapter reads a stand-in on this computer only (R-161). File names below are relative to `apps/api/qms_os`.
@@ -103,6 +119,8 @@ Google itself then refuses every other mailbox. The mail program of point 4 is a
 ([desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app)).
 
 ## 3. The token
+
+**Decided (Admin, 2026-12-31): B**, a standard Windows login named "QMS Test".
 
 **Question:** where is the long-lived key to the mailbox kept?
 
@@ -237,6 +255,9 @@ point 5, never by default.
 
 ## 8. The people
 
+**Decided (Admin, 2026-12-31):** the IT admin proposes; the person in the position above approves; the manager who runs Google
+Workspace creates the mailbox and the app and is the organisation admin. The mailbox's owner is still open.
+
 **Question:** who does what?
 
 | Step | Who | What the code checks |
@@ -333,7 +354,7 @@ for 200. The point stands in `docs/HANDOFF.md`.
 ## What Claude Code builds in slice 14c
 
 All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Accepted, Admin, 2026-12-31)** holds items 1, 2 and 4, and
-of item 7 everything but the renewal of the access. **Part 2, not started,** holds items 3, 5, 6 and 8. One place was missing in
+of item 7 everything but the renewal of the access. **Part 2 (ordered 2026-12-31)** holds items 3, 5, 6 and 8, and the renewal of item 7. One place was missing in
 the table of point 4: the filing of a message (`services/mailbox.py`, `file_message`) also took only `.example` mailboxes.
 
 1. The correction of "more" for both cases, each with a test (11d).

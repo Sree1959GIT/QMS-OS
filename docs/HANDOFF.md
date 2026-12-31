@@ -9,7 +9,11 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `3620ac8` (pull request #106 merged 2026-12-30 16:54:58 UTC, read with `gh pr view
+- Baseline recorded here: `main` at `9d07515` (pull request #107 merged 2026-12-31 08:31:50 UTC, read with `gh pr view
+  107`: part 1 of slice 14c, the live setting of the Gmail adapter and its limits; **R-170 Accepted with it** (Admin,
+  2026-12-31); head `1193f46`, whose tree is the same as `9d07515`'s; squash-merged; the pull request's CI run 52922246818,
+  all ten checks `pass`; `main` run 52931968471 on `9d07515` `success` with `gh run view`, all ten jobs), on top of
+  `3620ac8` (pull request #106 merged 2026-12-30 16:54:58 UTC, read with `gh pr view
   106`: "Sync now" for the owner of a mailbox scope, and the decision list for slice 14c; **R-169 Accepted with it** (Admin,
   2026-12-30); head `086b935`, whose tree is the same as `3620ac8`'s; squash-merged; the pull request's CI run 52782431209,
   all ten checks `pass`; `main` run 52796579951 on `3620ac8` `success` with `gh run view`, all ten jobs), on top of
@@ -149,8 +153,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   `main` run 48958449130 on `fc23f2a` `success`), on top of `283aece` (pull request
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
-  progress: branch `feat/mail-live-part1`: part 1 of slice 14c, the live setting of the Gmail adapter and its limits (**R-170
-  Accepted**, Admin, 2026-12-31, via pull request #107). It waits for the Admin's merge. No live mailbox can be reached: the sign-in and the key are part 2, which is not started.
+  progress: branch `feat/mail-live-part2`: part 2 of slice 14c, the sign-in, the key and the guide (ordered by the Admin,
+  2026-12-31). Nothing in it is tried against Google; the live test is the Admin's.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -179,7 +183,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **The live setting of the Gmail adapter and its limits (2026-12-30; slice 14c, part 1): on `feat/mail-live-part1` (pull request #107); R-170
+- **The live setting of the Gmail adapter and its limits (2026-12-30; slice 14c, part 1): merged as `9d07515` (pull request #107); R-170
   Accepted (Admin, 2026-12-31, via pull request #107); mode `test`, synthetic data only. No live mailbox, credential or call to Google; no test connects outside this
   computer.** Built: `qms_os/mail/live.py` (the setting `QMS_LIVE_MAILBOX_FILE`), `qms_os/mail/gmail_live.py` (the adapter
   over HTTPS), the comparison of the hosts in `connectors/gate.py`, mode `live` for one address in `connectors/service.py`
@@ -2942,8 +2946,12 @@ Each item says how it was verified.
 - **R-169 ("Sync now" for the owner of a mailbox scope): Accepted (Admin, 2026-12-30, via pull request #106)**, with its six
   choices.
 - **R-170 (the live setting of the Gmail adapter and its limits): Accepted (Admin, 2026-12-31, via pull request #107)**, with
-  its six choices. Still open from `docs/SLICE-14C-DECISIONS.md`: point 3 (under which Windows user the key
-  lies) and point 8 (the people). Part 2 needs both.
+  its six choices. Points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` are **decided (Admin, 2026-12-31)**: a second standard Windows
+  login, "QMS Test", holds the key; the IT admin proposes, the person in the position above approves, and the manager who runs
+  Google Workspace creates the mailbox and the app and is the organisation admin. **Open: who owns the mailbox.**
+- **To correct in a slice of its own (Admin, 2026-12-31); not started: Python 3.13.** On 3.13.18 four tests in
+  `tests/test_mail.py` fail, also on `main`: a path in an attachment's name is not refused. Until then QMS-OS stays on 3.12.10
+  (CI's version). Not repeated here; details in `docs/SLICE-14C-DECISIONS.md`.
 - **Open points for the slice that connects a real local model (Admin, 2026-12-30); that slice is not started:**
   (a) Only the provider `ollama-local` is allowed today, and the adapter must report the model's digest (R-168, choices 1
   and 2). If the chosen model runs in another program, such as Strata, check first that this program can report one.
@@ -3143,9 +3151,10 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    slice starts before the Admin says so.
 48. Done: pull request #106 merged (`3620ac8`; "Sync now"; R-169 Accepted, Admin, 2026-12-30), mode `simulated` and `test`;
    results under *Verified state*.
-49. **The Admin merges pull request #107** (`feat/mail-live-part1`; slice 14c, part 1; R-170 Accepted, Admin, 2026-12-31). Part 2 (sign-in, key, renewal and
-   withdrawal of the access, the messages for the upload, the words on the screen, the guide) starts only on the Admin's word
-   and needs points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` decided. Slices 15 and 16 are not started.
+49. Done: pull request #107 merged (`9d07515`; slice 14c, part 1; R-170 Accepted, Admin, 2026-12-31), mode `test`; results
+   under *Verified state*.
+50. **In progress: part 2 of slice 14c** (`feat/mail-live-part2`; ordered by the Admin, 2026-12-31): sign-in, key, renewal and
+   withdrawal of the access, the messages for the upload, the words on the screen, the guide. Slices 15 and 16 are not started.
 
 ## Binding design decisions
 
