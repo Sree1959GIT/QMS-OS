@@ -345,6 +345,41 @@ def test_pages_commit_one_by_one_and_a_broken_off_sync_goes_on_from_the_last_one
     assert len(ready.records()) == 7 and len(set(fetched)) == 7
 
 
+def test_more_is_false_when_nothing_is_new(ready):
+    """R-169, choice 4, first case; ``more`` is true only at the limit of pages (R-170)."""
+    ready.sync(ready.sid)
+    body = ready.sync(ready.sid)
+    assert (body["seen"], body["batches"], body["more"]) == (0, 0, False)
+
+
+def test_more_is_false_when_the_page_that_was_announced_holds_nothing(ready):
+    """R-169, choice 4, second case: history with a page token, and then nothing after it."""
+    ready.sync(ready.sid)
+    ready.deliver("encoded")
+    asked = []
+
+    def answer(path, query):
+        if path != "history":
+            return None
+        asked.append(query["startHistoryId"])
+        body = ready.fake._read(path, query) | ({"nextPageToken": "p9"} if len(asked) == 1 else {})
+        return 200, json.dumps(body).encode()
+    ready.fake.answer = answer
+    body = ready.sync(ready.sid)
+    assert len(asked) == 2 and asked[0] != asked[1]
+    assert (body["stored"], body["batches"], body["more"]) == (1, 1, False)
+
+
+def test_more_is_true_when_the_sync_stops_at_its_limit_of_pages(ready, monkeypatch):
+    ready.sync(ready.sid)
+    ready.paged(1)
+    ready.deliver("encoded", "attachments", "reply_original_marker")
+    limited = MS.sync
+    monkeypatch.setattr(MS, "sync", lambda *a, **k: limited(*a, **{**k, "max_batches": 2}))
+    first, second = ready.sync(ready.sid), ready.sync(ready.sid)
+    assert [(b["stored"], b["batches"], b["more"]) for b in (first, second)] == [(2, 2, True), (1, 1, False)]
+
+
 def test_a_page_token_reaches_the_service_exactly_as_it_was_given(ready):
     token, seen = "p0&pageToken=x/+=%?# ~".replace(" ", ""), []
 
@@ -809,7 +844,8 @@ def test_the_registry_takes_the_gmail_adapter_in_mode_test_only_and_nothing_offe
     users = [p.relative_to(package).as_posix() for p in package.rglob("*.py")
              if any(n.startswith("qms_os.mail.gmail") for n in _imports(
                  p, "qms_os." + ".".join(p.relative_to(package).with_suffix("").parts)))]
-    assert users == []
+    # since slice 14c, part 1: the adapter in mode ``live`` shares the five reads; nothing uses that one (R-170)
+    assert users == ["mail/gmail_live.py"]
 
 
 @pytest.mark.parametrize("changes", [

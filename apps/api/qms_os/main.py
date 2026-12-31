@@ -42,6 +42,7 @@ from .connectors.gate import approved_model
 from .db import make_engine, make_sessionmaker, prepare_schema
 from .evidence.contract import StoreRefused
 from .evidence.local import EVIDENCE_ENV, LocalContentStore
+from .mail.live import live_mailbox
 from .mail.provider import default_mail_registry
 from .policy import Mode, load_context
 from .providers.gateway import ProviderGateway
@@ -90,10 +91,12 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     file or an invalid mode is a startup error (PolicyConfigError), never a silent fallback. Authentication
     settings are checked the same way (AuthConfigError). ``identity_provider`` (tests only) is refused outside
     test mode. The interim evidence store (R-34) is opened from ``QMS_EVIDENCE_DIR`` when that is set (or passed as
-    ``evidence_store``); it refuses operational mode, so setting it there is a startup error (R-54)."""
+    ``evidence_store``); it refuses operational mode, so setting it there is a startup error (R-54).
+    ``QMS_LIVE_MAILBOX_FILE`` (demo mode only; R-170) is read here, once."""
     policy_ctx = load_context(mode, policy_file, env)
     if identity_provider is not None and policy_ctx.mode is not Mode.TEST:
         raise AuthConfigError(f"a test identity provider cannot be used in {policy_ctx.mode} mode")
+    live = live_mailbox(policy_ctx.mode, os.environ if env is None else env)
     box = SecretBox(_auth_key(policy_ctx.mode, os.environ if env is None else env, auth_key))
     engine = engine or make_engine()
     prepare_schema(engine)
@@ -112,6 +115,9 @@ def create_app(engine=None, today: Callable[[], date] = date.today, mode: str | 
     # MVP-4 slice 3: the simulated fixture mail provider only (R-128 A); faults only when QMS_SIMULATED_MAIL_FAULTS
     # asks (R-143)
     app.state.mail = default_mail_registry(policy_ctx.mode, os.environ if env is None else env)
+    # MVP-4 slice 14c, part 1: the one address a proposal in mode ``live`` and a mailbox scope may name (R-170). It
+    # offers no provider: the line above does not know it.
+    app.state.live_mailbox = live
     app.state.retrieval_adapter = None          # tests may set a factory (session -> RetrievalAdapter); answer_routes
 
     @app.middleware("http")

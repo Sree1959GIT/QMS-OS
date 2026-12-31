@@ -1,5 +1,7 @@
-"""The Gmail adapter in mode ``test``, against a local fake of the documented Gmail API only (MVP-4 slice 14b; ADR 0012
-(4); R-157, R-161). It never talks to Google: no account, no credential, no network beyond ``127.0.0.1``.
+"""The Gmail adapter (MVP-4 slice 14b; ADR 0012 (4); R-157, R-161). ``GmailProvider`` is the one in mode ``test``,
+against a local fake of the documented Gmail API only. It never talks to Google: no account, no credential, no network
+beyond ``127.0.0.1``. ``GmailReader`` is what it shares with the one in mode ``live`` (``gmail_live.py``; R-170): points
+2 to 8.
 
 1. **Transport.** ``http://127.0.0.1:<port>`` over ``http.client``, so no proxy setting or other environment variable is
    read. Any other base URL is refused before anything connects, and every connection's peer address is checked before
@@ -36,6 +38,7 @@ import threading
 from typing import Any
 
 from ..evidence.contract import MAIL_MAX_BYTES
+from ..providers.contract import ProviderSpec
 from .provider import (
     GMAIL_TEST,
     AccessDenied,
@@ -123,21 +126,29 @@ def _limited(body: bytes) -> bool:
         return False
 
 
-class _Reads:
-    """The only way out: one ``GET`` to the local fake, a new connection for each."""
+class Reads:
+    """The only way out: one ``GET``, a new connection for each. Where to, and what is checked before anything is sent,
+    is for the two kinds of it to say."""
 
-    def __init__(self, base_url: str):
-        self.port = loopback_port(base_url)
+    def _connection(self) -> http.client.HTTPConnection:
+        raise NotImplementedError
+
+    def _check(self, sock: socket.socket) -> None:
+        """Looks at the open connection before anything is sent."""
+
+    def _credential(self) -> dict[str, str]:
+        """The header that gives access, asked for when the connection is open and checked."""
+        return {}
 
     def get(self, path: str, limit: int, **query: str | int) -> dict[str, Any]:
         target = f"{API}/{path}" + (f"?{_query(query)}" if query else "")
         try:
-            conn = http.client.HTTPConnection(LOOPBACK, self.port, timeout=TIMEOUT_S)
+            conn = self._connection()
             try:
                 conn.connect()
                 assert conn.sock is not None
-                check_peer(conn.sock)
-                conn.request("GET", target, headers={"Accept": "application/json"})
+                self._check(conn.sock)
+                conn.request("GET", target, headers={"Accept": "application/json"} | self._credential())
                 r = conn.getresponse()
                 data = r.read(limit + 1)
             finally:
@@ -170,6 +181,19 @@ class _Reads:
         raise ProviderMalformed(f"the Gmail API answered HTTP {status}")
 
 
+class _LoopbackReads(Reads):
+    """To the local fake, without a credential."""
+
+    def __init__(self, base_url: str):
+        self.port = loopback_port(base_url)
+
+    def _connection(self) -> http.client.HTTPConnection:
+        return http.client.HTTPConnection(LOOPBACK, self.port, timeout=TIMEOUT_S)
+
+    def _check(self, sock: socket.socket) -> None:
+        check_peer(sock)
+
+
 def _text(value: Any, pattern: re.Pattern[str], what: str) -> str:
     if not isinstance(value, str) or not pattern.fullmatch(value):
         raise ProviderMalformed(f"the Gmail API gave no valid {what}")
@@ -184,14 +208,14 @@ def _list(body: dict[str, Any], name: str) -> list[dict[str, Any]]:
     return found
 
 
-class GmailProvider:
-    """Construct with the local fake's base URL only; there is no parameter for a credential."""
+class GmailReader:
+    """What both adapters do with the five reads."""
 
-    version = GMAIL_VERSION
+    version = ""
 
-    def __init__(self, base_url: str, *, page_size: int = PAGE_SIZE):
-        self.spec = GMAIL_TEST
-        self.api = _Reads(base_url)
+    def __init__(self, spec: ProviderSpec, api: Reads, page_size: int):
+        self.spec = spec
+        self.api = api
         self.page_size = page_size
         self._listed = threading.local()       # the places of the last listed page; one sync runs in one thread
 
@@ -356,3 +380,12 @@ class GmailProvider:
                 out.append(Change(i, REVISION, places[0], places[1:]))
         self._listed.places = listed
         return tuple(out)
+
+
+class GmailProvider(GmailReader):
+    """Construct with the local fake's base URL only; there is no parameter for a credential."""
+
+    version = GMAIL_VERSION
+
+    def __init__(self, base_url: str, *, page_size: int = PAGE_SIZE):
+        super().__init__(GMAIL_TEST, _LoopbackReads(base_url), page_size)

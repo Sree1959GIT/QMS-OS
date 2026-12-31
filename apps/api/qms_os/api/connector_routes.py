@@ -1,5 +1,6 @@
 """Connector approval routes (MVP-4 slices 13 and 14a; ADR 0012 (2) and (3); R-153, R-155, R-156, R-160). Mode ``test``;
-synthetic only. Every route needs a fresh step-up, reads included. The rules are in ``connectors/service.py``.
+synthetic only, but for the one address of ``QMS_LIVE_MAILBOX_FILE`` (R-170). Every route needs a fresh step-up, reads
+included. The rules are in ``connectors/service.py``.
 
 For the IT admin, with the account admin role:
 
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy.orm import Session
 
@@ -51,9 +52,11 @@ def overview(connector: str, u: User = Depends(account_admin), s: Session = DB_S
 
 
 @router.post("/admin/connectors/{connector}/versions")
-def propose(connector: str, body: ProposalIn, u: User = Depends(account_admin), s: Session = DB_SESSION):
+def propose(connector: str, body: ProposalIn, request: Request, u: User = Depends(account_admin),
+            s: Session = DB_SESSION):
     return CS.read(s, CS.propose(s, u, connector, position_id=body.position_id,
-                                 expected_version=body.expected_version, configuration=body.configuration))
+                                 expected_version=body.expected_version, configuration=body.configuration,
+                                 live_mailbox=request.app.state.live_mailbox))
 
 
 @router.post("/admin/connectors/{connector}/versions/{version}/activate")
