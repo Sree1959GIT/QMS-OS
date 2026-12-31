@@ -12,7 +12,7 @@ where a line says otherwise.
 
 Part 1 is built on `feat/mail-live-part1` (R-170, Accepted, Admin, 2026-12-31): the setting, mode `live` for the one address, the encrypted adapter
 with its two hosts, and the correction of "more". It is merged as `9d07515` (pull request #107) and reaches no live mailbox.
-**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2` (R-171, Proposed): the sign-in, the key and the guide
+**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2` (R-171, Accepted, Admin, 2026-12-31, via pull request #108): the sign-in, the key and the guide
 [LIVE-MAILBOX-TEST.md](LIVE-MAILBOX-TEST.md). Nothing in it was tried against Google; the live test is the Admin's.
 
 **Two findings before part 2 (2026-12-31):**
@@ -24,10 +24,14 @@ with its two hosts, and the correction of "more". It is merged as `9d07515` (pul
   own root was not seen there (2026-12-30). So the first connection should be accepted; the command `check-google` shows it before
   any sign-in. This was read under the Admin's login; "QMS Test" uses the same store of the computer, plus its own. From
   2028-01-28 on this root no longer helps.
-- **Python.** The Admin found that on Python 3.13.18 four tests in `tests/test_mail.py` fail, also on `main`: a path in the name of an
-  attachment is not refused there. So QMS-OS stays on Python 3.12.10, the version CI uses, until that is corrected. Not
-  repeated here: 3.13.18 is not on this computer, whose environment has 3.12.7. The `email` package of 3.12.7 and of 3.14.5 both
-  hand over such a name whole, so the refusal works there. The correction is a slice of its own and is not started.
+- **Python (corrected by the Admin, 2026-12-31).** The first report, that a path in the name of an attachment is not refused on
+  Python 3.13, was wrong: the reviewer's test computer has a changed `email` library that replaces "/" in such names. With the
+  original library of 3.13.17 the name is refused (the reviewer's result), and the `email` package of 3.12.7 and of 3.14.5 hands
+  over such a name whole, so it is refused there too (read on this computer). What remains on 3.13, reported by the
+  reviewer and not repeated here: three tests in `tests/test_mail.py` fail. In one a message is still refused, but with another
+  reason (`parse_defect` instead of `bad_message_id`); the other two are mutation tests whose expected text differs. So no safety
+  gap is known, and nothing about attachment names has to be corrected. QMS-OS stays on Python 3.12, because CI tests 3.11 and
+  3.12 only; 3.12.7 passes these tests as well.
 
 Slice 14c lets QMS-OS read **one** real Gmail mailbox that holds only invented messages (R-131, R-157). Today the Gmail
 adapter reads a stand-in on this computer only (R-161). File names below are relative to `apps/api/qms_os`.
@@ -356,7 +360,7 @@ The detailed steps are in [LIVE-MAILBOX-TEST.md](LIVE-MAILBOX-TEST.md) (2026-12-
 ## What Claude Code builds in slice 14c
 
 All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Accepted, Admin, 2026-12-31)** holds items 1, 2 and 4, and
-of item 7 everything but the renewal of the access. **Part 2 (R-171, Proposed, 2026-12-31)** holds items 3, 5, 6 and 8, and the renewal of item 7. One place was missing in
+of item 7 everything but the renewal of the access. **Part 2 (R-171, Accepted, Admin, 2026-12-31)** holds items 3, 5, 6 and 8, and the renewal of item 7. One place was missing in
 the table of point 4: the filing of a message (`services/mailbox.py`, `file_message`) also took only `.example` mailboxes.
 
 1. The correction of "more" for both cases, each with a test (11d).

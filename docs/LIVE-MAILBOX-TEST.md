@@ -41,24 +41,47 @@ IT admin nor the mailbox owner. The person above may also be the mailbox owner.
 
 All of this is on the one computer that runs the test. Claude Code is closed.
 
-1. **Drive D:.** Find out whether it is encrypted: in a command window with administrator rights, `manage-bde -status D:`. If it is
+**Type every command of this guide in the Command Prompt (`cmd`), not in PowerShell.** In the Start menu, type `cmd` and open "Command
+Prompt". In PowerShell `settings.bat` has no lasting effect and `cd /d` fails.
+
+1. **Drive D:.** Find out whether it is encrypted: in a Command Prompt opened with "Run as administrator", `manage-bde -status D:`. If it is
    not, decide first whether that is good enough for this test.
 2. **The second Windows login.** In the same window: `net user "QMS Test" * /add`. Windows asks for a password. The login is a
    standard user. Give it no administrator rights.
-3. **Python 3.12.10**, installed for all users, from python.org. Not 3.13: a check on attachment names fails there.
-4. **The program.** Build the screens once in your own copy (`apps\admin-web`, `pnpm run build`). Then make a clean copy of the merged
-   version, without `.env` and `.private`:
+3. **The program.** The screens and the program must come from the same version. So first bring your own copy to the merged `main`,
+   after pull request #108 is merged. Look first:
+
+   ```
+   cd /d D:\QMS-OS
+   git status --short
+   ```
+
+   It must show nothing. If it shows files, stop. Then:
+
+   ```
+   git switch main
+   git pull --ff-only
+   ```
+
+   If one of them reports an error, stop. Then build the screens:
+
+   ```
+   cd /d D:\QMS-OS\apps\admin-web
+   pnpm install --frozen-lockfile
+   pnpm run build
+   ```
+
+   Only when the build has ended without an error, make the clean copy. It holds neither `.env` nor `.private`:
 
    ```
    mkdir D:\QMS-TEST\code D:\QMS-TEST\data
    cd /d D:\QMS-OS
-   git fetch origin
-   git archive --format=zip -o D:\QMS-TEST\code.zip origin/main
+   git archive --format=zip -o D:\QMS-TEST\code.zip HEAD
    tar -xf D:\QMS-TEST\code.zip -C D:\QMS-TEST\code
    xcopy /e /i apps\admin-web\dist D:\QMS-TEST\code\apps\admin-web\dist
    ```
 
-5. **Only "QMS Test" and administrators may open the folder:**
+4. **Only "QMS Test" and administrators may open the folder:**
 
    ```
    icacls D:\QMS-TEST /inheritance:r /grant:r "QMS Test:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
@@ -66,6 +89,10 @@ All of this is on the one computer that runs the test. Claude Code is closed.
 
 **From here on, sign in to Windows as "QMS Test".** Every command below runs there.
 
+5. **Python 3.12.10**, from python.org, for "QMS Test" only. So the Admin's own Python stays as it is. In the installer's first window,
+   remove the tick at the launcher for all users ("Use admin privileges when installing py.exe"). Then choose "Install Now". If
+   Windows asks for an administrator's password, cancel: something was ticked that should not be. Not Python 3.13: the automatic
+   checks on GitHub cover 3.11 and 3.12 only.
 6. Write the file `D:\QMS-TEST\mailbox.txt` in Notepad: the address of the test mailbox, in small letters, on one line, and nothing
    else. Save it with the encoding *UTF-8* (not *with BOM*).
 7. Write the file `D:\QMS-TEST\settings.bat`:
@@ -85,12 +112,12 @@ All of this is on the one computer that runs the test. Claude Code is closed.
 8. Install the program. This fetches its packages from the internet:
 
    ```
-   "C:\Program Files\Python312\python.exe" -m venv D:\QMS-TEST\venv
+   "%LocalAppData%\Programs\Python\Python312\python.exe" -m venv D:\QMS-TEST\venv
    D:\QMS-TEST\settings.bat
    python -m pip install -c constraints-ci.txt -e .
    ```
 
-**In every new command window, run `D:\QMS-TEST\settings.bat` first.**
+**In every new Command Prompt, run `D:\QMS-TEST\settings.bat` first.**
 
 9. **Check Google's certificates.** This sends nothing and needs no key:
 
@@ -110,6 +137,8 @@ All of this is on the one computer that runs the test. Claude Code is closed.
 ## 4. The accounts (Admin, with each person)
 
 Each person uses the account of an invented person. So no real name gets into the database.
+
+If the person above is also the mailbox owner, they use both accounts, one for each job: `md` to approve, `eng_pm` for the mailbox.
 
 | Job | Account |
 |---|---|
@@ -145,10 +174,11 @@ Each person uses the account of an invented person. So no real name gets into th
 4. Start QMS OS and leave this window open for the whole test:
 
    ```
-   python -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8000
+   python -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8010
    ```
 
-   Everybody opens `http://127.0.0.1:8000` in a browser **on this computer**, in a private window.
+   It is port 8010, because another program on this computer may use 8000.
+   Everybody opens `http://127.0.0.1:8010` in a browser **on this computer**, in a private window.
    The **manager** signs in, opens "People", and changes the address of "Fixture Project Manager" to the address of the test mailbox.
    From now on the mailbox owner signs in to QMS OS with that address.
 
@@ -166,7 +196,7 @@ Each person uses the account of an invented person. So no real name gets into th
 
 The approval lapses if it is not put into use within seven calendar days.
 
-1. **Admin:** open a second command window as "QMS Test", run `D:\QMS-TEST\settings.bat`, then:
+1. **Admin:** open a second Command Prompt as "QMS Test", run `D:\QMS-TEST\settings.bat`, then:
 
    ```
    python -m qms_os.mail sign-in
@@ -274,3 +304,7 @@ routes; the buttons are covered by the browser tests.
 
 **Not checked:** everything at Google; Thunderbird; the second Windows login with its folder rights; the installation from a clean
 copy; Python 3.12.10 on this computer (3.12.7 was used; the automatic checks on GitHub use 3.12.10).
+
+**Changed after that run (2026-12-31) and not tried:** in section 3 the note on the Command Prompt, the order of updating, building
+and copying (step 3), and Python for "QMS Test" only with its new path (steps 5 and 8); in section 4 port 8010, and one person with
+two accounts. The names in Python's installer are from memory; its window may say it a little differently.

@@ -154,7 +154,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mail-live-part2`: part 2 of slice 14c, the sign-in, the key and the guide (ordered by the Admin,
-  2026-12-31; **R-171 Proposed**). Nothing in it was tried against Google; the live test is the Admin's
+  2026-12-31; **R-171 Accepted**, Admin, 2026-12-31, via pull request #108, not merged yet). Nothing in it was tried against Google; the live test is the Admin's
   (`docs/LIVE-MAILBOX-TEST.md`).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
@@ -185,7 +185,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 Each item says how it was verified.
 
 - **The sign-in, the key and the guide for one live test mailbox (2026-12-31; slice 14c, part 2): built on
-  `feat/mail-live-part2`, R-171 Proposed; mode `test`, synthetic data only. No live mailbox, credential or call to Google; no
+  `feat/mail-live-part2` (pull request #108); R-171 Accepted (Admin, 2026-12-31, via pull request #108); mode `test`, synthetic data only. No live mailbox, credential or call to Google; no
   test connects outside this computer.** Built under `apps/api/qms_os`: `mail/google_sign_in.py` (browser, PKCE, one answer on
   127.0.0.1), `mail/google_access.py` (code, renewal, end), `mail/keystore.py` (Windows Credential Manager through ctypes),
   `mail/upload_set.py` (the 200 messages), `mail/live_access.py` (`check-google`, `sign-in`, `withdraw`) and the second
@@ -195,7 +195,7 @@ Each item says how it was verified.
     and `tests/test_mail_upload_set.py`, 7 cases. One test writes, reads and deletes an invented entry in the real Credential
     Manager; on GitHub, which runs Linux, the same test checks the refusal.
   - Whole suite: SQLite 3,051 passed, 39 skipped (81 files); PostgreSQL: the two new files locally (166 passed), the whole
-    suite in the pull request's check `postgres-suite`.
+    suite in the pull request's check `postgres-suite` (run 52943211041 on `b7e399b`, all ten checks `pass`).
   - Screens: 298 component tests; 23 browser tests in Chromium, one of them new (`liveMailbox.spec.ts`), one longer
     (`structureConnections.spec.ts`).
   - **The guide was run once from the first check to the withdrawal** (scratch script, not committed; demo mode, real commands,
@@ -2780,8 +2780,8 @@ Each item says how it was verified.
 ## Not verified
 
 - **Everything at Google** (slice 14c; R-170, R-171): the sign-in, the form of Google's answers, the certificate on a real
-  connection, Thunderbird's upload, and the second Windows login "QMS Test". Python 3.13 is not supported until attachment
-  names are corrected (`docs/SLICE-14C-DECISIONS.md`); that slice is not started.
+  connection, Thunderbird's upload, and the second Windows login "QMS Test". Python 3.13 is not covered
+  by the checks on GitHub (3.11 and 3.12 only).
 - CI job logs (not readable without a token): per-test CI counts and the number of commits scanned are known only
   where the Admin pasted a log. Database-level append-only enforcement on `audit_events` does not exist
   (application code and `tests/test_no_retention.py` only). TLS to a non-local database is not configured. The API
@@ -2843,7 +2843,7 @@ Each item says how it was verified.
 
 ## Open decisions
 
-- **R-171 (slice 14c, part 2): Proposed (2026-12-31), nine numbered choices.** Decision by the Admin pending.
+- **R-171 (slice 14c, part 2): Accepted (Admin, 2026-12-31, via pull request #108), with its nine choices.**
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided).
 - **Scope note:** the Admin's slice 4 task (2026-12-09) also asked for the cited-answer service, which ROADMAP lists
@@ -2978,9 +2978,9 @@ Each item says how it was verified.
   its six choices. Points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` are **decided (Admin, 2026-12-31)**: a second standard Windows
   login, "QMS Test", holds the key; the IT admin proposes, the person in the position above approves, and the manager who runs
   Google Workspace creates the mailbox and the app and is the organisation admin. **Open: who owns the mailbox.**
-- **To correct in a slice of its own (Admin, 2026-12-31); not started: Python 3.13.** On 3.13.18 four tests in
-  `tests/test_mail.py` fail, also on `main`: a path in an attachment's name is not refused. Until then QMS-OS stays on 3.12.10
-  (CI's version). Not repeated here; details in `docs/SLICE-14C-DECISIONS.md`.
+- **Python stays on 3.12 (Admin, 2026-12-31), because CI tests 3.11 and 3.12 only.** The earlier report of a gap on 3.13 was
+  wrong: a path in an attachment's name is refused there too, and nothing about attachment names has to be corrected. Three
+  tests in `tests/test_mail.py` fail on 3.13, none of them a known safety gap; details in `docs/SLICE-14C-DECISIONS.md`.
 - **Open points for the slice that connects a real local model (Admin, 2026-12-30); that slice is not started:**
   (a) Only the provider `ollama-local` is allowed today, and the adapter must report the model's digest (R-168, choices 1
   and 2). If the chosen model runs in another program, such as Strata, check first that this program can report one.
@@ -3182,7 +3182,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    results under *Verified state*.
 49. Done: pull request #107 merged (`9d07515`; slice 14c, part 1; R-170 Accepted, Admin, 2026-12-31), mode `test`; results
    under *Verified state*.
-50. **For the Admin's review: part 2 of slice 14c** (`feat/mail-live-part2`; ordered by the Admin, 2026-12-31; R-171 Proposed):
+50. **Pull request #108, to be merged by the Admin: part 2 of slice 14c** (`feat/mail-live-part2`; R-171 Accepted, Admin, 2026-12-31):
    sign-in, key, renewal and withdrawal of the access, the messages for the upload, the words on the screen, the guide; results
    under *Verified state*. After the merge, the live test itself is the Admin's, by `docs/LIVE-MAILBOX-TEST.md`; it still needs
    the name of the mailbox owner (not in the repository). Slices 15 and 16 are not started.
