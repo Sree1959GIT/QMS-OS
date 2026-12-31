@@ -150,7 +150,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mail-live-part1`: part 1 of slice 14c, the live setting of the Gmail adapter and its limits (**R-170
-  Proposed**). No live mailbox can be reached: the sign-in and the key are part 2, which is not started.
+  Accepted**, Admin, 2026-12-31, via pull request #107). It waits for the Admin's merge. No live mailbox can be reached: the sign-in and the key are part 2, which is not started.
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
   Re-verify branch, HEAD and working tree with Git at session start; this file may be stale.
@@ -179,8 +179,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **The live setting of the Gmail adapter and its limits (2026-12-30; slice 14c, part 1): on `feat/mail-live-part1`; R-170
-  Proposed; mode `test`, synthetic data only. No live mailbox, credential or call to Google; no test connects outside this
+- **The live setting of the Gmail adapter and its limits (2026-12-30; slice 14c, part 1): on `feat/mail-live-part1` (pull request #107); R-170
+  Accepted (Admin, 2026-12-31, via pull request #107); mode `test`, synthetic data only. No live mailbox, credential or call to Google; no test connects outside this
   computer.** Built: `qms_os/mail/live.py` (the setting `QMS_LIVE_MAILBOX_FILE`), `qms_os/mail/gmail_live.py` (the adapter
   over HTTPS), the comparison of the hosts in `connectors/gate.py`, mode `live` for one address in `connectors/service.py`
   and `services/mailbox.py`, and the correction of `more` in `services/mail_sync.py`. Nothing in the application makes the
@@ -190,7 +190,8 @@ Each item says how it was verified.
     offered at start. They use an HTTPS stand-in on 127.0.0.1 with a certificate made during the test. Three new tests in
     `test_gmail_adapter.py` cover `more`. Twelve further breakages of the code, by hand, all failed a test.
   - Whole suite: SQLite 2,885 passed, 39 skipped (79 files); PostgreSQL: the new file
-    locally (130 passed), the whole suite in the pull request's check `postgres-suite`.
+    locally (130 passed), the whole suite in the pull request's check `postgres-suite` (2,927 passed,
+    1 skipped; run 52805246055 on `b2b8ec3`, all ten checks `pass`).
   - **Found while building:** `services/mailbox.py::file_message` also insisted on `.example`, a place the decision list did
     not name. It now takes the live address while a live provider for it is in use.
 - **"Sync now" for the owner of a mailbox scope (2026-12-30): merged as `3620ac8` (pull request #106); R-169 Accepted
@@ -207,7 +208,7 @@ Each item says how it was verified.
   - **Found, not changed:** a sync that finds nothing new answers `more: true` (`services/mail_sync.py`); the screen does not
     repeat it (R-169, 4). A second, rare case, found in review: a page that announces another page, followed by an empty one with
     an unchanged cursor, also ends with `more: true`, and the screen then says "stopped at its limit". Both are corrected by
-    R-170 (Proposed), each with a test.
+    R-170, each with a test.
   - **Found for slice 14c** (scratch tests against the local fake, not committed): with Google's usage limits since 1 May 2026,
     the first sync of 200 messages at once costs 16,230 units at 6,000 a minute, and in the worst case never got beyond 100
     messages. In stages it works: 1 message, then 49 in one press, then 150 in three presses a minute apart. If the cursor
@@ -2940,8 +2941,8 @@ Each item says how it was verified.
   waits until the Admin says that the testing of Founder-OS has stopped) and when a real adapter may be registered.
 - **R-169 ("Sync now" for the owner of a mailbox scope): Accepted (Admin, 2026-12-30, via pull request #106)**, with its six
   choices.
-- **R-170 (the live setting of the Gmail adapter and its limits): Proposed**, with six choices; the Admin decides with the pull
-  request of `feat/mail-live-part1`. Still open from `docs/SLICE-14C-DECISIONS.md`: point 3 (under which Windows user the key
+- **R-170 (the live setting of the Gmail adapter and its limits): Accepted (Admin, 2026-12-31, via pull request #107)**, with
+  its six choices. Still open from `docs/SLICE-14C-DECISIONS.md`: point 3 (under which Windows user the key
   lies) and point 8 (the people). Part 2 needs both.
 - **Open points for the slice that connects a real local model (Admin, 2026-12-30); that slice is not started:**
   (a) Only the provider `ollama-local` is allowed today, and the adapter must report the model's digest (R-168, choices 1
@@ -3142,7 +3143,7 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
    slice starts before the Admin says so.
 48. Done: pull request #106 merged (`3620ac8`; "Sync now"; R-169 Accepted, Admin, 2026-12-30), mode `simulated` and `test`;
    results under *Verified state*.
-49. **The Admin decides on R-170 and merges `feat/mail-live-part1`** (slice 14c, part 1). Part 2 (sign-in, key, renewal and
+49. **The Admin merges pull request #107** (`feat/mail-live-part1`; slice 14c, part 1; R-170 Accepted, Admin, 2026-12-31). Part 2 (sign-in, key, renewal and
    withdrawal of the access, the messages for the upload, the words on the screen, the guide) starts only on the Admin's word
    and needs points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` decided. Slices 15 and 16 are not started.
 

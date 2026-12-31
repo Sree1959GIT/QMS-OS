@@ -10,7 +10,7 @@ where a line says otherwise.
 | 3 (under which Windows user the key lies) | **Open**, for the Admin to decide |
 | 8 (the people) | **Open**, for the Admin to decide |
 
-Part 1 is built on `feat/mail-live-part1` (R-170, Proposed): the setting, mode `live` for the one address, the encrypted adapter
+Part 1 is built on `feat/mail-live-part1` (R-170, Accepted, Admin, 2026-12-31): the setting, mode `live` for the one address, the encrypted adapter
 with its two hosts, and the correction of "more". It reaches no live mailbox. Part 2 is not started; it needs points 3 and 8.
 
 Slice 14c lets QMS-OS read **one** real Gmail mailbox that holds only invented messages (R-131, R-157). Today the Gmail
@@ -332,7 +332,7 @@ for 200. The point stands in `docs/HANDOFF.md`.
 
 ## What Claude Code builds in slice 14c
 
-All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Proposed)** holds items 1, 2 and 4, and
+All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Accepted, Admin, 2026-12-31)** holds items 1, 2 and 4, and
 of item 7 everything but the renewal of the access. **Part 2, not started,** holds items 3, 5, 6 and 8. One place was missing in
 the table of point 4: the filing of a message (`services/mailbox.py`, `file_message`) also took only `.example` mailboxes.
 
