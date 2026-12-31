@@ -841,11 +841,15 @@ def test_the_registry_takes_the_gmail_adapter_in_mode_test_only_and_nothing_offe
         with pytest.raises(ProviderConfigError, match="only the simulated"):
             MP.MailProviderRegistry([p])
     package = API / "qms_os"
-    users = [p.relative_to(package).as_posix() for p in package.rglob("*.py")
+    users = {p.relative_to(package).as_posix() for p in package.rglob("*.py")
              if any(n.startswith("qms_os.mail.gmail") for n in _imports(
-                 p, "qms_os." + ".".join(p.relative_to(package).with_suffix("").parts)))]
-    # since slice 14c, part 1: the adapter in mode ``live`` shares the five reads; nothing uses that one (R-170)
-    assert users == ["mail/gmail_live.py"]
+                 p, "qms_os." + ".".join(p.relative_to(package).with_suffix("").parts)))}
+    # since slice 14c the adapter in mode ``live`` shares the five reads, and the modules around it use that one (R-170,
+    # R-171). The one of this file, in mode ``test``, is made by nobody
+    assert users == {"mail/gmail_live.py", "mail/google_access.py", "mail/google_sign_in.py", "mail/live.py",
+                     "mail/live_access.py"}
+    for p in package.rglob("*.py"):
+        assert "GmailProvider(" not in p.read_text(encoding="utf-8").replace("class GmailProvider(", ""), p
 
 
 @pytest.mark.parametrize("changes", [
@@ -866,7 +870,8 @@ def test_the_sync_can_ask_for_an_approval_but_can_give_none():
     assert {n for n in names if n.startswith("qms_os.connectors")} == {"qms_os.connectors", "qms_os.connectors.gate"}
     tree = ast.parse((API / "qms_os" / "connectors" / "gate.py").read_text(encoding="utf-8"))
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 1 for a in n.names}
-    assert imported == {"MAIL", "MODEL", "usable"}          # two names of connectors and one question (R-168)
+    # names of connectors and questions (R-168); ``approved`` and ``versions`` are for the key of a mailbox (R-171)
+    assert imported == {"LIVE", "MAIL", "MODEL", "approved", "usable", "versions"}
     assert MS.gate is gate
 
 

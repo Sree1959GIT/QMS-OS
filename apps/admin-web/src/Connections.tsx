@@ -4,12 +4,13 @@
 // is for the person whose turn it is: the exact configuration with its full digest, the time left, and approve, reject,
 // confirm (a deputy's approval), approve again (after a pause) or revoke. These screens decide nothing: the server
 // checks the digest, whose turn it is, the time limit and every right again, and its refusal is shown with its code.
+// Mode `live` can be proposed only while the server says that its setting names a live test mailbox (R-170, R-171).
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { get, post } from "./api";
 import type { Act } from "./digestForm";
 import { words } from "./Structure";
-import { ErrorMessage, LEVELS, plain, Select, useRows } from "./ui";
+import { ErrorMessage, LEVELS, LIVE_MODE, plain, Select, useRows } from "./ui";
 
 const ADMIN = { mail: "/api/v1/admin/connectors/mail", model: "/api/v1/admin/connectors/model" };
 const MINE = "/api/v1/connections";
@@ -32,7 +33,7 @@ export type Version = { id: number; connector: string; version: number; status: 
   term_ends_at?: string | null };
 type Names = { positions: Record<string, string>; people: Record<string, string> };
 type Overview = Names & { connector: string; latest_version: number; approved_version: number | null;
-  versions: Version[]; my_positions: { id: number; title: string }[] };
+  versions: Version[]; my_positions: { id: number; title: string }[]; live_offered?: boolean };
 type Waiting = Names & Record<"decide" | "confirm" | "resume" | "in_force", Version[]>;
 
 const STATES: Record<string, string> = { proposed: "waiting for approval", approved: "approved, not in use yet",
@@ -42,6 +43,8 @@ const STATES: Record<string, string> = { proposed: "waiting for approval", appro
 
 const stateOf = (v: Version) => v.state === "paused" && "models" in v.configuration
   ? "paused: no model may be used" : STATES[v.state] ?? v.state;
+
+const modeOf = (mode: string) => mode === "live" ? LIVE_MODE : mode;
 
 /** A moment on the clock that counts for the version: the organisation's when it was proposed, or else UTC. */
 export function moment(at: string, zone: string | null): string {
@@ -65,7 +68,7 @@ function Configuration({ c }: { c: Config }) {
     <>
       <dl aria-label="Configuration">
         <dt>Provider</dt><dd>{c.provider}</dd>
-        <dt>Mode</dt><dd>{c.mode}</dd>
+        <dt>Mode</dt><dd>{modeOf(c.mode)}</dd>
         {"models" in c ? <><dt>Address on this computer</dt><dd>{c.endpoint}</dd></> : (
           <>
             <dt>Mailbox</dt><dd>{c.mailbox}</dd>
@@ -95,7 +98,7 @@ function Card({ v, names, children }: { v: Version; names: Names; children?: Rea
   return (
     <article aria-label={`${v.connector} version ${String(v.version)}`}>
       <h3>{v.connector} version {v.version}: {stateOf(v)}</h3>
-      <p>Mode: {v.integration_mode}. Digest: <code>{v.digest}</code></p>
+      <p>Mode: {modeOf(v.integration_mode)}. Digest: <code>{v.digest}</code></p>
       <Configuration c={v.configuration} />
       <p>Proposed by {person(v.proposed_by_id)} for {place(v.proposer_position_id)}, {at(v.proposed_at)}.</p>
       {v.approved_at && <p>Approved by {person(v.approved_by_id)}{v.approved_as_deputy ? " as deputy" : ""} for{" "}
@@ -147,8 +150,10 @@ function Action({ v, name, base, action, digest = true, reason = false, busy, ac
   );
 }
 
-/** Each provider with its one scope, read-only. Both are synthetic: nothing outside this computer is reached. */
+/** Each provider with its one scope, read-only. In mode test nothing outside this computer is reached. */
 const PROVIDERS: Record<string, string> = { "sim-mail": "mail-read", gmail: "gmail.readonly" };
+/** The two hosts a live connection names, no more and no fewer (R-170). */
+const LIVE_HOSTS = ["gmail.googleapis.com", "oauth2.googleapis.com"];
 const list = (text: string) => text.split(/[\s,]+/).filter((x) => x !== "");
 
 type Proposing = { overview: Overview; busy: boolean; act: Act; onDone: (message: string) => void };
@@ -177,20 +182,32 @@ function ProposeForm({ kind, about, configuration, overview, busy, act, onDone, 
 }
 
 function ProposeMail(props: Proposing) {
-  const last = props.overview.versions.at(-1)?.configuration as MailConfig | undefined;
+  const offered = props.overview.live_offered === true;
+  const newest = props.overview.versions.at(-1)?.configuration as MailConfig | undefined;
+  const [mode, setMode] = useState(offered && newest?.mode === "live" ? "live" : "test");
+  const live = mode === "live";
+  // the values of the last version, if it was of this kind: live and test values never go together
+  const last = newest !== undefined && (newest.mode === "live") === live ? newest : undefined;
   const [provider, setProvider] = useState(last?.provider ?? "sim-mail");
   const [mailbox, setMailbox] = useState(last?.mailbox ?? "");
   const [hosts, setHosts] = useState(last?.egress_hosts.join(", ") ?? "");
   const [secret, setSecret] = useState(last?.secret_ref ?? "");
-  const configuration = (): Config => ({ provider, mode: "test", mailbox, scopes: [PROVIDERS[provider] ?? ""],
-    egress_hosts: list(hosts), secret_ref: secret });
+  const configuration = (): Config => ({ provider: live ? "gmail" : provider, mode, mailbox,
+    scopes: [PROVIDERS[live ? "gmail" : provider] ?? ""], egress_hosts: live ? LIVE_HOSTS : list(hosts),
+    secret_ref: secret });
+  const about = live
+    ? "One live test mailbox with invented messages only, read-only (scope gmail.readonly). The server accepts no other "
+      + "address than the one it was started with."
+    : `Mode test, read-only (scope ${PROVIDERS[provider] ?? ""}). Gmail is a fake on this computer.`;
   return (
-    <ProposeForm {...props} kind="mail" configuration={configuration}
-      about={`Mode test, read-only (scope ${PROVIDERS[provider] ?? ""}). Gmail is a fake on this computer.`}>
-      <Select label="Provider" value={provider} onChange={setProvider}
-        options={Object.keys(PROVIDERS).map((p) => ({ value: p, text: p }))} />
+    <ProposeForm {...props} kind="mail" configuration={configuration} about={about}>
+      {offered && <Select label="Mode" value={mode} onChange={(m) => { setMode(m); setMailbox(""); }}
+        options={[{ value: "test", text: "test" }, { value: "live", text: LIVE_MODE }]} />}
+      {!live && <Select label="Provider" value={provider} onChange={setProvider}
+        options={Object.keys(PROVIDERS).map((p) => ({ value: p, text: p }))} />}
       <label>Mailbox<input required value={mailbox} onChange={(e) => setMailbox(e.target.value)} /></label>
-      <label>Hosts it may reach<input required value={hosts} onChange={(e) => setHosts(e.target.value)} /></label>
+      {live ? <p>Provider gmail. Hosts it may reach: {LIVE_HOSTS.join(", ")}.</p>
+        : <label>Hosts it may reach<input required value={hosts} onChange={(e) => setHosts(e.target.value)} /></label>}
       <label>Name of the secret, never its value
         <input required value={secret} onChange={(e) => setSecret(e.target.value)} /></label>
     </ProposeForm>
@@ -233,7 +250,7 @@ function ProposeModels(props: Proposing) {
 }
 
 const KINDS: Record<Kind, { text: string; about: string; Propose: (props: Proposing) => ReactNode }> = {
-  mail: { text: "Mailbox", about: "Test and simulated connections only. Nothing is fetched without an approval in use.",
+  mail: { text: "Mailbox", about: "Nothing is fetched without an approval in use.",
     Propose: ProposeMail },
   model: { text: "Local AI models", about: "Local models only. No model may be used without an approval in use.",
     Propose: ProposeModels },

@@ -1,22 +1,33 @@
 """Whether a provider may be used now, for whoever uses one (MVP-4 slice 14b; ADR 0012 (3); R-155, R-157, R-161, R-170;
 for local models R-168).
 
-One question and no action: what an approval is and how it comes about is ``service.py`` and ``authority.py``. An
+Questions and no action: what an approval is and how it comes about is ``service.py`` and ``authority.py``. An
 answer holds for the moment it is given, so it is asked before every page of a sync and again when the page commits,
 and before every call of a model. An approval of one connector says nothing about another: ``refusal`` reads that of
 ``mail`` only, and ``approved_model`` that of ``model`` only."""
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy.orm import Session
 
 from ..providers.contract import ApprovedModel, DataClass, EgressClass, IntegrationMode, ProviderSpec
 from ..providers.egress import effective_egress
-from .service import MAIL, MODEL, usable
+from .service import LIVE, MAIL, MODEL, approved, usable, versions
 
 NOT_IN_USE = "connection_not_in_use"
 DIFFERS = "connection_differs"
+
+
+@dataclass(frozen=True)
+class Version:
+    """What the commands around a mailbox's key may know of a version of its connection (R-171)."""
+    id: int
+    number: int
+    digest: str
+    key_name: str
 
 
 def refusal(s: Session, spec: ProviderSpec, mailbox: str | None, *, hold: bool = False) -> str | None:
@@ -26,9 +37,35 @@ def refusal(s: Session, spec: ProviderSpec, mailbox: str | None, *, hold: bool =
     v = usable(s, MAIL, hold=hold)
     if v is None:
         return NOT_IN_USE
-    c = json.loads(v.config_json)
+    return None if _names(json.loads(v.config_json), spec, mailbox) else DIFFERS
+
+
+def _names(c: dict[str, Any], spec: ProviderSpec, mailbox: str | None) -> bool:
     same = (c["provider"], c["mode"], c["scopes"]) == (spec.provider_id, spec.integration_mode.value, [spec.family])
-    return None if same and _hosts_named(spec, c["egress_hosts"]) and mailbox in (None, c["mailbox"]) else DIFFERS
+    return same and _hosts_named(spec, c["egress_hosts"]) and mailbox in (None, c["mailbox"])
+
+
+def key_name(s: Session, spec: ProviderSpec, mailbox: str | None) -> str | None:
+    """The name of the secret in the approval in use, for a provider it allows; the name only, never a value (R-171)."""
+    v = usable(s, MAIL)
+    c = json.loads(v.config_json) if v is not None else None
+    return c["secret_ref"] if c is not None and _names(c, spec, mailbox) else None
+
+
+def approved_for(s: Session, spec: ProviderSpec, mailbox: str) -> Version | None:
+    """The approved version, if it names exactly this provider and mailbox. For the sign-in only, which comes before the
+    approval is put into use (R-171); it says nothing about fetching."""
+    v = approved(s, MAIL)
+    c = json.loads(v.config_json) if v is not None else None
+    return Version(v.id, v.version, v.digest, c["secret_ref"]) if v and c and _names(c, spec, mailbox) else None
+
+
+def live_versions(s: Session, mailbox: str) -> list[Version]:
+    """Every version for this live mailbox, ended ones too, the newest first: a connection is usually revoked before its
+    key is withdrawn (R-171)."""
+    found = [(v, json.loads(v.config_json)) for v in reversed(versions(s, MAIL))]
+    return [Version(v.id, v.version, v.digest, c["secret_ref"]) for v, c in found
+            if (c["mode"], c["mailbox"]) == (LIVE, mailbox)]
 
 
 def _hosts_named(spec: ProviderSpec, named: list[str]) -> bool:

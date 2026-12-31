@@ -28,7 +28,7 @@ def _no_organisation_policy_in_tests():
 # naming a missing folder, every create_app() refused to start. Tests that need one set it themselves
 # (monkeypatch.setenv or an explicit env). QMS_TEST_POSTGRES_URL and QMS_TEST_FULL_SUITE_ON_POSTGRES are not touched.
 SEALED_ENV = ("QMS_MODE", "QMS_DATABASE_URL", "QMS_EVIDENCE_DIR", "QMS_SIMULATED_SPEECH_OUTAGE",
-              "QMS_LIVE_MAILBOX_FILE")
+              "QMS_LIVE_MAILBOX_FILE", "QMS_LIVE_MAIL_PROVIDER")
 
 
 @pytest.fixture(autouse=True, scope="session")

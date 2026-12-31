@@ -268,6 +268,15 @@ def usable(s: Session, connector: str, *, hold: bool = False) -> ConnectorVersio
     return v
 
 
+def approved(s: Session, connector: str) -> ConnectorVersion | None:
+    """The version that is approved up the line, whether or not it is in use yet; None while it is paused, and once it
+    has ended or lapsed. For the sign-in at a mail provider only, which comes between the two (R-171): it is never
+    enough to use a connection, for which ``usable`` is asked."""
+    org, at = A.Org(s), utcnow()
+    return next((v for v in versions(s, connector) if v.status == APPROVED and v.digest == digest(v)
+                 and A.evaluate(s, org, v, at).state in (APPROVED, A.ACTIVE)), None)
+
+
 # ---------- writes: every one locks the structure first, and then every version of the connector ----------
 
 def _human(s: Session, actor: Any) -> User:

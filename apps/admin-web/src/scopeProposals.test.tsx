@@ -147,7 +147,17 @@ describe("syncing the mailbox", () => {
     ["never fetched", {}, ["Nothing has been fetched yet. Messages of this mailbox stored: 0; refused and not stored: "
       + "0."]],
     ["in a state or mode this screen does not know, as the server names it",
-      { mail_provider: { status: "resting", integration_mode: "live" } }, ["Mail provider: resting. Mode: live."]],
+      { mail_provider: { status: "resting", integration_mode: "other" } }, ["Mail provider: resting. Mode: other."]],
+    ["live and up", { mail_provider: { status: "up", integration_mode: "live" } },
+      ["The mail provider answers. Mode: live test mailbox (invented messages only)."]],
+    ["live, with an ended access", { mail_provider: { status: "down", integration_mode: "live",
+      problem: "provider_denied" } }, ["The access to the mailbox has ended or is refused. A new sign-in is needed. "
+      + "Mode: live test mailbox (invented messages only)."]],
+    ["live, with a certificate that is not trusted", { mail_provider: { status: "down", integration_mode: "live",
+      problem: "provider_certificate" } }, ["The certificate of the mail provider is not trusted on this computer, so "
+      + "nothing was sent to it. Mode: live"]],
+    ["down for a reason this screen does not know", { mail_provider: { status: "down", integration_mode: "live",
+      problem: "other" } }, ["The mail provider does not answer. Mode: live"]],
   ] as const) {
     it(`shows the state in plain words: ${label}; opening the view sends no POST`, async () => {
       const fresh = label.startsWith("never") || label.startsWith("without a provider")

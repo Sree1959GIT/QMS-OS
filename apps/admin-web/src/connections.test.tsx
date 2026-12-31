@@ -126,6 +126,60 @@ describe("connectors", () => {
     expect(unlisted(calls)).toEqual([]);
   });
 
+  const LIVE = { provider: "gmail", mode: "live", mailbox: "live.box@example.com", scopes: ["gmail.readonly"],
+    egress_hosts: ["gmail.googleapis.com", "oauth2.googleapis.com"], secret_ref: "gmail-test-secret" };
+  const WORDS = "live test mailbox (invented messages only)";
+
+  it("offers the live test mailbox only while the server says so, and sends exactly its two hosts", async () => {
+    admin();
+    render(<Connectors />);
+    await screen.findByRole("form", { name: "Propose a connection" });
+    expect(screen.queryByLabelText("Mode")).toBeNull();
+    cleanup();
+    const calls = admin({ live_offered: true }, { [`POST ${ADMIN}/versions`]: ok(VERSION) });
+    render(<Connectors />);
+    const f = within(await screen.findByRole("form", { name: "Propose a connection" }));
+    const mode = f.getByLabelText<HTMLSelectElement>("Mode");
+    expect([mode.value, [...mode.options].map((o) => o.textContent)]).toEqual(["test", ["test", WORDS]]);
+    type(mode, "live");
+    expect(f.getByLabelText<HTMLInputElement>("Mailbox").value).toBe("");     // the fixture address does not go with it
+    expect([f.queryByLabelText("Provider"), f.queryByLabelText("Hosts it may reach")]).toEqual([null, null]);
+    expect(f.getByText("Provider gmail. Hosts it may reach: gmail.googleapis.com, oauth2.googleapis.com.")).toBeTruthy();
+    expect(f.getByText(/The server accepts no other address than the one it was started with\./)).toBeTruthy();
+    type(f.getByLabelText("Mailbox"), LIVE.mailbox);
+    type(f.getByLabelText(/^Name of the secret/), LIVE.secret_ref);
+    fireEvent.click(f.getByRole("button", { name: "Propose" }));
+    await screen.findByText(/^Proposed\./);
+    expect(posts(calls).map((c) => c.body)).toEqual([{ position_id: 3, expected_version: 2, configuration: LIVE }]);
+    expect(unlisted(calls)).toEqual([]);
+  });
+
+  it("names the live mode in words, and starts from the last live version only while live is offered", async () => {
+    const version = { ...VERSION, configuration: LIVE, integration_mode: "live" };
+    admin({ versions: [version], live_offered: true });
+    render(<Connectors />);
+    expect((await card(2)).getByText(WORDS)).toBeTruthy();
+    expect((await card(2)).getByText(new RegExp(`^Mode: ${WORDS.replace(/[()]/g, "\\$&")}\\. Digest:$`))).toBeTruthy();
+    const f = within(screen.getByRole("form", { name: "Propose a connection" }));
+    expect(["Mode", "Mailbox"].map((l) => f.getByLabelText<HTMLInputElement>(l).value)).toEqual(["live", LIVE.mailbox]);
+    cleanup();
+    admin({ versions: [version], live_offered: false });
+    render(<Connectors />);
+    const g = within(await screen.findByRole("form", { name: "Propose a connection" }));
+    expect(["Provider", "Mailbox", "Hosts it may reach"].map((l) => g.getByLabelText<HTMLInputElement>(l).value))
+      .toEqual(["sim-mail", "", ""]);
+  });
+
+  it("shows a refusal of the live address with the server's words", async () => {
+    admin({ live_offered: true }, { [`POST ${ADMIN}/versions`]: refusal(422, "the mailbox is not the one", "x") });
+    render(<Connectors />);
+    const f = within(await screen.findByRole("form", { name: "Propose a connection" }));
+    type(f.getByLabelText("Mode"), "live");
+    type(f.getByLabelText("Mailbox"), "other.box@example.com");
+    fireEvent.click(f.getByRole("button", { name: "Propose" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("the mailbox is not the one");
+  });
+
   it("offers no form without a position that may propose", async () => {
     admin({ my_positions: [] });
     render(<Connectors />);

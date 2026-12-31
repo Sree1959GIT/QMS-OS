@@ -146,6 +146,7 @@ def test_the_app_reads_the_file_once_at_start(engine, named, monkeypatch):
 
 
 def test_no_live_provider_is_offered_at_start_also_not_with_the_setting(engine, named):
+    """The first setting alone; the second one, off by default, is in tests/test_mail_sign_in.py (R-171)."""
     app = _start(engine, named(BOX))
     assert app.state.live_mailbox == BOX
     assert app.state.mail.provider().spec == MP.SIMULATED_MAIL
@@ -153,12 +154,15 @@ def test_no_live_provider_is_offered_at_start_also_not_with_the_setting(engine, 
     assert _start(engine, {}).state.mail.provider().spec == MP.SIMULATED_MAIL
 
 
-def test_nothing_in_the_application_makes_the_live_adapter():
+def test_only_the_second_setting_and_the_commands_make_the_live_adapter():
+    """Since part 2 (R-171): ``live.py`` when the second setting is on, and the sign-in, to ask which mailbox it is."""
     package = API / "qms_os"
+    using = {"gmail_live.py", "live.py", "google_access.py", "live_access.py"}
     for path in package.rglob("*.py"):
         name = "qms_os." + ".".join(path.relative_to(package).with_suffix("").parts)
-        assert not any(n.startswith("qms_os.mail.gmail_live") for n in _imports(path, name)), path
-        assert "GmailLiveProvider" not in path.read_text(encoding="utf-8") or path.name == "gmail_live.py", path
+        assert not any(n.startswith("qms_os.mail.gmail_live") for n in _imports(path, name)) or path.name in using, path
+        made = path.read_text(encoding="utf-8").count("GmailLiveProvider(") - (path.name == "gmail_live.py")
+        assert made == (path.name in ("live.py", "live_access.py")), path
 
 
 def test_the_registry_takes_the_live_adapter_for_the_address_of_the_setting_only():
@@ -218,6 +222,7 @@ def certificates(tmp_path_factory):
                 "another root": context("another-root", _certificate(None, other)),
                 "ended": context("ended", _certificate(None, root, days=-1)),
                 "another name": context("another-name", _certificate(None, root, host="oauth2.googleapis.com")),
+                "the sign-in, ended": context("sign-in-ended", _certificate(None, root, days=-1, host=HOSTS[1])),
                 "a name below": context("a-name-below", _certificate(None, root, host="x.gmail.googleapis.com"))}
     return SimpleNamespace(contexts=contexts, root=_pem(root[1]), environment=folder, other=_pem(other[1]))
 
@@ -382,7 +387,7 @@ def test_a_wrong_certificate_or_host_name_is_refused_before_anything_is_sent(lit
         lit.sync(lit.sid, 503)
     finally:
         other.close()
-    assert lit.reason() == "provider_unavailable" and way.wanted
+    assert lit.reason() == "provider_certificate" and way.wanted     # not an outage (R-171)
     assert (other.requests, given, lit.records()) == ([], [], {})    # not even the token was asked for
 
 
@@ -436,7 +441,8 @@ def test_there_is_no_way_to_name_another_host_or_certificate():
     assert list(inspect.signature(GL.GmailLiveProvider).parameters) == ["mailbox", "token", "page_size"]
     assert (GL.HOST, GL.PORT, MP.GMAIL_LIVE.hosts) == (HOST, 443, tuple(HOSTS))
     source = inspect.getsource(GL)
-    assert source.count("HTTPSConnection(") == 1 and "HTTPSConnection(HOST, PORT," in source
+    assert source.count("HTTPSConnection") == 1 and "class Checked(http.client.HTTPSConnection):" in source
+    assert source.count("Checked(") == 2 and "return Checked(HOST, PORT," in source
     assert "os.environ" not in source and "getenv" not in source
     names = _imports(API / "qms_os" / "mail" / "gmail_live.py", "qms_os.mail.gmail_live")
     assert not {n.split(".")[0] for n in names} & {"os", "socket", "subprocess", "httpx", "requests", "keyring",

@@ -1,10 +1,11 @@
 """Mail sync, cursors and replay (MVP-4 slice 3; ADR 0011 (c), cases M1 to M3; R-128 A, R-143). Mode ``simulated``, or
 ``test`` with the Gmail adapter against a local fake (slice 14b; R-157, R-161).
 
-The owner of an **active** mailbox scope (R-127 A, R-142: granted with step-up and opted into with step-up) syncs
-that scope's mailbox from the one mail provider in use (``qms_os.mail.provider``: the ``simulated`` fixture provider, or
-``qms_os.mail.gmail``). Nothing else starts a sync: no agent, no schedule, no mail.
-In mode ``live`` (``qms_os.mail.gmail_live``; R-170) there is no provider yet.
+The owner of an **active** mailbox scope (R-127 A, R-142: granted with step-up and opted into with step-up) syncs that
+scope's mailbox from the one mail provider in use (``qms_os.mail.provider``: the ``simulated`` fixture provider, or
+``qms_os.mail.gmail``). Nothing else starts a sync: no agent, no schedule, no mail. In mode ``live``
+(``qms_os.mail.gmail_live``; R-170, R-171) it serves the one address of the setting. An ended access and a certificate
+that is not trusted are said as such, in plain words, and not as an outage (``PLAIN``).
 
 **A provider that is not simulated needs an approved connection** (R-155, R-161, R-170): the approval in use must name
 exactly this provider, mode, scope, hosts and mailbox. That is asked before anything is asked of the provider, before
@@ -56,6 +57,8 @@ from ..evidence.contract import MAIL, EvidenceStore
 from ..evidence.local import sha256_of
 from ..mail.parser import MailRefused, ParsedMail, parse, require_synthetic
 from ..mail.provider import (
+    AccessDenied,
+    CertificateNotTrusted,
     Change,
     CursorExpired,
     MailProvider,
@@ -67,6 +70,7 @@ from ..mail.provider import (
     ProviderMalformed,
     ProviderUnavailable,
     needs_connection,
+    problem,
 )
 from ..models import EvidenceObject, MailboxScope, MailSyncBatch, MailSyncCursor, MailSyncMessage, User
 from ..providers.contract import IntegrationMode
@@ -81,7 +85,11 @@ CLASSIFICATION = "internal"            # R-143: every synced original; its owner
 MAX_BATCHES = 100
 REFUSAL_REASONS = ("provider_not_configured", "store_not_configured", "provider_unavailable", "provider_malformed",
                    "message_unavailable", "provider_rate_limited", "provider_denied", "provider_other_mailbox",
-                   gate.NOT_IN_USE, gate.DIFFERS)
+                   gate.NOT_IN_USE, gate.DIFFERS, CertificateNotTrusted.reason)
+# What an outage is not, in words for the owner (R-171)
+PLAIN = {AccessDenied.reason: "the access to the mailbox has ended or is refused, and a new sign-in is needed",
+         CertificateNotTrusted.reason: "the certificate of the mail provider is not trusted on this computer, so "
+                                       "nothing was sent to it"}
 STORE_REASON = "stored_with_other_metadata"
 _ID = re.compile(r"[\x21-\x7e]{1,256}")                # printable ASCII, no space: a provider's opaque id
 _REVISION = re.compile(r"[\x21-\x7e]{1,128}")
@@ -254,6 +262,14 @@ def _connected(s: Session, provider: MailProvider, owner: User, scope: MailboxSc
     if reason is not None:
         raise _refuse(503, "the connection to this mailbox has no approval in use; nothing is fetched until it has",
                       owner, scope, reason)
+    _hand_key(s, provider, scope.mailbox_ref)
+
+
+def _hand_key(s: Session, provider: MailProvider, mailbox: str | None) -> None:
+    """Tells a provider that keeps its key by name which name the approval in use gives (R-171)."""
+    use_key = getattr(provider, "use_key", None)
+    if use_key is not None:
+        use_key(gate.key_name(s, provider.spec, mailbox))
 
 
 def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry, owner, scope_id,
@@ -271,9 +287,10 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
     if store is None:
         raise _refuse(503, "no evidence store is configured", owner, scope, "store_not_configured")
     _connected(s, provider, owner, scope)                        # before anything is asked of the provider
-    if not provider.health():
-        raise _refuse(503, "the mail provider is unavailable; nothing was synced", owner, scope,
-                      "provider_unavailable")
+    trouble = problem(provider)
+    if trouble is not None:
+        raise _refuse(503, f"{PLAIN.get(trouble, 'the mail provider is unavailable')}; nothing was synced", owner,
+                      scope, trouble if trouble in PLAIN else "provider_unavailable")
     pid, owner_id, sid = provider.spec.provider_id, owner.id, scope.id
     totals, full, page_token, reconcile = _Totals(), False, None, {"added": 0, "already_present": 0}
     more = True
@@ -300,8 +317,8 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             full, page_token = True, None
             continue
         except ProviderUnavailable as e:
-            raise _refuse(503, "the mail provider is unavailable; committed pages are kept", owner, scope,
-                          e.reason) from None
+            raise _refuse(503, f"{PLAIN.get(e.reason, 'the mail provider is unavailable')}; committed pages are kept",
+                          owner, scope, e.reason) from None
         except ProviderMalformed as e:
             raise _refuse(502, "the mail provider gave a malformed page", owner, scope, e.reason) from None
         if not isinstance(page, Page) or not all(_check_change(c) for c in page.changes) \
@@ -320,8 +337,8 @@ def sync(s: Session, store: EvidenceStore | None, registry: MailProviderRegistry
             try:
                 proposed = _apply(s, store, provider, owner, scope, batch, page.changes, registry.live_mailbox)
             except ProviderUnavailable as e:
-                raise _refuse(503, "the mail provider stopped answering; this page is not kept, committed pages "
-                              "are", owner, scope, e.reason) from None
+                raise _refuse(503, f"{PLAIN.get(e.reason, 'the mail provider stopped answering')}; this page is not "
+                              "kept, committed pages are", owner, scope, e.reason) from None
             except ProviderMalformed as e:
                 raise _refuse(502, "the mail provider gave a malformed message", owner, scope, e.reason) from None
             _still_active(s, owner, sid)                         # checked again just before the page commits
@@ -370,9 +387,15 @@ def provider_status(s: Session, registry: MailProviderRegistry, store: EvidenceS
         prov: dict = {"status": NOT_CONFIGURED}
     else:
         allowed = not needs_connection(p) or gate.refusal(s, p.spec, mailbox) is None
-        prov = {"status": NOT_APPROVED if not allowed else UP if p.health() else DOWN,
+        trouble = None
+        if allowed:
+            _hand_key(s, p, mailbox)
+            trouble = problem(p)
+        prov = {"status": NOT_APPROVED if not allowed else UP if trouble is None else DOWN,
                 "provider_id": p.spec.provider_id, "provider_version": p.version,
                 "integration_mode": p.spec.integration_mode.value}
+        if trouble in PLAIN:
+            prov["problem"] = trouble                            # why it is down, when it is no outage (R-171)
     effects = [SYNC_REFUSED] if prov["status"] != UP or store is None else []
     return {"integration_mode": prov.get("integration_mode", INTEGRATION_MODE),
             "state": DEGRADED if effects else OK, "mail_provider": prov,
