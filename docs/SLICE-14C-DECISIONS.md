@@ -12,8 +12,8 @@ where a line says otherwise.
 
 Part 1 is built on `feat/mail-live-part1` (R-170, Accepted, Admin, 2026-12-31): the setting, mode `live` for the one address, the encrypted adapter
 with its two hosts, and the correction of "more". It is merged as `9d07515` (pull request #107) and reaches no live mailbox.
-**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2`: the sign-in, the key and the guide. Nothing
-in it is tried against Google; the live test is the Admin's.
+**Part 2 is ordered by the Admin (2026-12-31)** and is built on `feat/mail-live-part2` (R-171, Proposed): the sign-in, the key and the guide
+[LIVE-MAILBOX-TEST.md](LIVE-MAILBOX-TEST.md). Nothing in it was tried against Google; the live test is the Admin's.
 
 **Two findings before part 2 (2026-12-31):**
 
@@ -330,6 +330,8 @@ for 200. The point stands in `docs/HANDOFF.md`.
 
 ## The Admin's steps, in order
 
+The detailed steps are in [LIVE-MAILBOX-TEST.md](LIVE-MAILBOX-TEST.md) (2026-12-31); where the two differ, the guide holds.
+
 1. Decide points 1 to 9 and 11 and say that slice 14c may start.
 2. Name the people of point 8. Ask the mailbox's owner for their agreement.
 3. Read Google's policy (11a) and its terms for the service.
@@ -354,7 +356,7 @@ for 200. The point stands in `docs/HANDOFF.md`.
 ## What Claude Code builds in slice 14c
 
 All of it is tested against the local stand-in; none of it calls Google. **Part 1 (R-170, Accepted, Admin, 2026-12-31)** holds items 1, 2 and 4, and
-of item 7 everything but the renewal of the access. **Part 2 (ordered 2026-12-31)** holds items 3, 5, 6 and 8, and the renewal of item 7. One place was missing in
+of item 7 everything but the renewal of the access. **Part 2 (R-171, Proposed, 2026-12-31)** holds items 3, 5, 6 and 8, and the renewal of item 7. One place was missing in
 the table of point 4: the filing of a message (`services/mailbox.py`, `file_message`) also took only `.example` mailboxes.
 
 1. The correction of "more" for both cases, each with a test (11d).

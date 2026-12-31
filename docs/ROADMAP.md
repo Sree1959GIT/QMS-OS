@@ -49,7 +49,7 @@ request #102). A limit on the total work of reading one mail (R-167 Accepted, Ad
 AI inside QMS-OS runs on local models only, and a local model needs the approval of two people before it may be used (R-168,
 Accepted, Admin, 2026-12-30): merged as `13a6658` (pull request #105). The owner of a mailbox scope can start a sync with a
 button (R-169, Accepted, Admin, 2026-12-30): merged as `3620ac8` (pull request #106). Part 1 of slice 14c, the live setting of
-the Gmail adapter and its limits, is merged as `9d07515` (pull request #107; R-170, Accepted, Admin, 2026-12-31); it reaches no live mailbox. Part 2, the sign-in, the key and the guide, is on `feat/mail-live-part2`. A local demo guide is
+the Gmail adapter and its limits, is merged as `9d07515` (pull request #107; R-170, Accepted, Admin, 2026-12-31); it reaches no live mailbox. Part 2, the sign-in, the key and the guide, is on `feat/mail-live-part2` (R-171, Proposed). A local demo guide is
 in `docs/DEMO.md`. See *Verified state* and *Not verified* in `docs/HANDOFF.md`.
 
 ## MVP-0
@@ -393,8 +393,9 @@ limits, escalation, lapse, pause and re-approval, on one time zone per organisat
 0012 lists. **Slice 14b is merged** as `fc00768` (pull request #97; mode `test`, against a local
 fake only; R-161 Accepted, Admin, 2026-12-25): the Gmail adapter behind `MailProvider`, and a mail sync that fetches only through an approved connection in use. None is
 an MVP-4 exit item. **Slice 14c, part 1** (the live setting and its limits, no sign-in; R-170 Accepted, Admin, 2026-12-31) is merged as
-`9d07515` (pull request #107). Part 2 (the sign-in, the key and the guide) is on `feat/mail-live-part2`, ordered by the Admin
-on 2026-12-31 with points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` decided. The live test itself is the Admin's (R-131).
+`9d07515` (pull request #107). Part 2 (the sign-in, the key and the guide `docs/LIVE-MAILBOX-TEST.md`; R-171, Proposed) is on
+`feat/mail-live-part2`, ordered by the Admin on 2026-12-31 with points 3 and 8 of `docs/SLICE-14C-DECISIONS.md` decided; it was
+never tried against Google. The live test itself is the Admin's (R-131).
 
 ## Not approved / out of scope
 
