@@ -98,6 +98,9 @@ export function MailboxScopes() {
   );
 }
 
+/** The live test mailbox is the only one whose address is not under `.example` (R-142, R-170). */
+const isLive = (s: Scope) => !s.mailbox_ref.endsWith(".example");
+
 export function MyMailboxScopes() {
   const load = useCallback(() => get<Scope[]>(MY_SCOPES), []);
   const { rows, error, busy, reload, act } = useRows(load);
@@ -125,7 +128,10 @@ export function MyMailboxScopes() {
                 <td>
                   {s.state === "active" && <button type="button"
                     aria-label={`Open the proposals of mailbox scope ${String(s.id)}`}
+                    aria-describedby={isLive(s) ? `asks-google-${String(s.id)}` : undefined}
                     onClick={() => setProposalsOf(s.id)}>Open proposals</button>}
+                  {s.state === "active" && isLive(s) && <span id={`asks-google-${String(s.id)}`}>Opening asks Google
+                    whether the mailbox answers. Mail is fetched only by &quot;Sync now&quot;.</span>}
                   {s.state === "awaiting_owner" && <button type="button" disabled={busy}
                     aria-label={`Opt in to mailbox scope ${String(s.id)}`}
                     onClick={() => void act(() => post(`${MY_SCOPES}/${String(s.id)}/opt-in`, {}))}>Opt in</button>}

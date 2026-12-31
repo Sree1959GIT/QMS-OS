@@ -9,6 +9,8 @@ export const ROLES = ["MA", "AUDITOR", "AUDITEE", "MD", "VIEWER"];
 export const LEVELS = ["public", "internal", "confidential"];
 export const KINDS = ["department", "person", "project"];
 export const SCOPES = ["all", "member"];
+/** Mode `live` in words (R-170, R-171): there is one live test mailbox, and it holds invented messages only. */
+export const LIVE_MODE = "live test mailbox (invented messages only)";
 
 export function ErrorMessage({ error }: { error: ApiError | null }) {
   if (error && isRefusal(error)) {

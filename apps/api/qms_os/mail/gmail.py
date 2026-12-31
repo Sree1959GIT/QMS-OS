@@ -222,11 +222,15 @@ class GmailReader:
     # ----- the interface (``provider.MailProvider``) -----
 
     def health(self) -> bool:
+        return self.problem() is None
+
+    def problem(self) -> str | None:
+        """None when the service answers, or the reason why not (``provider.problem``)."""
         try:
             self._get("profile")
-        except (ProviderUnavailable, ProviderMalformed):
-            return False
-        return True
+        except (ProviderUnavailable, ProviderMalformed) as e:
+            return e.reason
+        return None
 
     def changes(self, mailbox: str, cursor: str | None) -> Page:
         self._own(mailbox)

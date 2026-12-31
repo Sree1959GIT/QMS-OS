@@ -20,8 +20,8 @@ purpose it can (tests and the demo server only):
 
 The mail provider registry takes the simulated provider and, since slice 14b, the Gmail adapter in mode ``test``, which
 talks to a local fake only (``mail/gmail.py``; R-157, R-161). Since part 1 of slice 14c it also takes the one in mode
-``live`` (``mail/gmail_live.py``; R-170), but only together with the one address it is for, and nothing in the
-application gives it one: ``default_mail_registry`` never offers a live provider.
+``live`` (``mail/gmail_live.py``; R-170), but only together with the one address it is for. ``default_mail_registry``
+never offers that one; since part 2 ``mail/live.py`` does, when a second setting asks for it (R-171).
 
 ``QMS_SIMULATED_MAIL_FAULTS`` (R-143), read once when a demo or test server starts: ``outage`` and/or
 ``stall-after-N`` (N from 0 to 99), comma-separated; any other value, or the variable set in operational mode, is a
@@ -72,6 +72,16 @@ class RateLimited(ProviderUnavailable):
 class AccessDenied(ProviderUnavailable):
     """The provider refuses access, for example because the consent was withdrawn."""
     reason = "provider_denied"
+
+
+class CertificateNotTrusted(ProviderUnavailable):
+    """The computer at the other end could not prove who it is, so nothing was sent to it. ``fault`` says why, in fixed
+    words (R-171)."""
+    reason = "provider_certificate"
+
+    def __init__(self, fault: str):
+        super().__init__(f"the certificate was refused: {fault}")
+        self.fault = fault
 
 
 class ProviderMalformed(Exception):
@@ -295,6 +305,15 @@ def faults(mode, env: Mapping[str, str] | None) -> tuple[bool, int | None]:
     return outage, stall
 
 
+def problem(p: MailProvider) -> str | None:
+    """Why the provider cannot be used now, as a refusal's ``reason``, or None when it answers. A provider that only
+    knows yes and no gives the general one."""
+    ask = getattr(p, "problem", None)
+    if ask is not None:
+        return ask()
+    return None if p.health() else ProviderUnavailable.reason
+
+
 def needs_connection(p: MailProvider) -> bool:
     """Whether a provider may be used only through an approved connection (R-161): every one but the fixture provider,
     known by its whole spec, so another provider that calls itself ``simulated`` is no exception."""
@@ -332,8 +351,8 @@ class MailProviderRegistry:
 
 def default_mail_registry(mode, env: Mapping[str, str] | None = None) -> MailProviderRegistry:
     """The simulated fixture provider in demo and test mode, with the faults ``env`` asks for (R-143); none in
-    operational mode, so every sync is refused. No setting offers the Gmail adapter, in mode ``test`` (R-161) or
-    ``live``: a live one needs a source of an access token, and there is none before part 2 of slice 14c (R-170)."""
+    operational mode, so every sync is refused. No setting offers the Gmail adapter in mode ``test`` (R-161); the one in
+    mode ``live`` has a setting of its own (``live.live_registry``; R-171)."""
     from ..policy import Mode
     outage, stall = faults(mode, env)
     if mode in (Mode.DEMO, Mode.TEST):

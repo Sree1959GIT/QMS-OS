@@ -219,11 +219,23 @@ ALLOWED_QMS_FACTS = {"qms_os.mail.parser"}
 # MVP-4 slice 14b (R-157, R-161): the Gmail adapter is the one module of the package that opens a connection, to
 # 127.0.0.1 only; what it sends and where to is tested in tests/test_gmail_adapter.py
 ALLOWED_QMS_GMAIL = {"qms_os.mail", "qms_os.mail.provider", "qms_os.evidence.contract", "qms_os.providers.contract"}
-# MVP-4 slice 14c, part 1 (R-170): the same reads in mode ``live``, over HTTPS to one host; nothing makes that adapter,
-# and what it reaches is tested in tests/test_mail_live.py. ``live.py`` reads the one setting and opens no connection
+# MVP-4 slice 14c, part 1 (R-170): the same reads in mode ``live``, over HTTPS to one host; what it reaches is tested in
+# tests/test_mail_live.py. ``live.py`` reads the two settings and opens no connection
 ALLOWED_QMS_GMAIL_LIVE = {"qms_os.mail.gmail", "qms_os.mail.provider"}
-ALLOWED_QMS_LIVE = {"qms_os.auth.keys", "qms_os.policy", "qms_os.providers.registry"}
-ALLOWED_STDLIB = {"gmail.py": {"http.client", "socket"}, "gmail_live.py": {"http.client", "ssl"}}
+ALLOWED_QMS_LIVE = {"qms_os.auth.keys", "qms_os.policy", "qms_os.providers.registry", "qms_os.mail.gmail_live",
+                    "qms_os.mail.google_access", "qms_os.mail.keystore", "qms_os.mail.provider"}
+# Part 2 (R-171): the access itself, tested in tests/test_mail_sign_in.py. Only the commands for the operator reach
+# outside the package: ``live_access`` asks whether there is an approval, and gives none
+ALLOWED_QMS_MAIN = ALLOWED_QMS | {"qms_os.policy", "qms_os.providers.registry"}
+ALLOWED_QMS_COMMANDS = {"qms_os.connectors", "qms_os.connectors.gate", "qms_os.policy", "qms_os.services.common",
+                        "qms_os.db", "qms_os.mail.gmail_live", "qms_os.mail.google_access",
+                        "qms_os.mail.google_sign_in", "qms_os.mail.keystore", "qms_os.mail.live",
+                        "qms_os.mail.provider"}
+ALLOWED_QMS_ACCESS = {"qms_os.mail.gmail", "qms_os.mail.keystore", "qms_os.mail.provider"}
+ALLOWED_QMS_SIGN_IN = {"qms_os.mail.gmail", "qms_os.mail.google_access"}
+ALLOWED_STDLIB = {"gmail.py": {"http.client", "socket"}, "gmail_live.py": {"http.client", "ssl"},
+                  "google_access.py": {"http.client"}, "live_access.py": {"http.client"},
+                  "google_sign_in.py": {"http.server", "socket", "webbrowser"}}
 
 
 def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
@@ -231,7 +243,8 @@ def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
     approval, release, signature or send (R-108, R-129): its only QMS imports are listed in ``ALLOWED_QMS``."""
     files = sorted(MAIL_PACKAGE.glob("*.py"))
     assert {f.name for f in files} == {"__init__.py", "__main__.py", "facts.py", "fixtures.py", "parser.py",
-                                       "provider.py", "gmail.py", "gmail_live.py", "live.py"}
+                                       "provider.py", "gmail.py", "gmail_live.py", "live.py", "google_access.py",
+                                       "google_sign_in.py", "keystore.py", "upload_set.py", "live_access.py"}
     for f in files:
         names = _imports(f, "qms_os.mail")
         bad = [n for n in names if any(n == m or n.startswith(m + ".") for m in FORBIDDEN_STDLIB)]
@@ -239,7 +252,9 @@ def test_the_mail_package_imports_no_html_parser_no_network_and_no_authority():
         qms = {n for n in names if n.startswith("qms_os")} - {"qms_os.mail"}
         allowed_here = {"provider.py": ALLOWED_QMS_PROVIDER, "facts.py": ALLOWED_QMS_FACTS,
                         "gmail.py": ALLOWED_QMS_GMAIL, "gmail_live.py": ALLOWED_QMS_GMAIL_LIVE,
-                        "live.py": ALLOWED_QMS_LIVE}.get(f.name, ALLOWED_QMS)
+                        "live.py": ALLOWED_QMS_LIVE, "__main__.py": ALLOWED_QMS_MAIN, "keystore.py": set(),
+                        "google_access.py": ALLOWED_QMS_ACCESS, "live_access.py": ALLOWED_QMS_COMMANDS,
+                        "google_sign_in.py": ALLOWED_QMS_SIGN_IN}.get(f.name, ALLOWED_QMS)
         assert qms <= allowed_here, f"{f.name}: {sorted(qms - allowed_here)}"
     # transitively: importing the parser and fixtures loads no QMS service, route, workflow, auth service or channel
     code = ("import sys, qms_os.mail.parser, qms_os.mail.fixtures; "

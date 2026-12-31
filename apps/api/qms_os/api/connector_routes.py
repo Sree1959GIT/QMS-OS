@@ -47,8 +47,11 @@ class RejectionIn(DigestIn):
 
 
 @router.get("/admin/connectors/{connector}")
-def overview(connector: str, u: User = Depends(account_admin), s: Session = DB_SESSION):
-    return CS.overview(s, u, connector)
+def overview(connector: str, request: Request, u: User = Depends(account_admin), s: Session = DB_SESSION):
+    """``live_offered``: whether a proposal may name mode ``live`` now, for the screen only. It does not say for which
+    address: the proposal is compared with it (R-171)."""
+    return CS.overview(s, u, connector) | {
+        "live_offered": connector == CS.MAIL and request.app.state.live_mailbox is not None}
 
 
 @router.post("/admin/connectors/{connector}/versions")

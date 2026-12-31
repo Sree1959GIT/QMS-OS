@@ -24,7 +24,8 @@ def test_policy_has_no_retention_parameter():
 def test_only_deletion_in_code_is_draft_programme_regeneration():
     """Static check: the single ORM delete call replaces an unapproved DRAFT programme on regeneration. The vault's
     ``remove`` takes away a derived note's file, never a record: its ``vault_notes`` row, the document and the audit
-    trail stay (R-149; asserted in test_vault.py's role change test)."""
+    trail stay (R-149; asserted in test_vault.py's role change test). The commands around the live test mailbox delete
+    its key in Windows Credential Manager, never a record: both leave an audit event (R-171)."""
     found = []
     for f in PKG.rglob("*.py"):
         tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -34,7 +35,9 @@ def test_only_deletion_in_code_is_draft_programme_regeneration():
                 if name in ("delete", "drop_all", "truncate", "purge", "remove"):
                     found.append((f.relative_to(PKG).as_posix(), fn.name, name))
     # seed.py rebuilds the local demo database on explicit developer command only
-    assert sorted(found) == [("seed.py", "main", "drop_all"), ("seed.py", "main", "drop_all"),
+    assert sorted(found) == [("mail/live_access.py", "sign_in", "delete"),
+                             ("mail/live_access.py", "withdraw", "delete"),
+                             ("seed.py", "main", "drop_all"), ("seed.py", "main", "drop_all"),
                              ("services/program.py", "create_program", "delete"),
                              ("vault/service.py", "export", "remove")]
     for f in PKG.rglob("*.py"):

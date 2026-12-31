@@ -15,7 +15,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { get, post } from "./api";
 import type { Act } from "./digestForm";
 import { Done, show } from "./Records";
-import { ErrorMessage, useRows } from "./ui";
+import { ErrorMessage, LIVE_MODE, useRows } from "./ui";
 import type { WorkItem } from "./WorkItems";
 
 const SCOPES = "/api/v1/mailbox-scopes";
@@ -25,7 +25,7 @@ export type MailProposal = { id: number; sha256: string; rules: string; parser: 
   span: [number, number]; value: string; status: string; decided_by_id: number | null; decided_at: string | null;
   created_at: string; folder: string; readable: boolean; quote: string | null };
 
-type SyncState = { mail_provider: { status: string; integration_mode?: string }; evidence_store: { status: string };
+type SyncState = { mail_provider: { status: string; integration_mode?: string; problem?: string }; evidence_store: { status: string };
   messages_stored: number; messages_refused: number; last_batch: { committed_at: string } | null };
 type Synced = { batches: number; stored: number; already_present: number; refused: number; conflicts: number;
   out_of_scope: number; proposals: number; more: boolean };
@@ -39,6 +39,12 @@ const PROVIDER: Record<string, string> = {
 const MODE: Record<string, string> = {
   simulated: "simulated (invented mail, no real mailbox)",
   test: "test (a stand-in on this computer, no real mailbox)",
+  live: LIVE_MODE,
+};
+// Why the provider cannot be used when that is no outage (R-171)
+const PROBLEM: Record<string, string> = {
+  provider_denied: "The access to the mailbox has ended or is refused. A new sign-in is needed.",
+  provider_certificate: "The certificate of the mail provider is not trusted on this computer, so nothing was sent to it.",
 };
 
 /** What one sync did, in counts. A sync that found nothing new also answers `more`, though no limit stopped it: only
@@ -85,10 +91,10 @@ function ComplaintForm({ scopeId, proposalId, busy, act, onDone }: { scopeId: nu
 }
 
 function SyncStatus({ state }: { state: SyncState }) {
-  const { status, integration_mode: mode } = state.mail_provider;
+  const { status, integration_mode: mode, problem } = state.mail_provider;
   return (
     <>
-      <p>{PROVIDER[status] ?? `Mail provider: ${status}.`}{mode !== undefined && ` Mode: ${MODE[mode] ?? mode}.`}
+      <p>{PROBLEM[problem ?? ""] ?? PROVIDER[status] ?? `Mail provider: ${status}.`}{mode !== undefined && ` Mode: ${MODE[mode] ?? mode}.`}
         {state.evidence_store.status !== "configured" && " No evidence store is set up, so nothing can be stored."}</p>
       <p>{state.last_batch === null ? "Nothing has been fetched yet."
         : `Last fetch that brought something: ${state.last_batch.committed_at}.`}

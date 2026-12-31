@@ -56,6 +56,7 @@ from qms_os.structure import operator as OP
 from qms_os.timeutil import utcnow
 
 STEP_UP_WINDOW = timedelta(seconds=35)
+LIVE_MAILBOX = "live.box@example.com"            # invented; for the words of mode live on the screens (R-171)
 DB_FILE = "e2e.db"
 
 
@@ -155,6 +156,9 @@ def main() -> None:
     engine = build_engine(folder)
     app = create_app(engine=engine, mode="test", env={}, auth_limits=AuthLimits(step_up_window=STEP_UP_WINDOW),
                      evidence_store=evidence_store(folder))
+    # as a start in demo mode with QMS_LIVE_MAILBOX_FILE does: a proposal may name this address. The provider stays the
+    # simulated one, so nothing here reaches a mailbox or Google
+    app.state.live_mailbox = LIVE_MAILBOX
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
     finally:

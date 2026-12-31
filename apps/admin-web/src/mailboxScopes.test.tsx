@@ -121,6 +121,18 @@ describe("the owner's screen", () => {
     expect(within(table).getAllByRole("row")[1]?.textContent).toContain("folders: Complaints; Inbox");
   });
 
+  it("says that opening the live test mailbox asks Google, and says nothing for an address under .example", async () => {
+    stub({ [`GET ${MINE}`]: ok([scope(2, "active"), { ...scope(3, "active"), mailbox_ref: "live.box@example.com" },
+      { ...scope(4, "awaiting_owner"), mailbox_ref: "live.box@example.com" }]) });
+    render(<MyMailboxScopes />);
+    const live = await screen.findByRole("button", { name: "Open the proposals of mailbox scope 3" });
+    const words = "Opening asks Google whether the mailbox answers. Mail is fetched only by \"Sync now\".";
+    expect(document.getElementById(live.getAttribute("aria-describedby") ?? "")?.textContent).toBe(words);
+    expect(screen.getAllByText(/asks Google/)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Open the proposals of mailbox scope 2" })
+      .getAttribute("aria-describedby")).toBeNull();
+  });
+
   for (const [button, path] of [["Opt in to mailbox scope 1", `${MINE}/1/opt-in`],
     ["Withdraw from mailbox scope 2", `${MINE}/2/opt-out`]] as const) {
     it(`${button}: one request to its route, then the list again`, async () => {

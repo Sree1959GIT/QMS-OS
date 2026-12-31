@@ -3,7 +3,8 @@
 // their own; the holder above finds it under "Waiting for me" and approves the exact digest; the IT admin puts it into
 // use; when the approver's position loses the power, it pauses, and the person whose power is given back approves it
 // again. Provider gmail in mode test, with synthetic names: nothing is fetched. Then the same for two local AI models
-// (R-168), which nobody loads or calls. Runs after structure.spec.ts on the same server.
+// (R-168), which nobody loads or calls, and a proposal of the live test mailbox (R-171): its words, and the server's
+// refusal of any other address; no such mailbox exists and nothing is asked. Runs after structure.spec.ts on the same server.
 import { expect, test } from "@playwright/test";
 
 import { done, HEX64, open, person, type Person, press, reload, setUp, setUpOk } from "./people";
@@ -53,7 +54,7 @@ test("a technical connection is approved up the reporting line, put into use, pa
   const connectors = it.page.getByRole("region", { name: "Connectors" });
   const form = connectors.getByRole("form", { name: "Propose a connection" });
   await form.getByLabel("Provider").selectOption("gmail");
-  await form.getByLabel("Mailbox").fill("intake@fixture-org.example");
+  await form.getByRole("textbox", { name: "Mailbox" }).fill("intake@fixture-org.example");
   await form.getByLabel("Hosts it may reach").fill("imap.fixture-mail.example");
   await form.getByLabel("Name of the secret, never its value").fill("test-mail-secret");
   const sent = await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("status"));
@@ -143,6 +144,28 @@ test("a technical connection is approved up the reporting line, put into use, pa
   await expect(models).toContainText("approved and in use");
   await connectors.getByLabel("Kind of connection").selectOption({ label: "Mailbox" });
   await expect(one).toContainText("revoked");
+
+  // the live test mailbox: only the address the server was started with, named in words for whoever approves
+  const words = "live test mailbox (invented messages only)";
+  await form.getByLabel("Mode").selectOption({ label: words });
+  await expect(form.getByLabel("Hosts it may reach")).toHaveCount(0);
+  await form.getByLabel("Name of the secret, never its value").fill("gmail-test-secret");
+  await form.getByRole("textbox", { name: "Mailbox" }).fill("other.box@example.com");
+  await form.getByRole("button", { name: "Propose" }).click();
+  await expect(connectors.getByRole("alert")).toContainText("Error 422");
+  await form.getByRole("textbox", { name: "Mailbox" }).fill("live.box@example.com");
+  const live = await press(it, form.getByRole("button", { name: "Propose" }), connectors.getByRole("status"));
+  expect(live.at(-1)?.body).toMatchObject({ configuration: { mode: "live", provider: "gmail",
+    mailbox: "live.box@example.com", scopes: ["gmail.readonly"],
+    egress_hosts: ["gmail.googleapis.com", "oauth2.googleapis.com"] } });
+  await waiting.getByRole("button", { name: "Refresh" }).click();
+  const third = waiting.getByRole("article", { name: "mail version 3" });
+  await expect(third).toContainText(`Mode: ${words}. Digest:`);
+  await expect(third).toContainText("gmail.googleapis.com, oauth2.googleapis.com");
+  await press(above, third.getByRole("button", { name: "Approve" }), waiting.getByRole("status"));
+  await connectors.getByRole("button", { name: "Refresh" }).click();
+  await press(it, connectors.getByRole("article", { name: "mail version 3" }).getByRole("button", { name: "Revoke" }),
+    connectors.getByRole("status"));
   await done(it, above);
   await boss.close();
   await admin.close();
