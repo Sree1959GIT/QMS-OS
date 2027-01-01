@@ -1,11 +1,12 @@
 # ADR 0013 — Production-1: what is there, the slices, and when it is finished
 
-- Status: **Proposed** (Claude Code, 2027-01-01, on the Admin's order of the same day), with R-173 to R-182 in
-  `docs/DECISIONS.md`. Documents only; nothing is built. Each slice starts only on the Admin's word.
+- Status: **Accepted** (Admin, 2027-01-01, via pull request #111), with R-173 to R-182 in `docs/DECISIONS.md`: option A of
+  each, except R-181: B. Proposed by Claude Code on the same day, on the Admin's order. Documents only; nothing is built.
+  Each slice starts only on the Admin's word.
 - Related: `docs/SPECIFICATION.md` sections 3 to 14 (line 168 names Production-1, line 172 the release blockers);
   D-07, D-08, D-12 to D-16, R-4, R-9, R-15, R-24, R-27, R-60, R-131, R-136, R-150, R-152, R-154, R-158, R-160, R-161,
   R-168, R-172; ADR 0011 and ADR 0012; `docs/MVP4-EXIT.md`.
-- How to read it: section 1 was read from the code at `76ff54a`, file by file. Sections 2 to 4 are proposals. Job titles
+- How to read it: section 1 was read from the code at `76ff54a`, file by file. Sections 2 to 4 are the accepted plan. Job titles
   are generic examples; no real organisation or person is described. "Nothing" means that a search of the code found
   nothing.
 
@@ -42,7 +43,7 @@ Paths are under `apps/api/qms_os/` unless the row says otherwise.
 ## 2. Slices
 
 Each slice is one pull request. **A** can be built now, with invented data, without the graphics card and without another
-person. **B** waits for a decision of the Admin. **C** waits for something from outside. Invented data stays invented:
+person. **B** needed a decision of the Admin, taken on 2027-01-01 (R-173 to R-182). **C** waits for something from outside. Invented data stays invented:
 no slice makes QMS OS ready for real people or documents by itself.
 
 ### 2.1 A: can be built now, in this order
@@ -50,7 +51,7 @@ no slice makes QMS OS ready for real people or documents by itself.
 | Slice | What it adds | Exit (a test shows it) |
 |---|---|---|
 | **P1-1** Audit trail fixed in the database | Triggers on `audit_events`, as evidence and workflow tables already have | On PostgreSQL, changing, deleting or emptying the table fails, and writing a new event works. The owner of the database can still remove a trigger; the exit record says so |
-| **P1-2** Backup tried by a restore | A backup of the database and the folder of originals, and a restore into an empty database and folder | After the restore every table has the same number of rows, every original the same checksum, and a changed file is reported. The script refuses a target that is not empty |
+| **P1-2** Backup tried by a restore | A backup of the database and the folder of originals, with one copy on another device (R-182), and a restore into an empty database and folder | After the restore every table has the same number of rows, every original the same checksum, and a changed file is reported. The script refuses a target that is not empty |
 | **P1-3** Pages in the lists | Complaints, CAPAs, message drafts, findings and risks in pages, by the rule of R-172 | With 45 invented complaints each appears exactly once over three pages; a person without access sees none and learns no number |
 | **P1-4** Search in these lists | Words and status, on the server, only within what the person may read | A search finds the planted complaint; the same search by a person without access gives the same answer as for a word that does not exist |
 | **P1-5** Two missing screens | Register a complaint by hand; write and revise a message draft. The routes exist (`api/complaint_routes.py:60`, `api/draft_routes.py:55`, `:75`); R-152 asks for an R entry | A browser test registers a complaint with evidence, and another revises a draft, after which the old approval no longer fits |
@@ -67,21 +68,22 @@ screens usable with more than a few rows, and later slices use the same lists. P
 most B slices build on them. P1-9 to P1-12 are records and checks that gain their full use only with a real model
 and real procedures, so they come last.
 
-### 2.2 B: wait for a decision of the Admin
+### 2.2 B: opened by a decision of the Admin (2027-01-01)
 
-| Slice | What it adds | Waits for | Exit (a test shows it) |
+| Slice | What it adds | Decision | Exit (a test shows it) |
 |---|---|---|---|
 | **P1-13** RACI chart | Who does, answers for, is asked and is told, per activity; approved and versioned | R-173 | An activity with nobody or two to answer for it is refused; an old version stays readable |
 | **P1-14** RACI in workflows | The completeness check and the trial run compare a workflow with the chart (after P1-7, P1-13) | R-173 | A planted step done by the wrong position is named |
 | **P1-15** Absences | Dates of absence, and their effect on dates in the trial run (after P1-7) | R-174 | An absent approver moves the date or is named as a gap; the deputy still cannot approve a quality matter |
 | **P1-16** Management review | A meeting record with its inputs, decisions, owners and dates | R-175 | A record changed after signing no longer counts as signed; a decision without an owner is refused |
-| **P1-17** Check of outgoing messages | A check of text and attachments before approval and again before sending | R-176 | A draft with a planted password does not reach the outbox |
-| **P1-18** Trained auditor with approval | A second person confirms the mark | R-177 | One person alone cannot create a person who may verify a complaint |
+| **P1-17** Check of outgoing messages | A check of text and attachments before approval and again before sending, with the release of R-176 and patterns tuned for messages ("pin: 5 mm" and long web addresses are no credentials) | R-176 | A draft with a planted password never reaches the outbox; one with a confidential attachment reaches it only after the release; a quoted reply does too |
+| **P1-18** Trained auditor with approval | The Quality Manager approves the mark; the holder of the topmost position does, if the Quality Manager proposes or receives it | R-177 | One person alone cannot create a person who may verify a complaint |
 | **P1-19** Disagreement in an audit | A way out for a held report | R-178 | The report goes out only by the decided way, and the disagreement stays readable in it |
 | **P1-20** Closing a risk | The closing step that is held today | R-179 | The owner alone cannot close a risk |
 | **P1-21** Project managers | Assignment of a project manager with dates | R-180 | A project risk passes only with an assigned manager; the history stays |
-| **P1-22** One calendar for audits | Audits follow the saved working week | R-181 | With Sunday to Thursday saved, no new audit falls on a Friday; existing plans do not move |
-| **P1-23** Store for originals | The chosen store behind the interface that exists (`evidence/local.py:87`) | R-182 | The same tests pass on the chosen store, and P1-2 restores it |
+| **P1-23** Store for originals | The protected folder on the computer that runs QMS OS, behind the interface that exists (`evidence/local.py:87`) | R-182 | The same tests pass on it, and P1-2 restores it from the copy on the other device |
+
+P1-22 (one calendar for audits) is dropped: audits stay on Monday to Friday (R-181 B). Its number is not used again.
 
 ### 2.3 C: wait for something from outside
 
@@ -108,25 +110,26 @@ numbers, slices 15 and 16 of MVP-4; what was read about them is in `docs/UPSTREA
 | Append-only audit events in the database | P1-1 (A) |
 | A restore drill for the backup | P1-2 (A). The independent drill stays in Production-2 |
 
-## 4. When Production-1 is finished (proposed)
+## 4. When Production-1 is finished
 
 1. A trial run of a workflow in an invented organisation names every planted gap in people, absences, holidays and RACI,
    and changes no record.
 2. A management review built from that organisation's audits, complaints and risks counts only when top management has
    signed exactly that version.
 3. A model, skill version or edition that is not approved or not in force on the day is refused, each with its reason.
-4. A message draft with a planted secret or a planted confidential attachment never reaches the outbox.
+4. A message draft with a planted secret, or with a planted confidential attachment without that release (R-176), never
+   reaches the outbox.
 5. A backup restored into an empty database and store gives the same records, originals and audit trail, and the database
    refuses to change that trail.
 6. The exit record names the local model, the real role packs and the ISO 9001:2026 mapping each as proven by its own
    slice or as not claimed, and claims no certification.
 
-Sentence 1 needs P1-7, P1-14 and P1-15; 2 needs P1-16; 3 needs P1-8 to P1-10; 4 needs P1-17; 5 needs P1-1 and P1-2, and
-P1-23 if another store is chosen. The stage can therefore end without any C slice, but not without decisions R-173 to R-176.
+Sentence 1 needs P1-7, P1-14 and P1-15; 2 needs P1-16; 3 needs P1-8 to P1-10; 4 needs P1-17; 5 needs P1-1 and P1-2.
+The stage can therefore end without any C slice; the decisions it needs (R-173 to R-176) are taken.
 
 ## 5. What this plan does not do
 
-- It decides nothing. D-07, D-08 and D-13 stay open and block no slice here: the rating scale of risks, the valid version of
+- It decides nothing beyond R-173 to R-182. D-07, D-08 and D-13 stay open and block no slice here: the rating scale of risks, the valid version of
   the procedure for documents, and the pairing of auditors are values or advice that the organisation sets.
 - D-14 (how long records are kept) and the named owners of R-4 stay open. Real people, documents, mails or complaints need
   them, and also the points under *Before real people, documents, mails or complaints* in `docs/HANDOFF.md`.
