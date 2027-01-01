@@ -93,7 +93,7 @@ def test_the_stages_of_the_guide_work_against_the_stand_in(live):  # noqa: F811
             assert body["refused"] == 0, stage
             got, more = got + body["stored"], body["more"]
         assert got == size, stage
-        rows = live.ms.as_(OWNER).get(f"{MINE}/{sid}/proposals").json()
+        rows = live.ms.as_(OWNER).whole_list(f"{MINE}/{sid}/proposals")
         assert [(r["sha256"], r["value"]) for r in rows] == [(hashlib.sha256(todo[0][1]).hexdigest(), "damaged")]
     with live.ms.session() as s:
         kept = set(s.scalars(select(EvidenceObject.sha256)))

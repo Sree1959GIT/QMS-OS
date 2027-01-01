@@ -9,8 +9,10 @@
 // "Sync now" (R-169) fetches new mail through the owner's own routes (GET and POST /api/v1/mailbox-scopes/{id}/sync,
 // R-143: no step-up). Only this press starts a sync; opening the view reads the state only. It shows counts, never a
 // subject, sender or text.
+// The proposals come in pages of at most 20, newest first (R-172): "Newer" and "Older" ask for the list only, never for
+// the state of the sync, so they never reach the mail provider.
 // The server decides every request; after a refusal nothing is loaded again by itself and what was typed stays.
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { get, post } from "./api";
 import type { Act } from "./digestForm";
@@ -24,6 +26,7 @@ const FROM_MAIL = "/api/v1/complaints/from-mail-proposal";
 export type MailProposal = { id: number; sha256: string; rules: string; parser: string; kind: string;
   span: [number, number]; value: string; status: string; decided_by_id: number | null; decided_at: string | null;
   created_at: string; folder: string; readable: boolean; quote: string | null };
+type Page = { items: MailProposal[]; next: number | null };
 
 type SyncState = { mail_provider: { status: string; integration_mode?: string; problem?: string }; evidence_store: { status: string };
   messages_stored: number; messages_refused: number; last_batch: { committed_at: string } | null };
@@ -59,8 +62,8 @@ function outcome(d: Synced): string {
 
 const canBecomeComplaint = (p: MailProposal) => p.kind === "complaint" && p.status === "proposed";
 
-function ComplaintForm({ scopeId, proposalId, busy, act, onDone }: { scopeId: number; proposalId: number;
-  busy: boolean; act: Act; onDone: (message: string) => void }) {
+function ComplaintForm({ scopeId, proposalId, busy, act, onDone, onTyped }: { scopeId: number; proposalId: number;
+  busy: boolean; act: Act; onDone: (message: string) => void; onTyped: (something: boolean) => void }) {
   const [summary, setSummary] = useState("");
   const [detail, setDetail] = useState("");
   const name = `Register a complaint from mail proposal ${String(proposalId)}`;
@@ -81,10 +84,11 @@ function ComplaintForm({ scopeId, proposalId, busy, act, onDone }: { scopeId: nu
       <p>Write the summary and the detail in your own words. The message is kept as the complaint&apos;s evidence;
         registering accepts the proposal, once and finally.</p>
       <label>Summary
-        <input value={summary} required maxLength={300} onChange={(e) => setSummary(e.target.value)} /></label>
+        <input value={summary} required maxLength={300}
+          onChange={(e) => { setSummary(e.target.value); onTyped(e.target.value + detail !== ""); }} /></label>
       <label>Detail
         <textarea value={detail} required rows={3} cols={80} maxLength={4000}
-          onChange={(e) => setDetail(e.target.value)} /></label>
+          onChange={(e) => { setDetail(e.target.value); onTyped(summary + e.target.value !== ""); }} /></label>
       <button type="submit" disabled={busy}>Register complaint</button>
     </form>
   );
@@ -105,18 +109,50 @@ function SyncStatus({ state }: { state: SyncState }) {
 }
 
 export function ScopeProposals({ scopeId }: { scopeId: number }) {
-  const load = useCallback(() => get<MailProposal[]>(`${SCOPES}/${String(scopeId)}/proposals`), [scopeId]);
+  // the `before` of every page after the first, up to the one to load; what is shown carries its own, so the buttons
+  // always start from the page on the screen
+  const wanted = useRef<number[]>([]);
+  const load = useCallback(async () => {
+    const trail = wanted.current;
+    const before = trail.length > 0 ? `?before=${String(trail[trail.length - 1])}` : "";
+    return { ...await get<Page>(`${SCOPES}/${String(scopeId)}/proposals${before}`), trail };
+  }, [scopeId]);
   const { rows, error, busy, reload, act } = useRows(load);
   const path = `${SCOPES}/${String(scopeId)}/sync`;
   const sync = useRows(useCallback(() => get<SyncState>(path), [path]));
   const readState = sync.reload;
   const [chosen, setChosen] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const typed = useRef(false);
   useEffect(() => { void reload(); void readState(); }, [reload, readState]);
   const title = `Mail proposals of mailbox scope ${String(scopeId)}`;
-  const open = rows?.find((p) => p.id === chosen && canBecomeComplaint(p));
+  // new mail can push the chosen proposal to the next page; its form stays, and the server decides
+  const listed = rows?.items.find((p) => p.id === chosen);
+  const open = chosen !== null && (!listed || canBecomeComplaint(listed)) ? { id: chosen } : null;
+  const number = (rows?.trail.length ?? 0) + 1;
+
+  function choose(id: number | null) {
+    typed.current = false;
+    setChosen(id);
+  }
+
+  /** Leaves the page on the screen for another one, unless the person wants to keep what they typed. */
+  function leave(trail: number[]): boolean {
+    if (typed.current && !window.confirm("Change the page? What you typed for the complaint is lost.")) return false;
+    choose(null);
+    wanted.current = trail;
+    return true;
+  }
+  const toFirst = () => wanted.current.length === 0 || leave([]);
+
+  function turn(trail: number[]) {
+    if (!leave(trail)) return;
+    setMessage(null);
+    void act(() => Promise.resolve());                         // loads the list, and nothing else
+  }
 
   async function syncNow() {
+    if (!toFirst()) return;
     setMessage("Syncing: new mail is being fetched. This can take a while.");
     if (!await sync.act(async () => {
       const done = await post<Synced>(path, {});
@@ -137,16 +173,16 @@ export function ScopeProposals({ scopeId }: { scopeId: number }) {
         <ErrorMessage error={sync.error} />
       </section>
       <button type="button" disabled={busy || sync.busy}
-        onClick={() => { setMessage(null); void reload(); void readState(); }}>Read again</button>
+        onClick={() => { if (toFirst()) { setMessage(null); void reload(); void readState(); } }}>Read again</button>
       <ErrorMessage error={error} />
       <Done message={message} />
-      {rows && rows.length === 0 && <p>No proposal in this scope.</p>}
-      {rows && rows.length > 0 && (
+      {rows && rows.items.length === 0 && <p>No proposal in this scope.</p>}
+      {rows && rows.items.length > 0 && (
         <table aria-label="Mail proposal list">
           <thead><tr><th>Id</th><th>Kind</th><th>Value</th><th>Quote</th><th>Folder</th><th>Message (SHA-256)</th>
             <th>Characters</th><th>Rules</th><th>Found</th><th>Status</th><th>Decided</th><th /></tr></thead>
           <tbody>
-            {rows.map((p) => (
+            {rows.items.map((p) => (
               <tr key={p.id}>
                 <td>{p.id}</td><td>{p.kind}</td><td>{p.value}</td>
                 <td>{!p.readable ? "not readable" : p.quote === null ? "not available" : <q>{p.quote}</q>}</td>
@@ -156,14 +192,24 @@ export function ScopeProposals({ scopeId }: { scopeId: number }) {
                 <td>{p.decided_at === null ? "no" : `${p.decided_at} by person ${show(p.decided_by_id)}`}</td>
                 <td>{canBecomeComplaint(p) && <button type="button" disabled={busy}
                   aria-label={`Write a complaint from mail proposal ${String(p.id)}`}
-                  onClick={() => { setMessage(null); setChosen(p.id); }}>Write a complaint</button>}</td>
+                  onClick={() => { setMessage(null); choose(p.id); }}>Write a complaint</button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {rows && (number > 1 || rows.next !== null) && (
+        <nav aria-label="Pages of proposals">
+          <button type="button" disabled={busy || sync.busy || number === 1}
+            onClick={() => turn(rows.trail.slice(0, -1))}>Newer</button>
+          {" "}<span>Page {number}</span>{" "}
+          <button type="button" disabled={busy || sync.busy || rows.next === null}
+            onClick={() => { if (rows.next !== null) turn([...rows.trail, rows.next]); }}>Older</button>
+        </nav>
+      )}
       {open && <ComplaintForm key={open.id} scopeId={scopeId} proposalId={open.id} busy={busy}
-        act={(a) => { setMessage(null); return act(a); }} onDone={setMessage} />}
+        act={(a) => { setMessage(null); return act(a); }} onTyped={(something) => { typed.current = something; }}
+        onDone={(done) => { choose(null); setMessage(done); }} />}
     </article>
   );
 }

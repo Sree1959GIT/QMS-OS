@@ -40,9 +40,12 @@ export function stubApi(replies: Record<string, Reply[]>): Call[] {
 
 const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replaceAll("{id}", "[0-9]+").replaceAll("{name}", "[a-z]+")).join("|")})$`);
 
+/** The one query any of these screens sends: the page of a scope's proposals (R-172). */
+const PAGED = /^(GET \/api\/v1\/mailbox-scopes\/[0-9]+\/proposals)\?before=[1-9][0-9]*$/;
+
 /** The requests that are neither on the MVP-4 screens' list nor the shell's own sign-in and step-up requests. */
 export function unlisted(calls: Call[]): string[] {
-  return calls.map((c) => `${c.method} ${c.path}`)
+  return calls.map((c) => `${c.method} ${c.path}`.replace(PAGED, "$1"))
     .filter((r) => !ROUTES.test(r) && r !== "GET /api/v1/auth/session" && r !== "POST /api/v1/auth/step-up");
 }
 

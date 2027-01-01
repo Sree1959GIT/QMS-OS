@@ -4,7 +4,7 @@
 // offered; every refusal shown is the server's and nothing is loaded again after one. No request outside the screens'
 // list (testApi.ts) is made. "Sync now" (R-169): only the press starts a sync, once; counts only, no mail text.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { forgetCsrfToken } from "./api";
 import { App } from "./App";
@@ -29,6 +29,9 @@ const MIXED = [proposal(11), proposal(12, { kind: "commitment", value: "ships", 
   proposal(13, DECIDED), proposal(14, { status: "discarded" }), proposal(15, { quote: null }),
   proposal(16, { sha256: "b".repeat(64), readable: false, quote: null }), proposal(17)];
 
+const page = (items: unknown[], next: number | null = null) => ({ items, next });
+const pageOf = (...ids: number[]) => ids.map((id) => proposal(id));
+
 const FETCHED = { kind: "delta", committed_at: "2026-12-01T09:04:00+00:00", seen: 10, stored: 8, already_present: 1,
   refused: 1, conflicts: 0, out_of_scope: 0 };
 const state = (over: object = {}) => ({ integration_mode: "simulated", state: "ok", scope_id: 2, cursor: "held",
@@ -41,7 +44,7 @@ const synced = (over: object = {}) => ({ scope_id: 2, provider_id: "sim-mail", i
 
 let calls: Call[] = [];
 function stub(replies: Record<string, Reply[]> = {}) {
-  calls = stubApi({ [`GET ${MINE}`]: ok(SCOPES), [`GET ${LIST}`]: ok(MIXED), [`GET ${SYNC}`]: ok(state()), ...replies });
+  calls = stubApi({ [`GET ${MINE}`]: ok(SCOPES), [`GET ${LIST}`]: ok(page(MIXED)), [`GET ${SYNC}`]: ok(state()), ...replies });
 }
 
 afterEach(() => {
@@ -105,7 +108,7 @@ describe("the proposals of a scope", () => {
   });
 
   it("say so when there is none, and show a refusal generically", async () => {
-    stub({ [`GET ${LIST}`]: [{ status: 200, body: [] }, ...refusal(404, "mailbox scope not found")] });
+    stub({ [`GET ${LIST}`]: [{ status: 200, body: page([]) }, ...refusal(404, "mailbox scope not found")] });
     render(<MyMailboxScopes />);
     const article = await openProposals();
     expect(await within(article).findByText("No proposal in this scope.")).toBeTruthy();
@@ -183,7 +186,7 @@ describe("syncing the mailbox", () => {
 
   it("sends one request for a double press, says that it runs, then shows its counts and loads the proposals again",
     async () => {
-      stub({ [`GET ${LIST}`]: [{ status: 200, body: [] }, { status: 200, body: MIXED }],
+      stub({ [`GET ${LIST}`]: [{ status: 200, body: page([]) }, { status: 200, body: page(MIXED) }],
         [`GET ${SYNC}`]: [{ status: 200, body: state({ last_batch: null, messages_stored: 0, messages_refused: 0 }) },
           { status: 200, body: state() }], [`POST ${SYNC}`]: ok(synced()) });
       const answer = globalThis.fetch;
@@ -250,10 +253,164 @@ describe("syncing the mailbox", () => {
   }
 });
 
+describe("the pages of the proposals", () => {
+  const FIRST = `GET ${LIST}`;
+  const at = (before: number) => `GET ${LIST}?before=${String(before)}`;
+  const press = (article: HTMLElement, name: string) =>
+    fireEvent.click(within(article).getByRole("button", { name }));
+  const nav = (article: HTMLElement) => within(article).getByRole("navigation", { name: "Pages of proposals" });
+  const ids = (article: HTMLElement) => within(within(article).getByRole("table", { name: "Mail proposal list" }))
+    .getAllByRole("row").slice(1).map((r) => Number(r.querySelector("td")?.textContent));
+  /** What is on the screen: the page's number, whether Newer and Older can be pressed, and the proposals' ids. */
+  const shown = (article: HTMLElement) => [within(nav(article)).getByText(/^Page \d+$/).textContent,
+    ...within(nav(article)).getAllByRole<HTMLButtonElement>("button").map((b) => !b.disabled), ids(article)];
+  const asked = () => calls.map((c) => `${c.method} ${c.path}`).filter((r) => r !== `GET ${MINE}`);
+  const three = (over: Record<string, Reply[]> = {}) => stub({ [FIRST]: ok(page(pageOf(36, 35), 35)),
+    [at(35)]: ok(page(pageOf(34, 33), 33)), [at(33)]: ok(page(pageOf(32))), ...over });
+  const type = async (article: HTMLElement, id: number) =>
+    fireEvent.change(field(await openForm(article, id), "Detail"), { target: { value: "typed" } });
+  let question: ReturnType<typeof vi.fn<(text?: string) => boolean>>;
+  function answers(yes: boolean) {
+    question = vi.fn<(text?: string) => boolean>(() => yes);
+    vi.stubGlobal("confirm", question);
+  }
+  beforeEach(() => answers(true));
+
+  it("offers no page when there is only one", async () => {
+    stub();
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await within(article).findByRole("table", { name: "Mail proposal list" });
+    expect(within(article).queryByRole("navigation")).toBeNull();
+  });
+
+  it("goes to older proposals and back, one request each, and never asks for the state of the sync again", async () => {
+    three();
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => expect(shown(article)).toEqual(["Page 1", false, true, [36, 35]]));
+    press(article, "Older");
+    await waitFor(() => expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]));
+    press(article, "Older");
+    await waitFor(() => expect(shown(article)).toEqual(["Page 3", true, false, [32]]));
+    press(article, "Newer");
+    await waitFor(() => expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]));
+    press(article, "Newer");
+    await waitFor(() => expect(shown(article)).toEqual(["Page 1", false, true, [36, 35]]));
+    expect(asked()).toEqual([FIRST, `GET ${SYNC}`, at(35), at(33), at(35), FIRST]);
+    expect(question).not.toHaveBeenCalled();
+  });
+
+  it("sends one request for a double press", async () => {
+    three();
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => nav(article));
+    const older = within(article).getByRole("button", { name: "Older" });
+    fireEvent.click(older);
+    fireEvent.click(older);
+    await waitFor(() => expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]));
+    expect(asked().slice(2)).toEqual([at(35)]);
+  });
+
+  it("\"Read again\" and \"Sync now\" go to the first page", async () => {
+    three({ [`POST ${SYNC}`]: ok(synced()) });
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    for (const button of ["Read again", "Sync now"]) {
+      await waitFor(() => expect(shown(article)[0]).toBe("Page 1"));
+      await waitFor(() => expect(within(article).getByRole<HTMLButtonElement>("button", { name: button }).disabled)
+        .toBe(false));
+      press(article, "Older");
+      await waitFor(() => expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]));
+      press(article, button);
+      await waitFor(() => expect(shown(article)).toEqual(["Page 1", false, true, [36, 35]]));
+    }
+    await waitFor(() => expect(within(article).getByRole("status").textContent).toContain("Sync finished."));
+    expect(posts(calls).map((c) => c.path)).toEqual([SYNC]);
+  });
+
+  it("a registered complaint leaves the person on the page", async () => {
+    three({ [at(35)]: [{ status: 200, body: page(pageOf(34, 33), 33) },
+      { status: 200, body: page([proposal(34, DECIDED), proposal(33)], 33) }], [`POST ${REGISTER}`]: ok({ id: 71 }) });
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => nav(article));
+    press(article, "Older");
+    write(await openForm(article, 34));
+    expect((await within(article).findByRole("status")).textContent).toContain("Complaint 71 registered");
+    expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]);
+    expect(within(article).queryByRole("form")).toBeNull();
+    expect(asked().slice(2)).toEqual([at(35), `POST ${REGISTER}`, at(35)]);
+    press(article, "Older");                                      // what was typed is registered: nothing to ask
+    await waitFor(() => expect(shown(article)[0]).toBe("Page 3"));
+    expect(question).not.toHaveBeenCalled();
+  });
+
+  for (const button of ["Newer", "Older", "Read again", "Sync now"]) {
+    it(`"${button}" asks first when something was typed, and "no" changes nothing`, async () => {
+      three({ [`POST ${SYNC}`]: ok(synced()) });
+      answers(false);
+      render(<MyMailboxScopes />);
+      const article = await openProposals();
+      await waitFor(() => nav(article));
+      press(article, "Older");
+      await type(article, 34);
+      const before = asked().length;
+      press(article, button);
+      expect(question.mock.calls).toEqual([["Change the page? What you typed for the complaint is lost."]]);
+      expect(asked()).toHaveLength(before);
+      expect(shown(article)).toEqual(["Page 2", true, true, [34, 33]]);
+      expect(field(within(article).getByRole("form"), "Detail").value).toBe("typed");
+      expect(within(article).queryByRole("status")).toBeNull();
+      question.mockReturnValue(true);
+      press(article, button);
+      await waitFor(() => expect(shown(article)[0]).toBe(button === "Older" ? "Page 3" : "Page 1"));
+      expect(within(article).queryByRole("form")).toBeNull();
+    });
+  }
+
+  it("does not ask when nothing is typed any more", async () => {
+    three();
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => nav(article));
+    await type(article, 36);
+    fireEvent.change(field(within(article).getByRole("form"), "Detail"), { target: { value: "" } });
+    press(article, "Older");
+    await waitFor(() => expect(shown(article)[0]).toBe("Page 2"));
+    expect(question).not.toHaveBeenCalled();
+  });
+
+  it("new mail that pushes the proposal off the first page takes nothing that was typed", async () => {
+    three({ [FIRST]: [{ status: 200, body: page(pageOf(36, 35), 35) }, { status: 200, body: page(pageOf(38, 37), 37) }] });
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => nav(article));
+    await type(article, 36);
+    press(article, "Read again");
+    await waitFor(() => expect(ids(article)).toEqual([38, 37]));
+    expect(field(within(article).getByRole("form"), "Detail").value).toBe("typed");
+    expect(question).not.toHaveBeenCalled();                                          // still the first page
+  });
+
+  it("shows a refused page generically; \"Read again\" starts from the first one", async () => {
+    three({ [at(35)]: refusal(404, "mailbox scope not found") });
+    render(<MyMailboxScopes />);
+    const article = await openProposals();
+    await waitFor(() => nav(article));
+    press(article, "Older");
+    expect((await within(article).findByRole("alert")).textContent).toBe("Error 404: Not available.");
+    expect(within(article).queryByRole("table")).toBeNull();
+    press(article, "Read again");
+    await waitFor(() => expect(shown(article)).toEqual(["Page 1", false, true, [36, 35]]));
+  });
+});
+
 describe("registering a complaint from a proposal", () => {
   it("starts empty, sends the person's own words once, shows the new complaint's id and the proposals again",
     async () => {
-      stub({ [`GET ${LIST}`]: [{ status: 200, body: MIXED }, { status: 200, body: [proposal(11, DECIDED)] }],
+      stub({ [`GET ${LIST}`]: [{ status: 200, body: page(MIXED) }, { status: 200, body: page([proposal(11, DECIDED)]) }],
         [`POST ${REGISTER}`]: ok({ id: 71 }) });
       render(<MyMailboxScopes />);
       const article = await openProposals();

@@ -37,7 +37,7 @@ def accept_into_complaint(s: Session, owner, *, scope_id, proposal_id, summary, 
     p = PR.decide(s, owner, scope_id, proposal_id, "accept")
     if p.kind != "complaint":
         raise RuleViolation(NOT_A_COMPLAINT)
-    message = next(m for q, m, _ in PR.proposals_in_scope(s, owner, scope_id) if q.id == p.id)
+    _, message, _ = PR.proposal_in_scope(s, owner, scope_id, proposal_id)
     return CS.register(s, owner, summary=summary, detail=detail, mail_proposal_id=p.id,
                        evidence=[{"kind": "mail_message", "ref_id": message.id}])
 

@@ -2150,6 +2150,26 @@ from test_mail import (  # noqa: E402,F401
     test_mutation_a_message_no_longer_refused_is_stored_and_caught,
 )
 
+# The two mail lists in pages (R-172): the filter in the database before the page is cut, the order, the edges of a
+# page, one message or proposal looked up alone, and the mutations of the rule.
+from test_mail_pages import (  # noqa: E402,F401
+    mbox,
+    reads,
+    test_a_message_in_two_folders_shows_each_proposal_once_with_the_folder_it_was_filed_in_last,
+    test_a_scope_that_ends_between_two_pages_is_the_404_of_a_missing_one,
+    test_all_pages_together_are_the_full_list_for_every_person_and_agent,
+    test_before_from_another_scope_shows_nothing_of_that_scope,
+    test_before_is_a_whole_number_the_database_can_hold,
+    test_hidden_mail_never_makes_a_page_shorter_and_nothing_hints_at_it,
+    test_mutation_a_missing_part_of_the_rule_is_caught,
+    test_mutation_a_page_cut_before_the_filter_is_caught,
+    test_mutation_a_page_of_proposals_cut_before_the_filter_is_caught,
+    test_new_mail_between_two_pages_moves_nothing,
+    test_one_message_or_proposal_is_looked_up_alone,
+    test_only_the_mails_of_the_page_are_read,
+    test_the_pages_have_the_right_sizes,
+)
+
 # Rule-based proposals from mail (MVP-4 slice 4; R-129 A, R-144): the module on PostgreSQL (one set of proposals
 # under the unique constraint, derived in the sync's page transaction; the reads through the scope; the owner's
 # decision once; nothing else changes); the API process stopped mid-sync is tests/test_mail_sync_restart_pg.py.

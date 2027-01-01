@@ -19,7 +19,8 @@ the skills service as the fixture people (not through any route), an approved sk
 proposed one from FXD-06 rev 1 (confidential) and a proposed quality role profile. Synthetic only.
 
 Mail (MVP-4 clean-up slice, R-163): an empty evidence store in the same folder, so that a test can sync the simulated
-provider's fixture mail into a scoped mailbox through the owner's own route and the owner can open its proposals.
+provider's fixture mail into a scoped mailbox through the owner's own route and the owner can open its proposals. One
+mailbox, ``MANY_MAILBOX``, holds 22 other invented mails with one proposal each: more than one page (R-172).
 
 Crash evidence (R-98): with ``QMS_E2E_SERVER_LOG`` set, the server writes its versions, its warnings and errors, and
 any fatal-signal traceback of every thread (``faulthandler``) to that file; CI uploads it when the job fails.
@@ -49,6 +50,8 @@ from qms_os.db import create_all, make_engine, make_sessionmaker
 from qms_os.documents.fixtures import load_documents
 from qms_os.evidence import local as L
 from qms_os.fixtures import load
+from qms_os.mail import provider as MP
+from qms_os.mail import upload_set as U
 from qms_os.main import admin_web_dist, create_app
 from qms_os.models import DocumentRevision, User
 from qms_os.skills import service as SK
@@ -57,6 +60,8 @@ from qms_os.timeutil import utcnow
 
 STEP_UP_WINDOW = timedelta(seconds=35)
 LIVE_MAILBOX = "live.box@example.com"            # invented; for the words of mode live on the screens (R-171)
+MANY_MAILBOX = "many.mails@fixture-org.example"  # invented; a person gets this address in the browser test
+MANY = 22
 DB_FILE = "e2e.db"
 
 
@@ -116,6 +121,30 @@ def evidence_store(directory: Path) -> L.LocalContentStore:
     return L.LocalContentStore(L.init_store(directory / "evidence", "test"), qms_mode="test")
 
 
+class ManyMails(MP.SimulatedMailProvider):
+    """The simulated provider with another log: ``MANY`` invented mails, each with one complaint proposal."""
+
+    def __init__(self) -> None:
+        super().__init__(changes=tuple(MP.Change(f"many-{n:04d}", "r1", "Inbox") for n in range(1, MANY + 1)))
+
+    def fetch(self, mailbox: str, message_id: str, revision: str) -> bytes:
+        return U.message(int(message_id[-4:]) + 1).replace(b" arrived. We ", b" arrived damaged. We ", 1)
+
+
+class MailProvider(MP.SimulatedMailProvider):
+    """The simulated provider as in the application, except for the one mailbox with many mails."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.many = ManyMails()
+
+    def changes(self, mailbox: str, cursor: str | None) -> MP.Page:
+        return self.many.changes(mailbox, cursor) if mailbox == MANY_MAILBOX else super().changes(mailbox, cursor)
+
+    def fetch(self, mailbox: str, message_id: str, revision: str) -> bytes:
+        return (self.many.fetch if mailbox == MANY_MAILBOX else super().fetch)(mailbox, message_id, revision)
+
+
 def remove(folder: Path) -> None:
     """Delete this server's folder. The store keeps its originals read-only, which Windows does not delete."""
     for path in folder.rglob("*"):
@@ -159,6 +188,7 @@ def main() -> None:
     # as a start in demo mode with QMS_LIVE_MAILBOX_FILE does: a proposal may name this address. The provider stays the
     # simulated one, so nothing here reaches a mailbox or Google
     app.state.live_mailbox = LIVE_MAILBOX
+    app.state.mail = MP.MailProviderRegistry([MailProvider()])
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
     finally:

@@ -4,18 +4,21 @@
 - ``POST /api/v1/mailbox-scopes/{id}/opt-in``: the owner's consent, with a fresh step-up.
 - ``POST /api/v1/mailbox-scopes/{id}/opt-out``: the owner withdraws (final); narrowing needs no step-up.
 - ``GET /api/v1/mailbox-scopes/{id}/messages`` and ``.../messages/{sha256}``: the messages of one active scope of the
-  caller's own mailbox, parsed from the stored original after the read is decided. A stored message the parser refuses
-  now (it was stored under another version, or Python stops at it) is still listed, marked ``readable: false`` and
-  without date, subject and sender; opening it is a 422 (R-165).
+  caller's own mailbox, parsed from the stored original after the read is decided. The list comes in pages (R-172,
+  ``mail_page``). A stored message the parser refuses now (it was stored under another version, or Python stops at
+  it) is still listed, marked ``readable: false`` and without date, subject and sender; opening it is a 422 (R-165).
 
 A scope that is missing, another person's or not active, and a message the scope does not cover, are the same 404
-with no subject, sender or snippet. No route here searches or lists across mailboxes or takes a query. Agents get no
-route (they cannot authenticate, R-48); they read through ``services.mailbox`` with the same rule. Signed-in humans
-only; mail text decides nothing (R-108, R-129).
+with no subject, sender or snippet. No route here searches or lists across mailboxes; the only query parameter is the
+list's ``before``. Agents get no route (they cannot authenticate, R-48); they read through ``services.mailbox`` with
+the same rule. Signed-in humans only; mail text decides nothing (R-108, R-129).
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+import time
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from ..evidence import service as EV
@@ -26,6 +29,22 @@ from ..services.common import NotFound, RuleViolation
 from .deps import DB_SESSION, current_user, step_up_user
 
 router = APIRouter(prefix="/api/v1/mailbox-scopes")
+
+# ---------- pages (R-172): shared with mail_proposal_routes.py ----------
+Before = Annotated[int | None, Query(ge=1, le=MB.MAX_ID)]     # only items with a smaller id; anything else is a 422
+READ_SECONDS = 10                                             # one crafted mail alone can take 23 seconds (R-167)
+clock = time.monotonic                                        # replaced in tests
+
+
+def time_is_up(started: float, items: list[dict]) -> bool:
+    """Asked before each further mail is read: the page ends with the mail just read. Never before the first one."""
+    return bool(items) and clock() - started >= READ_SECONDS
+
+
+def mail_page(items: list[dict], found: list) -> dict:
+    """``items`` are the rows of the first of ``found`` (at most a page and one more, newest first). ``next`` is the
+    id of the last one shown if another follows that the reader may read, and is then the next page's ``before``."""
+    return {"items": items, "next": found[len(items) - 1][0].id if len(items) < len(found) else None}
 
 
 def _store(request: Request):
@@ -67,13 +86,21 @@ def opt_out(scope_id: int, u: User = Depends(current_user), s: Session = DB_SESS
 
 
 @router.get("/{scope_id}/messages")
-def scope_messages(scope_id: int, request: Request, u: User = Depends(current_user), s: Session = DB_SESSION):
+def scope_messages(scope_id: int, request: Request, before: Before = None, u: User = Depends(current_user),
+                   s: Session = DB_SESSION):
     store = _store(request)
-    out = []
-    for m, obj in MB.messages_in_scope(s, u, scope_id):
-        _, data = EV.read_content(s, store, u, obj.sha256)        # the evidence rule again: the same scope check
-        out.append(message_row(m, obj, read_stored(data)))
-    return out
+    found = MB.messages_in_scope(s, u, scope_id, before)
+    started = clock()
+    mails: dict[str, P.ParsedMail | None] = {}                    # each original is read once, in however many folders
+    out: list[dict] = []
+    for m, obj in found[:MB.PAGE_SIZE]:
+        if obj.sha256 not in mails:
+            if time_is_up(started, out):
+                break
+            _, data = EV.read_content(s, store, u, obj.sha256)    # the evidence rule again: the same scope check
+            mails[obj.sha256] = read_stored(data)
+        out.append(message_row(m, obj, mails[obj.sha256]))
+    return mail_page(out, found)
 
 
 @router.get("/{scope_id}/messages/{sha256}")

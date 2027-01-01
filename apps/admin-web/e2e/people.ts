@@ -13,6 +13,8 @@ export const STEP_UP_WINDOW_MS = 35_000;          // apps/api/tests/e2e_server.p
 export const HEX64 = /^[0-9a-f]{64}$/;
 const ROUTES = new RegExp(`^(${screens.routes.map((r) => r.replaceAll("{id}", "\\d+").replaceAll("{name}", "[a-z]+"))
   .join("|")})$`);
+/** The one query any of these screens sends: the page of a scope's proposals (R-172). */
+const PAGED = /^\/api\/v1\/mailbox-scopes\/\d+\/proposals\?before=[1-9]\d*$/;
 
 export type Person = { account: Account; id: number; page: Page; signedInAt: number; lastFresh: number;
   requests: Request[]; stepUps: number; recording: boolean; violations: () => Promise<string[]>;
@@ -94,7 +96,8 @@ export async function done(...people: Person[]): Promise<void> {
     expect(p.requests.length).toBeGreaterThan(0);
     expect(p.requests.map((r) => `${r.method()} ${new URL(r.url()).pathname}`).filter((r) => !ROUTES.test(r)))
       .toEqual([]);
-    expect(p.requests.filter((r) => new URL(r.url()).search !== "")).toEqual([]);
+    expect(p.requests.map((r) => new URL(r.url())).filter((u) => u.search !== "" && !PAGED.test(u.pathname + u.search)))
+      .toEqual([]);
     expect(await p.page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
     expect(await p.violations()).toEqual([]);
     await p.close();

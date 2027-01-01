@@ -239,6 +239,9 @@ Do all five stages **within a few days**. Google keeps the place where the next 
 **After stage 1, compare.** The list of proposals shows one proposal, "complaint", with a long number under "Message (SHA-256)". It
 must be the number of `stage-1/0001.eml` in `SHA256.txt`. If it is another one, stop and go to section 8.
 
+The list shows 20 proposals at a time, the newest first. The other 199 messages give no proposal, so in this test there is one
+page only, without the buttons "Newer" and "Older".
+
 Google's own messages, for example a welcome mail, are counted under "refused". That is right: nothing of them is stored.
 
 **One more check (IT admin):** after stage 5, press "Revoke" on the connection. "Sync now" must then be refused.

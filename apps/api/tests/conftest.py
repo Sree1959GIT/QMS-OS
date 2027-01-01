@@ -154,6 +154,25 @@ class _As:
     def patch(self, url, json=None, **kw):
         return self.c.patch(url, headers=self.h, json=json or {}, **kw)
 
+    def pages(self, url) -> list[list[dict]]:
+        """Every page of a mail list (R-172), followed from the first to the last, each checked for its shape."""
+        out, query, before = [], "", None
+        while True:
+            r = self.get(f"{url}{query}")
+            assert r.status_code == 200, r.text
+            page = r.json()
+            assert list(page) == ["items", "next"] and len(page["items"]) <= 20, page
+            out.append(page["items"])
+            if page["next"] is None:
+                return out
+            assert page["items"] and (before is None or page["next"] < before), page     # it always gets further
+            before = page["next"]
+            query = f"?before={before}"
+
+    def whole_list(self, url) -> list[dict]:
+        """All pages together, oldest first: what the route gave in one answer before R-172."""
+        return [item for page in self.pages(url) for item in page][::-1]
+
 
 # ---------- operational-mode harness (organisation policy file written per test in tmp_path) ----------
 

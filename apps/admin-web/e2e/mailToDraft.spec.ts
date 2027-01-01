@@ -30,16 +30,21 @@ async function activeScope(admin: Person, owner: Person): Promise<number> {
   return id;
 }
 
+/** One of the scope's two lists, whole: it must fit on one page (R-172; more than one: mailPages.spec.ts). */
+async function whole<T>(owner: Person, scope: number, list: string): Promise<T[]> {
+  const page = await setUpOk<{ items: T[]; next: number | null }>(owner, "GET", `${MINE}/${String(scope)}/${list}`);
+  expect(page.next).toBeNull();
+  return page.items;
+}
+
 /** What is stored for the scope: the filed messages and the proposals. */
 async function stored(owner: Person, scope: number): Promise<{ messages: unknown[]; proposals: Proposal[] }> {
-  const at = `${MINE}/${String(scope)}`;
-  return { messages: await setUpOk<unknown[]>(owner, "GET", `${at}/messages`),
-    proposals: await setUpOk<Proposal[]>(owner, "GET", `${at}/proposals`) };
+  return { messages: await whole<unknown>(owner, scope, "messages"),
+    proposals: await whole<Proposal>(owner, scope, "proposals") };
 }
 
 async function complaintProposal(owner: Person, scope: number): Promise<Proposal> {
-  const found = (await setUpOk<Proposal[]>(owner, "GET", `${MINE}/${String(scope)}/proposals`))
-    .filter((p) => p.kind === "complaint");
+  const found = (await whole<Proposal>(owner, scope, "proposals")).filter((p) => p.kind === "complaint");
   expect(found).toHaveLength(1);
   return found[0] as Proposal;
 }
