@@ -12,7 +12,7 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `b673236` (pull request #109): MVP-0 to MVP-4 are declared met, slice 14c is
+A synthetic-data backend prototype on `main` at `76ff54a` (pull request #110): MVP-0 to MVP-4 are declared met, slice 14c is
 built and its live test is owed, and nothing is connected to a live service.
 
 ## MVP-0
@@ -58,7 +58,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `b673236`)
+### Remaining before the MVP-0 exit (as of `76ff54a`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -109,11 +109,11 @@ conclusion Success, total 1m 37s; jobs `test` (50s), `test-py311` (55s), `lint` 
 
 | Stage | Specification scope (summary) | Specification exit criteria | Known dependencies |
 |---|---|---|---|
-| MVP-1 (all slices on `main`; exit evidence in `docs/MVP1-EXIT.md`, not declared met) | Authentication (API, pull requests #10 and #18; sign-in UI in #42) and organisation Admin UI (departments, people, role and grant preview, selective agent enablement); PostgreSQL and object store; auditable, versioned workflow and template engine with human approvals; admin workflow proposal form using local model or rules | No self-approval; a proposed audit workflow fails completeness until the missing control is fixed | R-2, R-3; R-15 (with R-34); R-30 to R-64 (*MVP-1 plan* below) |
+| MVP-1 (all slices on `main`; exit evidence in `docs/MVP1-EXIT.md`; declared met, R-82) | Authentication (API, pull requests #10 and #18; sign-in UI in #42) and organisation Admin UI (departments, people, role and grant preview, selective agent enablement); PostgreSQL and object store; auditable, versioned workflow and template engine with human approvals; admin workflow proposal form using local model or rules | No self-approval; a proposed audit workflow fails completeness until the missing control is fixed | R-2, R-3; R-15 (with R-34); R-30 to R-64 (*MVP-1 plan* below) |
 | MVP-2 (slices 1 to 7 and 9 on `main`, slice 8 deferred under R-16; exit evidence in `docs/MVP2-EXIT.md`; declared met, R-103, Accepted via pull request #58) | Evidence ingestion with citations for mixed document fixtures; QMS evidence; initial skills and agent profiles; messaging text simulator | Exact cited answer; approved-revision filter; cross-role denial | approved data classes; slice 8 (R-16 option B) |
 | MVP-3 (approved: ADR 0010, R-104 to R-114, Accepted via pull request #58; slice 1 merged via pull request #59; slice 2 merged via pull request #60; slice 3 merged via pull request #61; slice 4 merged via pull request #62; slice 5 merged via pull request #63; slice 6 merged via pull request #64; slice 7 merged via pull request #65; slice 8 merged via pull request #66; slice 9 deferred by the Admin, not failed; slice 10 merged via pull request #67; exit evidence in `docs/MVP3-EXIT.md`; declared met, R-124, Accepted via pull request #67) | Voice messaging; local speech recognition and synthesis; full written answer plus a separately composed brief spoken explanation; human correction and provenance | Spoken and typed numerical consistency; read-it mode; reboot recovery | provider approvals |
 | MVP-4 (approved: ADR 0011, R-125 to R-140, Accepted by the Admin 2026-12-12 via pull request #68, merged as `283aece`; slice 1 merged via pull request #69, `fc23f2a`; slice 2 merged via pull request #70, `9d5054c`; slice 3 merged via pull request #71, `1562cf4`; slice 4 merged via pull request #72, `58d0bbb`; slice 5 merged via pull request #73, `9d8cb25`; slice 6 merged via pull request #74, `281b2e3`; slice 7 merged via pull request #75, `5521962`; slice 8 merged via pull request #77, `351cff5`; slice 9 merged via pull request #80, `39e9bc5`; slice 10 merged via pull request #82, `357fc70`; slice 11 merged via pull request #84, `8cf1318`; slice 12 merged via pull request #88, `e0baacf`; slices 13, 13b, 13c, 14a and 14b merged via pull requests #90 and #94 to #97; slice 17, exit evidence in `docs/MVP4-EXIT.md`; **declared met with R-162 (Accepted, Admin, 2026-12-25; pull request #98 merged as `9cc5de0`, 2026-12-26)**; slice 14c built and merged via pull requests #107 and #108, its live test owed by the Admin (`docs/LIVE-MAILBOX-TEST.md`); slices 15 and 16 not started and not claimed) | Read-only fixture mail, then one authorised live provider; isolated agent-memory banks (Hindsight) and knowledge and vault sync; a router with rules fallback (Laya named by the specification); corrective-action and customer-complaint flow end to end; limited role pack | Duplicate mail or update replay is safe; cross-bank memory access denied; external messages stay drafts until human review | provider approvals; scope statement below |
-| Production-1 | Full model registry with privacy and cost controls; approved role skill packs; organisation-wide RACI and ISO edition mapping; audit and management review; calendar and delegation; workflow simulation; security reviews and DLP policy | not stated separately; see the release blockers in specification section 12 | R-9 approved policy; D-07, D-08, D-12, D-13, D-15, D-16 |
+| Production-1 (plan: ADR 0013, Proposed; no slice started) | Full model registry with privacy and cost controls; approved role skill packs; organisation-wide RACI and ISO edition mapping; audit and management review; calendar and delegation; workflow simulation; security reviews and DLP policy | not stated separately; see the release blockers in specification section 12 | R-9 approved policy; D-07, D-08, D-12, D-13, D-15, D-16 |
 | Production-2 | Independent penetration, privacy and backup-restore drill; monitoring and alerting; retention and legal hold; RPO and RTO; performance benchmark; durable upgrades and migrations; staged rollout; optional components only after an explicit go/no-go and a separate threat model | not stated separately; see the release blockers in specification section 12 | D-14 |
 
 ## MVP-1 plan (bundled pull requests, R-37)
@@ -362,6 +362,12 @@ never tried against Google. The live test itself is the Admin's (R-131). **The m
 and `simulated`), ordered by the Admin on 2026-12-31, are merged as `b673236`. Of the points to do before a mailbox
 with many mails, a pace in the Gmail adapter and a first sync that can be continued stay open until after the live test. The filter "still to be
 decided" (R-172, choice 1) becomes a small slice after the live test.
+
+## Production-1 plan (ADR 0013, Proposed 2027-01-01; no slice started)
+
+Ordered by the Admin on 2027-01-01 as a plan only. ADR 0013 lists what exists, 28 small slices and an exit in six sentences:
+twelve slices can be built now with invented data (P1-1 to P1-12), eleven wait for a decision of the Admin (P1-13 to P1-23; R-173
+to R-182, Proposed) and five wait for something from outside (P1-24 to P1-28). Each starts only on the Admin's word.
 
 ## Not approved / out of scope
 

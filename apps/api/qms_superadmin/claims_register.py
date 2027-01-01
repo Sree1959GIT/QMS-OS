@@ -268,7 +268,7 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
         "`LICENSE` and README at the tag, read 2026-10-07", "MVP-4")
     add(refs(("U", "| A10 | Hindsight"), ("X4", "Its bank separation is not verified (C-106)")),
         "Hindsight embedding defaults, Hermes plugin, `bank_id_template`", N,
-        "not researched (R-28)", "MVP-4")
+        "documented at `v1.4.1` (read 2027-01-01, C-161 and C-162); that banks stay separate was not tested", "MVP-4")
     add(refs(("U", "| — | edge-tts")), "edge-tts `7.2.8` is LGPL-3.0 (one MIT file)", V, "`LICENSE` at the tag, read 2026-10-07",
         "only if an admin enables it (R-20)")
     add(refs(("U", "| — | edge-tts"), ("D", "| R-20 | edge-tts |"), ("X3", "edge-tts sends text to a Microsoft online service (C-108)")),
@@ -417,6 +417,26 @@ def build(docs_dir: Path) -> tuple[list[str], dict[str, int]]:
     add(refs(("U", "attached only to an internal network, so a host-side adapter")),
         "Docker publishes no ports from a container attached only to an internal network", N,
         "not read in Docker's documentation and not tried on this host", "MVP-2 slice 8")
+    add(refs(("U", "- ParadeDB is the image of the `postgres` service"), ("U", "- EbookLib is a direct dependency of the document")),
+        "WeKnora `v0.9.3`'s default set still contains ParadeDB and EbookLib (both AGPL-3.0)", V,
+        "compose file, lockfile, parser source and the components' licence files at their tags, read 2027-01-01",
+        "MVP-4 slice 15")
+    add(refs(("U", "| PostgreSQL without `pg_search`, search in another store"), ("U", "| Converter `anydoc` inside the app"),
+             ("U", "| Lite edition: one program with SQLite")),
+        "WeKnora documents set-ups without ParadeDB and without EbookLib", V,
+        "its documentation at `v0.9.3`, read 2027-01-01; documented only, none of them was run", "MVP-4 slice 15")
+    add(refs(("U", "| Embedding model | default `BAAI/bge-small-en-v1.5`"), ("U", "| Language model | default is the cloud"),
+             ("U", "with the language model set to")),
+        "Hindsight `v1.4.1`: default models, and a mode without a language model", V,
+        "its documentation at the tag, read 2027-01-01; documented only, not run", "MVP-4 slice 16")
+    add(refs(("U", "**Separate banks for Hermes.**")),
+        "Hindsight's Hermes page documents `bank_id_template`; an empty placeholder falls away", V,
+        "`hindsight-docs/docs-integrations/hermes.md` at `v1.4.1`, read 2027-01-01; documented only, not run",
+        "MVP-4 slice 16")
+    add(refs(("U", "**Not verified:** whether the app image or the Lite program"),
+             ("U", "**Not verified:** whether the full image holds both default models")),
+        "Other AGPL parts in WeKnora's app image or Lite program; Hindsight's full image without the internet", N,
+        "not stated in the files read; needs a run or a list of parts", "MVP-4 slices 15 and 16")
 
     # ---- output ----
     lines = [
