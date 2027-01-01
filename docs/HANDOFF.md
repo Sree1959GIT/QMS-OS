@@ -158,7 +158,7 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
   #68: R-124 Accepted, the MVP-4 plan as ADR 0011 with R-125 to R-140; `main` run 48945413566 `success`). **ADR 0011
   and R-125 to R-140 Accepted (Admin, 2026-12-12, via pull request #68), option A for each: MVP-4 approved.** Work in
   progress: branch `feat/mail-lists-in-pages`: the mail lists in pages (ordered by the Admin, 2026-12-31; **R-172
-  Proposed**). Slice 14c is merged; nothing in it was tried against Google; the live test is the Admin's
+  Accepted**, Admin, 2027-01-01, via pull request #109, not merged yet). Slice 14c is merged; nothing in it was tried against Google; the live test is the Admin's
   (`docs/LIVE-MAILBOX-TEST.md`).
   **Slice 9 (the WeKnora spike) is deferred by the Admin (2026-12-12), not failed:** it waits for the Admin's AGPL-3.0
   judgement and approval of the image list (see *Next tasks*).
@@ -188,7 +188,8 @@ the last long version being the tree of `5e92f12`. Do not put secrets or private
 
 Each item says how it was verified.
 
-- **The mail lists in pages (2026-12-31): built on `feat/mail-lists-in-pages`; R-172 Proposed; mode `test` and `simulated`,
+- **The mail lists in pages (2026-12-31): built on `feat/mail-lists-in-pages` (pull request #109); R-172
+  Accepted (Admin, 2027-01-01, via pull request #109); mode `test` and `simulated`,
   synthetic data only; no migration, new route or dependency.** Both lists of a scope answer `{"items", "next"}`, newest first,
   20 a page, with the one parameter `before`. The access rule is one query, `covered` in `services/mailbox.py`, applied before
   the page is cut. One message or proposal is looked up alone. A page ends after 10 seconds of reading
@@ -197,7 +198,7 @@ Each item says how it was verified.
     sizes, hidden mail, new mail between two pages, `before`, a scope that ends between two pages, the number of mails read,
     the clock, and 19 cases with a mutation, each caught. All of them also run on PostgreSQL.
   - Whole suite: SQLite 3,105 passed, 39 skipped (82 files, in parts); PostgreSQL: `tests/test_postgres.py` locally (1,397 passed, 1 skipped), the whole suite in the pull
-    request's check `postgres-suite`.
+    request's check `postgres-suite` (run 53008375000 on `14a6d3e`, all ten checks `pass`).
   - Screens: 310 component tests; 24 browser tests in Chromium, one of them new (`mailPages.spec.ts`, a mailbox with 22 mails).
   - Measured with 2,000 short invented mails, before and after (R-172): opening a list 41 to 63 seconds, now under one; deciding
     one proposal 1.1 (SQLite) and 6.7 seconds (PostgreSQL), now under a tenth.
@@ -2865,7 +2866,8 @@ Each item says how it was verified.
 
 ## Open decisions
 
-- **R-172 (the mail lists in pages): Proposed**, with seven open choices; the first is a filter "still to be decided".
+- **R-172 (the mail lists in pages): Accepted (Admin, 2027-01-01, via pull request #109)**, with its seven choices. A filter
+  "still to be decided" (choice 1) is left for a small slice of its own after the live test; it is not ordered yet.
 - **R-171 (slice 14c, part 2): Accepted (Admin, 2026-12-31, via pull request #108), with its nine choices.**
 - **Before MVP-2** (MVP-1 declared met, R-82): the decisions listed in R-82 and in `docs/MVP1-EXIT.md`, last
   section (none decided).
@@ -3010,7 +3012,7 @@ Each item says how it was verified.
   (b) R-27 (cloud features off) must be decided; it is still a proposal.
 - **To do before a mailbox with many mails, or real mails, is connected (Admin, 2026-12-30); open until after the live test:**
   a pace in the Gmail adapter below Google's usage limit, and a first sync that can be continued where it stopped; slice 14c
-  works in stages instead. The third point, the message list and the proposal list in pages, is built (R-172, Proposed).
+  works in stages instead. The third point, the message list and the proposal list in pages, is built (R-172, Accepted, Admin, 2027-01-01, via pull request #109).
 - **R-162 (MVP-4 exit, slice 17): Accepted (Admin, 2026-12-25, via pull request #98), option B; in effect** since the
   merge (`9cc5de0`, 2026-12-26) with all ten checks passed: MVP-4 is declared met.
 - **MVP-4 decision pack (ADR 0011, R-125 to R-140):** Accepted (Admin, 2026-12-12, via pull request #68, merged
@@ -3204,7 +3206,8 @@ No dates or delivery commitments have been made. See *MVP-4 plan* in `docs/ROADM
 50. Done: pull request #108 merged (`9830900`; slice 14c, part 2; R-171 Accepted, Admin, 2026-12-31), mode `test`; results
    under *Verified state*. The live test itself is the Admin's, by `docs/LIVE-MAILBOX-TEST.md`; it still needs the name of the
    mailbox owner (not in the repository). Slices 15 and 16 are not started.
-51. **The mail lists in pages, to be reviewed by the Admin** (`feat/mail-lists-in-pages`; R-172 Proposed); results under
+51. **Pull request #109, to be merged by the Admin: the mail lists in pages** (`feat/mail-lists-in-pages`; R-172 Accepted,
+   Admin, 2027-01-01); results under
    *Verified state*. After the live test: the pace in the Gmail adapter and a first sync that can be continued.
 
 ## Binding design decisions
