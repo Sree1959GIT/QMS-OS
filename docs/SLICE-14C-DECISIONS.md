@@ -306,7 +306,7 @@ the reason for point 7. Before a **real** mailbox, deleting single mails needs a
 
 **Decided by the Admin (2026-12-30): a separate slice, before a large or real mailbox.** Checked: it is not needed here. The
 two lists read every stored mail at each opening, about 21 milliseconds for a short one (R-167), so about four seconds
-for 200. The point stands in `docs/HANDOFF.md`. **Built after slice 14c (2026-12-31):** R-172, Proposed.
+for 200. The point stands in `docs/HANDOFF.md`. **Built after slice 14c (2026-12-31):** R-172, Accepted, Admin, 2027-01-01, via pull request #109.
 
 ## 11. What was missing
 
