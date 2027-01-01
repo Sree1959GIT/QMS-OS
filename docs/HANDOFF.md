@@ -14,9 +14,10 @@ merges) is now in [history/HANDOFF-until-2027-01.md][h], under the same headings
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `b673236` (pull request #109, merged 2027-01-01 04:26:16 UTC: the mail lists of a mailbox
-  scope in pages; R-172). Its CI run 53008375000 passed all ten checks; `main` run 53088284158 is `success`.
-- Work in progress: branch `docs/short-handoff`: this file made short again (Admin, 2027-01-01). Documents only.
+- Baseline recorded here: `main` at `76ff54a` (pull request #110, merged 2027-01-01 07:04:30 UTC: this file made short again).
+  Its CI run 53090308559 passed all ten checks; `main` run 53104452015 is `success`.
+- Work in progress: branch `docs/production1-plan`: the plan for Production-1 (ADR 0013, Proposed; Admin, 2027-01-01).
+  Documents only.
 - Stage: MVP-0 to MVP-4 declared met (R-29, R-82, R-103, R-124, R-162), each with accepted gaps named in its exit record.
   Slices 14a, 14b and 14c are built. Slice 15 (WeKnora) is deferred and slice 16 (Hindsight) is not started; neither is claimed.
 - **No slice starts before the Admin says so.**
@@ -229,8 +230,7 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - Known mismatches, left as they are: `apps/api/qms_os/knowledge/__init__.py` names two documents that do not exist;
   `docs/SPECIFICATION.md` writes `docs/decisions.md`; its folder layout is partly adopted; the code defaults to SQLite although
   PostgreSQL is the authority; no formatter is enforced; the stage-prompt document in `CLAUDE.md` is held by the Admin;
-  `docs/MVP1-EXIT.md` has a dated sentence about its branch; the MVP-1 row of *Later stages* in `docs/ROADMAP.md` still says
-  "not declared met", although R-82 declares it met.
+  `docs/MVP1-EXIT.md` has a dated sentence about its branch.
 
 ## Next tasks
 
