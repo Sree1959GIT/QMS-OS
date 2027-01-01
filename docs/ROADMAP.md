@@ -363,6 +363,11 @@ and `simulated`), ordered by the Admin on 2026-12-31, are merged as `b673236`. O
 with many mails, a pace in the Gmail adapter and a first sync that can be continued stay open until after the live test. The filter "still to be
 decided" (R-172, choice 1) becomes a small slice after the live test.
 
+## Demo with invented data (R-183 Proposed)
+
+Ordered by the Admin on 2027-01-01: `python -m qms_os.seed --full` fills the local demo, and `docs/DEMO.md` guides through it
+by job title. Mode `simulated`; no slice of Production-1.
+
 ## Production-1 plan (ADR 0013, Accepted 2027-01-01; no slice started)
 
 Ordered by the Admin on 2027-01-01 as a plan only. ADR 0013 lists what exists, 27 small slices and an exit in six sentences:

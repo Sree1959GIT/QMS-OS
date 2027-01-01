@@ -16,7 +16,8 @@ merges) is now in [history/HANDOFF-until-2027-01.md][h], under the same headings
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
 - Baseline recorded here: `main` at `c47f710` (pull request #111, merged 2027-01-01 08:46:34 UTC: the plan for Production-1).
   Its CI run 53107286210 passed all ten checks; `main` run 53115046809 is `success`.
-- Work in progress: branch `feat/demo-data`: the demo filled with invented data, and a guided walk (Admin, 2027-01-01).
+- Work in progress: branch `feat/demo-data`: the demo filled with invented data, and a guided walk (Admin, 2027-01-01;
+  R-183 Proposed). Built and tested locally; not merged.
 - Stage: MVP-0 to MVP-4 declared met (R-29, R-82, R-103, R-124, R-162), each with accepted gaps named in its exit record.
   Slices 14a, 14b and 14c are built. Slice 15 (WeKnora) is deferred and slice 16 (Hindsight) is not started; neither is claimed.
 - **No slice starts before the Admin says so.**
@@ -144,8 +145,8 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - The fixed rules for numbers, clarification, routing and mail read English only (R-91, R-116, R-144, R-145).
 
 **Screens and tests**
-- Browser tests run in Chromium on SQLite only; no other browser, and not against PostgreSQL. The demo was walked through once,
-  locally (2026-10-22, `docs/DEMO.md`). In a browser, approving an obsoletion or a skill version is not tested (R-123).
+- Browser tests run in Chromium on SQLite only; no other browser, and not against PostgreSQL. The demo was walked through
+  locally on 2026-10-22 and, filled by `seed --full`, on 2027-01-01 (`docs/DEMO.md`, section 8); no person has timed the walk. In a browser, approving an obsoletion or a skill version is not tested (R-123).
 - There is no screen to administer accounts.
 - `e2e/approvals.spec.ts` failed once locally on 2026-12-11 (the digest did not appear within 5 seconds) and was never
   explained. If it comes back, set `QMS_E2E_SERVER_LOG` and read that log first. [History][v]
@@ -249,7 +250,7 @@ No dates or delivery commitments have been made. Each task waits for the Admin's
 6. Screens still missing: registering a complaint without a mail proposal; writing or revising a message draft (R-152; needs
    an R entry of its own); reading a mail; plain accept and discard of a proposal (R-163); paging and search in the lists of records,
    complaints, drafts and scopes (R-122, R-152).
-7. The demo data has no documents, skill records, complaints, drafts, mailbox scopes or structure, so those screens are empty.
+7. The demo (`seed --full`, R-183 Proposed) has no skill records, role profiles or audit programme; those screens stay empty.
 8. Not built for structure and connections: withdrawing a proposal, and reminders by e-mail (R-158, R-160).
 
 ## Binding design decisions

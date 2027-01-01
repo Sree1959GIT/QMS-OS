@@ -1,12 +1,12 @@
 # QMS OS — Run the demo locally
 
-A walk-through of the MVP-1 admin web UI on the synthetic fixture, on your own machine. **Synthetic data only**:
-every person, department and project comes from `apps/api/qms_os/fixtures.py` (addresses under the reserved domain
-`fixture-org.example`). Never put real people, real evidence or a real organisation into a demo database.
+A guided walk through QMS OS on your own computer, in a demo filled with invented records. **Invented data only**: every
+person, department and project comes from `apps/api/qms_os/fixtures.py` (addresses under the reserved domain
+`fixture-org.example`), and every document, complaint and message from `apps/api/qms_demo/full.py` (R-183). Never put
+real people, real evidence or a real organisation into a demo database.
 
-Status (2026-10-22): accounts come from the demo-only command `python -m qms_os.auth demo-account` (R-81; section
-3). A browser walk-through in `demo` mode against such accounts passed locally (section 7); it is not part of CI.
-The earlier route through invitations is kept in Appendix A.
+Set-up (sections 1 to 4) comes first, most of it for five accounts. The guided walk (section 5) then takes about 20 minutes.
+Section 6 is a second walk, for workflows. What was checked is in section 8.
 
 ## 1. What you need
 
@@ -15,7 +15,8 @@ The earlier route through invitations is kept in Appendix A.
 - Node 24.13.1 and pnpm 10.34.6 for the UI build.
 - An authenticator app that accepts a TOTP set-up key or `otpauth://` link (SHA-1, 6 digits, 30 seconds).
 - A demo folder **outside any Git work tree**, for example `D:\QMS-OS-TEMP\demo` (the key command refuses a path
-  inside a work tree). It holds the database and the key; delete it when you are done.
+  inside a work tree). It holds the database, the key and the folder
+  `originals`, which you create empty; delete the demo folder when you are done.
 
 Settings (set them in the shell that runs the commands; never in a tracked file):
 
@@ -23,53 +24,69 @@ Settings (set them in the shell that runs the commands; never in a tracked file)
 QMS_MODE=demo
 QMS_DATABASE_URL=sqlite:///D:/QMS-OS-TEMP/demo/demo.db
 QMS_AUTH_KEY_FILE=D:\QMS-OS-TEMP\demo\demo.key
+QMS_EVIDENCE_DIR=D:\QMS-OS-TEMP\demo\originals
 ```
 
-## 2. Seed the database and make the key
+## 2. Fill the database and make the key
 
 From `apps\api`:
 
 ```
-python -m qms_os.seed                       # drops and recreates the demo database with the synthetic org
+python -m qms_os.seed --full                # drops and recreates the demo database, with the invented records
 python -m qms_os.auth generate-key --out D:\QMS-OS-TEMP\demo\demo.key
 ```
 
-The seed refuses to run unless `QMS_MODE` is `demo` or `test`, and supports SQLite only (a PostgreSQL schema comes
-only from Alembic migrations). `--demo` also drafts and approves a synthetic audit programme; the workflow screens do
-not need it.
+`--full` refuses, before it changes anything, unless `QMS_MODE` is `demo`, the database is SQLite, `QMS_EVIDENCE_DIR` names
+an existing empty folder outside every Git work tree, and neither `QMS_LIVE_MAILBOX_FILE` nor `QMS_LIVE_MAIL_PROVIDER` is
+set. It never empties a folder: to start again, name a new, empty one. It creates no account, permission, mailbox scope or
+connection. It makes:
 
-## 3. Accounts for the walk-through (`demo-account`, R-81)
+| Screen | Invented records |
+|---|---|
+| Structure | 8 positions, one of them vacant, with time limits; the Head of Engineering is deputy of the Managing Director for 90 days |
+| Documents | `DEMO-01` approved; `DEMO-02` waiting for approval |
+| Complaints | 1 `detected` (new), 2 `human_review` (waiting for approval), 3 `executed` (done, to be checked), 4 `closed`, 5 `proposed` |
+| CAPAs (corrective and preventive actions) | 1, raised from complaint 5, `proposed` |
+| Message drafts of the Head of Sales | 1 waiting for its author; 2 discarded |
 
-The test-only bootstrap exists only in `test` mode; demo mode does not have it. Demo accounts are made on the host
-with the demo-only operator command (Admin decision 2026-10-22, R-81), run from `apps\api` with the settings of
-section 1:
+Without `--full` the seed makes only the people, departments and projects, as before, and runs in `demo` or `test` mode;
+`--demo` adds an audit programme. The two options cannot be combined.
+
+## 3. Accounts (`demo-account`, R-81)
+
+Demo accounts are made on the host with a demo-only command, from `apps\api` with the settings of section 1:
 
 ```
 python -m qms_os.auth demo-account ma@fixture-org.example
+python -m qms_os.auth demo-account md@fixture-org.example
+python -m qms_os.auth demo-account mkt_head@fixture-org.example
 python -m qms_os.auth demo-account qa_head@fixture-org.example
+python -m qms_os.auth demo-account it_head@fixture-org.example
 python -m qms_os.auth grant-org-admin ma@fixture-org.example        # type the address again to confirm
+python -m qms_os.auth grant-account-admin it_head@fixture-org.example
 ```
 
-`demo-account` asks for a password twice (never from arguments or the environment), prints a set-up link and key to
-add to your authenticator app, asks for the current code, and prints ten recovery codes once. It refuses to run
-unless `QMS_MODE=demo` and the database is SQLite (in `operational` and `test` mode it refuses before asking for
-anything), and refuses an address outside `fixture-org.example`, a person not in the database or inactive, and
-anyone who already has an account. It grants no role or permission: the org admin permission comes only from
-`grant-org-admin`. Each account writes the audit event `auth.demo_account.created` (actor kind `operator`, channel
-`cli`), with no password, code or secret.
+| Job title in the demo | Signs in as | Person id | Extra permission |
+|---|---|---|---|
+| Quality Manager, and organisation admin | `ma@fixture-org.example` | 1 | organisation admin |
+| Managing Director | `md@fixture-org.example` | 2 | none |
+| Head of Quality Inspection, a trained auditor | `qa_head@fixture-org.example` | 3 | none |
+| IT Administrator | `it_head@fixture-org.example` | 5 | account admin |
+| Head of Sales | `mkt_head@fixture-org.example` | 7 | none |
 
-| Person (fixture) | Why |
-|---|---|
-| `ma@fixture-org.example` (quality representative, `MA`) | **org admin** (after `grant-org-admin`) and workflow author: the organisation screens, guidelines, proposals |
-| `qa_head@fixture-org.example` (head of Quality (fixture)) | a different **qualified approver** for guidelines owned by Quality (fixture) (R-56) |
+The screens show people mostly by their id. The IT Administrator can be neither organisation admin nor Quality Manager
+(R-40, R-159).
 
-No account admin is needed for the walk-through. The command bypasses the two-admin invitation (ADR 0003), which is
-why it exists for synthetic fixture people in demo mode only. One operator now holds both accounts and the system
-cannot tell (R-57): another reason this is a demo of synthetic people only.
+`demo-account` asks for a password twice (never from arguments or the environment), prints a set-up link and key for your
+authenticator app, asks for the current code, and prints ten recovery codes once. It refuses to run unless
+`QMS_MODE=demo` and the database is SQLite, and refuses an address outside `fixture-org.example`, a person not in the
+database or inactive, and anyone who already has an account. It grants no role or permission. Each account writes the audit
+event `auth.demo_account.created`, with no password, code or secret. The command bypasses the two-admin invitation
+(ADR 0003), which is why it exists for invented people in demo mode only. One operator now holds all five accounts and the
+system cannot tell (R-57).
 
-**Wait for a new code before the first sign-in.** The set-up used the authenticator code of the current 30-second
-step, and each step is accepted once; a sign-in in that same step is refused ("Error 401: the sign-in details were
-not accepted"). Wait until your authenticator shows the next code.
+**Each code works once.** After setting up an account, and between two sign-ins of the same person, wait for the next code.
+Otherwise the sign-in is refused ("Error 401: the sign-in details were not accepted").
 
 ## 4. Build and start the UI and API on one origin
 
@@ -77,23 +94,83 @@ From `apps\admin-web`: `pnpm install --frozen-lockfile`, then `pnpm run build` (
 From `apps\api`, with the settings of section 1:
 
 ```
-python -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8000
+python -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8010
 ```
 
-Open `http://127.0.0.1:8000/`. The API serves the built UI on the same origin (R-66); there is no other server. Keep
-it on `127.0.0.1`. The step-up window is the standard 5 minutes (the browser tests' 35 seconds apply only to
-`tests/e2e_server.py`).
+Open `http://127.0.0.1:8010/`. The API serves the built UI on the same origin (R-66); there is no other server. Keep it on
+`127.0.0.1`. When your last code is older than 5 minutes, an action asks for a new one.
 
-## 5. Walk through the screens
+## 5. The guided walk (about 20 minutes)
 
-Sign in at `http://127.0.0.1:8000/` with e-mail, password and the current code.
+Use one browser profile or private window per person, so that nobody has to sign in twice. Without that, sign out and in
+again at steps 8, 13, 14, 16, 17 and 18.
+
+**The Quality Manager** signs in (`ma`).
+
+1. *Structure* menu, **Structure**. The Managing Director is at the top, with a deputy. The Warehouse Supervisor is vacant.
+2. *Records*, **Documents**, **Open** `DEMO-02`. Revision 1 is "draft (submitted)". Press **Approve this digest**: it is now
+   approved, and takes effect on 2027-02-01. The Head of Engineering wrote it, so they could not approve it.
+3. *Complaints and messages*, **Complaints**. Five complaints in five states. **Open** complaint 1. Under "Triage complaint 1"
+   enter owner `7` (Head of Sales) and press **Confirm this digest**: the status is `triaged`.
+4. **Open** complaint 2. Under "Approve complaint 2" press **Confirm this digest**: the status is `approved`.
+5. **Open** complaint 3. Under "Verify independently complaint 3" write a note and press **Confirm this digest**. It is
+   refused: "Refused by the server (self, 403)". The Quality Manager approved this action, so somebody else must check it.
+6. **CAPAs**: one, raised from complaint 5. **Message drafts**: "No message draft of yours." Nobody sees another person's
+   drafts, not even the Quality Manager.
+7. As organisation admin: *Organisation*, **Mailbox scopes**. Owner "Fixture Sales Head", covers "the whole mailbox",
+   **Grant mailbox scope**. The state is `awaiting_owner`: nothing can be read yet.
+
+**The Head of Sales** signs in (`mkt_head`).
+
+8. **Message drafts**. Draft 2 is discarded. **Open** draft 1, read it, and press **Approve this digest**. The outbox shows
+   "pending". Nothing leaves the computer: the sender is simulated.
+9. **My mailbox scopes**, **Opt in**. The state is `active`.
+10. **Open proposals**, then **Sync now**. "Sync finished. Stored: 9; …" These are invented mails; no mailbox is connected.
+    The table shows what fixed rules found in them, each with a short quote.
+11. In the row of kind `complaint` press **Write a complaint**, write a summary and a detail in your own words, and press
+    **Register complaint**. It becomes complaint 6.
+12. **Complaints**, **Open** complaint 6. Under "Draft a reply to complaint 6" choose the mail, enter
+    `buyer.a@customer-a.example`, a subject and a body, and press **Save as message draft**. It waits under
+    **Message drafts** as draft 3.
+
+**The Head of Quality Inspection** signs in (`qa_head`).
+
+13. **Complaints**. Only complaint 3 is listed: it waits for an independent check, and this person is a trained auditor.
+    **Open** it, write a note under "Verify independently complaint 3" and press **Confirm this digest**.
+
+**The IT Administrator** signs in (`it_head`).
+
+14. *Technical connections*, **Connectors**, kind "Mailbox". Provider `sim-mail`, mailbox `intake@fixture-org.example`, host
+    `mail.fixture-org.example`, name of the secret `test-mail-secret`. Press **Propose**.
+15. Version 1 is "waiting for approval", with its route and time limit. There is no button to approve it.
+
+**The Managing Director** signs in (`md`).
+
+16. *Technical connections*, **Waiting for me**. Read the configuration and press **Approve**.
+
+**The IT Administrator** again.
+
+17. **Connectors**, **Refresh**, **Put into use**. The version is "approved and in use". It is a test connection: nothing
+    outside this computer is reached.
+
+**The Quality Manager** again.
+
+18. **Complaints**, **Refresh**, **Open** complaint 3. Under "Close complaint 3" press **Confirm this digest**: the status is
+    `closed`. Four people took part: one registered it, one acted, one approved and closed, one checked.
+19. Complaint 6 from the mail is in the list and waits for triage.
+
+To repeat the walk, stop the server, and do sections 2 and 3 again with a new, empty folder for the originals.
+
+## 6. The workflow walk
+
+It needs only the accounts of the Quality Manager (`ma`) and the Head of Quality Inspection (`qa_head`).
 
 As `ma` (org admin and author):
 
 - *Organisation* menu (shown with the org-admin hint): **Departments** and **People** (create, change, deactivate,
-  reactivate; your own record is refused). The demo data has no organisation structure, so nobody can be made Quality
-  Manager, top management or head of a department here, and both screens say why (R-159). For the same
-  reason no technical connection can be proposed in the demo (R-160). **Role grants**, **Projects**, **Access preview** (per person and per
+  reactivate; your own record is refused). Because there is a structure, a
+  new Quality Manager, top management or head of a department is proposed here and approved by the Managing Director under
+  *Structure changes* (R-159). **Role grants**, **Projects**, **Access preview** (per person and per
   agent), **Agents** (enrol, view, revoke; zero by default), **Workflow grants** (with each guideline's
   classification). A change asks for a step-up when the last one is older than 5 minutes.
 - *Workflow* menu: **Guidelines**: create a guideline owned by Quality (fixture) and a template in it.
@@ -107,80 +184,43 @@ Sign out, sign in as `qa_head`: **Approval inbox**, open the same version (diges
 validator result) and approve the shown digest with an effective date (step-up when asked). The version becomes
 `baselined`; it can no longer be edited.
 
-## 6. What the demo can and cannot show
+## 7. What the demo can and cannot show
 
-Can show: sign-in and sign-out, step-up, every organisation screen (departments, people, role grants, projects, the
-access preview with agents and the workflow kind, agents, workflow grants and classification), guidelines and
-templates, the proposal form with questions, answers and validator findings, the refusal of an incomplete
-submission, the approval inbox with the digest and diff, the refusal of self-approval, and baselining by a second
-qualified approver.
+Can show: everything in sections 5 and 6, among it the refusal of approving or checking one's own work.
 
-Cannot show (MVP-1):
+Cannot show:
 
-- **Account administration in the UI:** there is no screen for invitations, one-time-link set-up or resets; the real
-  invitation route is in Appendix A (CLI and HTTP calls).
-- **PostgreSQL:** the seed supports SQLite only, so the demo runs on SQLite.
-- **Evidence:** no evidence screen; the interim store needs `QMS_EVIDENCE_DIR` and
-  `python -m qms_os.evidence put ... --synthetic` (R-50 to R-54), not part of this guide.
-- **Agents** are records only (no runtime); **case start and case migration** have no screen (API only).
-- Anything real: real people, real evidence, live connectors or models.
+- **Real mail or sending.** The mails come from a simulated provider, and no message leaves.
+- **Registering a complaint without a mail, and writing a message draft that answers no complaint:** no screen yet (P1-5).
+  The seed therefore made those records itself.
+- **The text of a document.** The screen shows its data and checksum only.
+- **Skill versions and role profiles:** the screens are there and empty.
+- **The audit module** (programme, findings, corrective actions, risks) and **management review:** no screen.
+- **Account administration:** no screen. The invitation route is in Appendix A.
+- **Deputies at work, and time limits running out:** both are saved, but the walk does not wait for days.
+- **Agents** are records only; starting a case has no screen. **PostgreSQL:** the seed supports SQLite only.
+- The audit trail shows the records of `--full` as made by these people through the channel `cli`. One command made them.
+- Anything real: real people, real evidence, live connections or models.
 
-## 7. What was checked (2026-10-22)
+## 8. What was checked (2027-01-01)
 
-**Browser walk-through in `demo` mode** (local only, not in CI): `apps/admin-web/e2e-demo/walkthrough.spec.ts` with
-its own config `apps/admin-web/playwright.demo.config.ts` (Chromium 153, Playwright 1.63.0; it reuses `e2e/totp.ts`,
-`e2e/csp.ts` and the Guidelines helper in `e2e/workflow.ts`). CI's `pnpm run e2e` uses the default config, whose
-test folder is `e2e`, so it does not run this test. A scratch orchestrator outside the repository
-(`D:\QMS-OS-TEMP\scratch\s11\demo_walkthrough.py`; it prints exit codes and the commands' own non-secret lines, never
-a password, secret, code or recovery code) did, in a new folder outside the work tree:
+Checked by Claude Code on Windows 11, by program and not by a person, with one synthetic database in a folder outside the
+repository that was removed afterwards:
 
-1. `python -m qms_os.seed` and `python -m qms_os.auth generate-key`: exit 0;
-2. `demo-account ma@fixture-org.example` with `QMS_MODE=test`: exit 1, "Refused: demo accounts exist only in demo
-   mode (QMS_MODE is test)";
-3. `demo-account` for `ma` and `qa_head` in demo mode: exit 0 each, "Demo account created for ... (no role or
-   permission granted)"; `demo-account` for `ma` again: exit 1, "Refused: ma@fixture-org.example already has an
-   account";
-4. `grant-org-admin ma@fixture-org.example`: exit 0;
-5. waited for the next 30-second TOTP step; started the server with the `uvicorn` command of section 4 (port 8792);
-   `/api/v1/health` 200; the test-only bootstrap path 405 (absent: the UI's static mount answers POST with 405);
-6. `pnpm exec playwright test --config playwright.demo.config.ts`, with the two accounts in the environment;
-7. removed the folder (database and key).
+- The commands of sections 2 and 3, each once, on a fresh folder. `--full` was refused with a live mail setting present, and
+  refused again on the filled folder.
+- The server of section 4 on port 8010. The test-only bootstrap does not exist there.
+- **The browser walks:** `apps/admin-web/e2e-demo/walkthrough.spec.ts` in Chromium, both tests passed: every step of section 5
+  with five accounts, and section 6. No content security policy violation, and nothing in browser storage. The workflow
+  walk ran first, in the same database.
+- `apps/api/tests/test_demo_full.py`: each refusal with database and folder unchanged, the seed without `--full`, who sees
+  which records, and that nobody approved their own proposal. This runs in CI; the browser walks do not.
 
-The test signs in as `ma` (the *Organisation* menu shows), creates a department, a guideline of Quality (fixture)
-and a template on the Guidelines screen, makes a proposal, answers its questions and drafts a version; the validator
-shows `open_question` and **Submit for approval** gets "Error 422: the workflow is incomplete: ..."; the graph is
-fixed and the submission accepted (status `proposed`, a 64-hex digest); `ma`'s own approval gets "Error 403: Not
-available."; `ma` signs out; `qa_head` signs in in a separate browser context (no *Organisation* menu), opens the
-version in the approval inbox, sees the same digest and "The validator reports no errors.", approves, and the screen
-shows "Version 1 baselined" with that digest. No web storage is written and no CSP violation is reported on either
-page. Printed by the last of three passing runs:
+Not checked: the time a person needs (20 minutes is an estimate), other browsers, and PostgreSQL.
 
-```
-demo walk-through: department demo4662, version 1 baselined, digest 36d33ec20fb1a4f7708d30968163cb803a4e754e37828571d45d7913b2c02c77
-  ✓  1 [chromium] › e2e-demo\walkthrough.spec.ts:41:1 › demo walk-through: department, guideline, template, proposal, draft, validator refusal, fix, submit, baseline by a second approver (14.4s)
-
-  1 passed (18.8s)
-```
-
-Before the wait in step 5 was added, five of eight runs failed and three passed. Four failures stopped at a sign-in
-(line 24 of the test); the one page snapshot read showed `ma`'s first sign-in refused with "Error 401: the sign-in
-details were not accepted", which is what happens when a sign-in falls in the TOTP step the set-up used (each step
-is accepted once, section 3). The fifth failure's detail was lost (the orchestrator could not print it). With the
-wait, three of three runs passed. The digest is the same in every run, as
-expected: the same fixture, graph and ids give the same canonical JSON (R-59).
-
-**Not checked:**
-
-- The command in a real terminal: the orchestrator answered its prompts through pipes. On the expectation (not
-  verified) that `getpass` on Windows reads the console rather than a pipe, the child process replaced `sys.stdin`
-  with a wrapper of the same pipe so that `getpass` would take its fallback of reading standard input; the runs show
-  the password was accepted that way. Everything else was the real entry point (`main`, its
-  guard, its key and database loading). The stubbed-input tests are `apps/api/tests/test_demo_account_cli.py`.
-- Whether a step-up dialog appeared during the walk-through: the test confirms one if it does; with the 5-minute
-  window after a fresh sign-in none is expected. The dialog itself is covered by the `test`-mode browser tests.
-- People, Role grants, Projects, Access preview, Agents and Workflow grants in `demo` mode (of the organisation
-  screens only Departments is in the walk-through; all are covered by the `test`-mode browser tests); browsers other
-  than Chromium; another machine.
+To run the browser walks: build the UI, start a fresh demo with the five accounts, then run
+`pnpm exec playwright test --config playwright.demo.config.ts` from `apps\admin-web` with `QMS_DEMO_ACCOUNTS` set for that run
+only. Its form is at the top of the test. Never write it to a file.
 
 ## Appendix A. Accounts through invitations (the earlier route)
 
@@ -263,3 +303,63 @@ printed status codes only, never a password, secret, token, code or recovery cod
   the cookie in a `Cookie` header. Chromium does send it to `127.0.0.1` (C-156).
 - In one earlier run one `setup/confirm` answered 422 once; it was not seen in the next two runs and its cause was
   not found.
+
+## Appendix B. What was checked on 2026-10-22
+
+Kept as it was written. Its section numbers are those of this guide at that date; the demo then had no invented records, and
+the test now has the changes named in section 8.
+
+**Browser walk-through in `demo` mode** (local only, not in CI): `apps/admin-web/e2e-demo/walkthrough.spec.ts` with
+its own config `apps/admin-web/playwright.demo.config.ts` (Chromium 153, Playwright 1.63.0; it reuses `e2e/totp.ts`,
+`e2e/csp.ts` and the Guidelines helper in `e2e/workflow.ts`). CI's `pnpm run e2e` uses the default config, whose
+test folder is `e2e`, so it does not run this test. A scratch orchestrator outside the repository
+(`D:\QMS-OS-TEMP\scratch\s11\demo_walkthrough.py`; it prints exit codes and the commands' own non-secret lines, never
+a password, secret, code or recovery code) did, in a new folder outside the work tree:
+
+1. `python -m qms_os.seed` and `python -m qms_os.auth generate-key`: exit 0;
+2. `demo-account ma@fixture-org.example` with `QMS_MODE=test`: exit 1, "Refused: demo accounts exist only in demo
+   mode (QMS_MODE is test)";
+3. `demo-account` for `ma` and `qa_head` in demo mode: exit 0 each, "Demo account created for ... (no role or
+   permission granted)"; `demo-account` for `ma` again: exit 1, "Refused: ma@fixture-org.example already has an
+   account";
+4. `grant-org-admin ma@fixture-org.example`: exit 0;
+5. waited for the next 30-second TOTP step; started the server with the `uvicorn` command of section 4 (port 8792);
+   `/api/v1/health` 200; the test-only bootstrap path 405 (absent: the UI's static mount answers POST with 405);
+6. `pnpm exec playwright test --config playwright.demo.config.ts`, with the two accounts in the environment;
+7. removed the folder (database and key).
+
+The test signs in as `ma` (the *Organisation* menu shows), creates a department, a guideline of Quality (fixture)
+and a template on the Guidelines screen, makes a proposal, answers its questions and drafts a version; the validator
+shows `open_question` and **Submit for approval** gets "Error 422: the workflow is incomplete: ..."; the graph is
+fixed and the submission accepted (status `proposed`, a 64-hex digest); `ma`'s own approval gets "Error 403: Not
+available."; `ma` signs out; `qa_head` signs in in a separate browser context (no *Organisation* menu), opens the
+version in the approval inbox, sees the same digest and "The validator reports no errors.", approves, and the screen
+shows "Version 1 baselined" with that digest. No web storage is written and no CSP violation is reported on either
+page. Printed by the last of three passing runs:
+
+```
+demo walk-through: department demo4662, version 1 baselined, digest 36d33ec20fb1a4f7708d30968163cb803a4e754e37828571d45d7913b2c02c77
+  ✓  1 [chromium] › e2e-demo\walkthrough.spec.ts:41:1 › demo walk-through: department, guideline, template, proposal, draft, validator refusal, fix, submit, baseline by a second approver (14.4s)
+
+  1 passed (18.8s)
+```
+
+Before the wait in step 5 was added, five of eight runs failed and three passed. Four failures stopped at a sign-in
+(line 24 of the test); the one page snapshot read showed `ma`'s first sign-in refused with "Error 401: the sign-in
+details were not accepted", which is what happens when a sign-in falls in the TOTP step the set-up used (each step
+is accepted once, section 3). The fifth failure's detail was lost (the orchestrator could not print it). With the
+wait, three of three runs passed. The digest is the same in every run, as
+expected: the same fixture, graph and ids give the same canonical JSON (R-59).
+
+**Not checked:**
+
+- The command in a real terminal: the orchestrator answered its prompts through pipes. On the expectation (not
+  verified) that `getpass` on Windows reads the console rather than a pipe, the child process replaced `sys.stdin`
+  with a wrapper of the same pipe so that `getpass` would take its fallback of reading standard input; the runs show
+  the password was accepted that way. Everything else was the real entry point (`main`, its
+  guard, its key and database loading). The stubbed-input tests are `apps/api/tests/test_demo_account_cli.py`.
+- Whether a step-up dialog appeared during the walk-through: the test confirms one if it does; with the 5-minute
+  window after a fresh sign-in none is expected. The dialog itself is covered by the `test`-mode browser tests.
+- People, Role grants, Projects, Access preview, Agents and Workflow grants in `demo` mode (of the organisation
+  screens only Departments is in the walk-through; all are covered by the `test`-mode browser tests); browsers other
+  than Chromium; another machine.
