@@ -12,7 +12,7 @@
 
 ## Current baseline
 
-A synthetic-data backend prototype on `main` at `c47f710` (pull request #111): MVP-0 to MVP-4 are declared met, slice 14c is
+A synthetic-data backend prototype on `main` at `422197a` (pull request #112): MVP-0 to MVP-4 are declared met, slice 14c is
 built and its live test is owed, and nothing is connected to a live service.
 
 ## MVP-0
@@ -58,7 +58,7 @@ no unverified feature claim.
    required status checks, with the up-to-date rule on (R-13, Admin, 2026-10-07). No formatter is enforced (Admin
    decision, 2026-10-07).
 
-### Remaining before the MVP-0 exit (as of `c47f710`)
+### Remaining before the MVP-0 exit (as of `422197a`)
 
 The exit is read as written in the specification (R-28): one safe fixture startup and no unverified feature claim.
 No slices remain for the exit: MVP-0 is declared met (R-29). Slice 6 (the review) is done (pull request #35,
@@ -363,10 +363,10 @@ and `simulated`), ordered by the Admin on 2026-12-31, are merged as `b673236`. O
 with many mails, a pace in the Gmail adapter and a first sync that can be continued stay open until after the live test. The filter "still to be
 decided" (R-172, choice 1) becomes a small slice after the live test.
 
-## Demo with invented data (R-183 Proposed)
+## Demo with invented data (R-183, Accepted 2027-01-01)
 
 Ordered by the Admin on 2027-01-01: `python -m qms_os.seed --full` fills the local demo, and `docs/DEMO.md` guides through it
-by job title. Mode `simulated`; no slice of Production-1.
+by job title. Mode `simulated`; no slice of Production-1. Merged as `422197a`.
 
 ## Production-1 plan (ADR 0013, Accepted 2027-01-01; no slice started)
 

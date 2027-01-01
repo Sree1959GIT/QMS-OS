@@ -14,10 +14,9 @@ merges) is now in [history/HANDOFF-until-2027-01.md][h], under the same headings
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `c47f710` (pull request #111, merged 2027-01-01 08:46:34 UTC: the plan for Production-1).
-  Its CI run 53107286210 passed all ten checks; `main` run 53115046809 is `success`.
-- Work in progress: branch `feat/demo-data`: the demo filled with invented data, and a guided walk (Admin, 2027-01-01;
-  R-183 Proposed). Built and tested locally; not merged.
+- Baseline recorded here: `main` at `422197a` (pull request #112, merged 2027-01-01 10:45:36 UTC: the demo filled with invented
+  data, and a guided walk; R-183). Its CI run 53118515870 passed all ten checks; `main` run 53127492303 is `success`.
+- Work in progress: branch `feat/audit-trail-fixed`: slice P1-1, the audit trail fixed in the database (Admin, 2027-01-01).
 - Stage: MVP-0 to MVP-4 declared met (R-29, R-82, R-103, R-124, R-162), each with accepted gaps named in its exit record.
   Slices 14a, 14b and 14c are built. Slice 15 (WeKnora) is deferred and slice 16 (Hindsight) is not started; neither is claimed.
 - **No slice starts before the Admin says so.**
@@ -250,7 +249,7 @@ No dates or delivery commitments have been made. Each task waits for the Admin's
 6. Screens still missing: registering a complaint without a mail proposal; writing or revising a message draft (R-152; needs
    an R entry of its own); reading a mail; plain accept and discard of a proposal (R-163); paging and search in the lists of records,
    complaints, drafts and scopes (R-122, R-152).
-7. The demo (`seed --full`, R-183 Proposed) has no skill records, role profiles or audit programme; those screens stay empty.
+7. The demo (`seed --full`, R-183) has no skill records, role profiles or audit programme; those screens stay empty.
 8. Not built for structure and connections: withdrawing a proposal, and reminders by e-mail (R-158, R-160).
 
 ## Binding design decisions

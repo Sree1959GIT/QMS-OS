@@ -10,35 +10,52 @@ Section 6 is a second walk, for workflows. What was checked is in section 8.
 
 ## 1. What you need
 
-- The project virtual environment (`scripts\setup-venv.bat`; Python 3.12) and the commands run from `apps\api` with
-  `.venv\Scripts\python.exe` (shown as `python` below).
+- The project in `D:\QMS-OS`, with its virtual environment (`scripts\setup-venv.bat`; Python 3.12). If yours is elsewhere,
+  change that part of every line.
 - Node 24.13.1 and pnpm 10.34.6 for the UI build.
 - An authenticator app that accepts a TOTP set-up key or `otpauth://` link (SHA-1, 6 digits, 30 seconds).
-- A demo folder **outside any Git work tree**, for example `D:\QMS-OS-TEMP\demo` (the key command refuses a path
-  inside a work tree). It holds the database, the key and the folder
-  `originals`, which you create empty; delete the demo folder when you are done.
 
-Settings (set them in the shell that runs the commands; never in a tracked file):
+**Use the Command Prompt (cmd), not PowerShell:** press the Windows key, type `cmd`, press Enter. Copy the lines below one
+at a time, in order, and keep the same window open. In a new window, first copy the line `set DEMO=demo1` and the block
+"The settings" again.
+
+The demo folder. It lies **outside any Git work tree** (the key command refuses a path inside one) and will hold the
+database, the key and the folder `originals`, which stays empty for now:
 
 ```
-QMS_MODE=demo
-QMS_DATABASE_URL=sqlite:///D:/QMS-OS-TEMP/demo/demo.db
-QMS_AUTH_KEY_FILE=D:\QMS-OS-TEMP\demo\demo.key
-QMS_EVIDENCE_DIR=D:\QMS-OS-TEMP\demo\originals
+set DEMO=demo1
+mkdir D:\QMS-OS-TEMP\%DEMO%
+mkdir D:\QMS-OS-TEMP\%DEMO%\originals
+```
+
+If `mkdir` says that the folder already exists, take another name in the first line, for example `demo2`.
+
+The settings. They live in this window only; never write them to a tracked file. The last two lines clear the settings of the
+live mailbox:
+
+```
+set QMS_MODE=demo
+set QMS_DATABASE_URL=sqlite:///D:/QMS-OS-TEMP/%DEMO%/demo.db
+set QMS_AUTH_KEY_FILE=D:\QMS-OS-TEMP\%DEMO%\demo.key
+set QMS_EVIDENCE_DIR=D:\QMS-OS-TEMP\%DEMO%\originals
+set QMS_LIVE_MAILBOX_FILE=
+set QMS_LIVE_MAIL_PROVIDER=
 ```
 
 ## 2. Fill the database and make the key
 
-From `apps\api`:
+The second line drops and makes again the demo database, with the invented records:
 
 ```
-python -m qms_os.seed --full                # drops and recreates the demo database, with the invented records
-python -m qms_os.auth generate-key --out D:\QMS-OS-TEMP\demo\demo.key
+cd /d D:\QMS-OS\apps\api
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.seed --full
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth generate-key --out D:\QMS-OS-TEMP\%DEMO%\demo.key
 ```
 
 `--full` refuses, before it changes anything, unless `QMS_MODE` is `demo`, the database is SQLite, `QMS_EVIDENCE_DIR` names
 an existing empty folder outside every Git work tree, and neither `QMS_LIVE_MAILBOX_FILE` nor `QMS_LIVE_MAIL_PROVIDER` is
-set. It never empties a folder: to start again, name a new, empty one. It creates no account, permission, mailbox scope or
+set. It never empties a folder, and `generate-key` refuses an existing key file: to start again, use a new demo folder
+(end of section 5). It creates no account, permission, mailbox scope or
 connection. It makes:
 
 | Screen | Invented records |
@@ -54,16 +71,18 @@ Without `--full` the seed makes only the people, departments and projects, as be
 
 ## 3. Accounts (`demo-account`, R-81)
 
-Demo accounts are made on the host with a demo-only command, from `apps\api` with the settings of section 1:
+Demo accounts are made on the host with a demo-only command, in the same window. The last two lines ask you to type the
+address again to confirm:
 
 ```
-python -m qms_os.auth demo-account ma@fixture-org.example
-python -m qms_os.auth demo-account md@fixture-org.example
-python -m qms_os.auth demo-account mkt_head@fixture-org.example
-python -m qms_os.auth demo-account qa_head@fixture-org.example
-python -m qms_os.auth demo-account it_head@fixture-org.example
-python -m qms_os.auth grant-org-admin ma@fixture-org.example        # type the address again to confirm
-python -m qms_os.auth grant-account-admin it_head@fixture-org.example
+cd /d D:\QMS-OS\apps\api
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth demo-account ma@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth demo-account md@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth demo-account mkt_head@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth demo-account qa_head@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth demo-account it_head@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth grant-org-admin ma@fixture-org.example
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth grant-account-admin it_head@fixture-org.example
 ```
 
 | Job title in the demo | Signs in as | Person id | Extra permission |
@@ -90,11 +109,19 @@ Otherwise the sign-in is refused ("Error 401: the sign-in details were not accep
 
 ## 4. Build and start the UI and API on one origin
 
-From `apps\admin-web`: `pnpm install --frozen-lockfile`, then `pnpm run build` (writes `apps\admin-web\dist`).
-From `apps\api`, with the settings of section 1:
+Build the UI (it goes to `apps\admin-web\dist`):
 
 ```
-python -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8010
+cd /d D:\QMS-OS\apps\admin-web
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+Start the server, in the same window. It keeps running there; to stop it, press Ctrl+C:
+
+```
+cd /d D:\QMS-OS\apps\api
+D:\QMS-OS\.venv\Scripts\python.exe -m uvicorn qms_os.main:create_app --factory --host 127.0.0.1 --port 8010
 ```
 
 Open `http://127.0.0.1:8010/`. The API serves the built UI on the same origin (R-66); there is no other server. Keep it on
@@ -159,7 +186,10 @@ again at steps 8, 13, 14, 16, 17 and 18.
     `closed`. Four people took part: one registered it, one acted, one approved and closed, one checked.
 19. Complaint 6 from the mail is in the list and waits for triage.
 
-To repeat the walk, stop the server, and do sections 2 and 3 again with a new, empty folder for the originals.
+**To repeat the walk**, stop the server (Ctrl+C) and use a **new demo folder**: the seed refuses a filled folder `originals`, and
+`generate-key` refuses an existing key file. Do sections 1 to 4 again with another name in the first line, for example
+`set DEMO=demo2`. The UI needs no second build. The accounts are new: delete the old entries in your authenticator app.
+When you are done, delete the demo folders.
 
 ## 6. The workflow walk
 
@@ -216,11 +246,19 @@ repository that was removed afterwards:
 - `apps/api/tests/test_demo_full.py`: each refusal with database and folder unchanged, the seed without `--full`, who sees
   which records, and that nobody approved their own proposal. This runs in CI; the browser walks do not.
 
+- Later the same day, with the commands written out in full: every line of sections 1 to 4 and of Appendix A was typed once, by
+  program, into a Command Prompt window. Each ended without an error, and the server answered. Only the lines for the browser
+  walks below were not run again.
+
 Not checked: the time a person needs (20 minutes is an estimate), other browsers, and PostgreSQL.
 
-To run the browser walks: build the UI, start a fresh demo with the five accounts, then run
-`pnpm exec playwright test --config playwright.demo.config.ts` from `apps\admin-web` with `QMS_DEMO_ACCOUNTS` set for that run
-only. Its form is at the top of the test. Never write it to a file.
+To run the browser walks (for developers): build the UI, start a fresh demo with the five accounts, set `QMS_DEMO_ACCOUNTS`
+for that run only (its form is at the top of the test; never write it to a file), then:
+
+```
+cd /d D:\QMS-OS\apps\admin-web
+pnpm exec playwright test --config playwright.demo.config.ts
+```
 
 ## Appendix A. Accounts through invitations (the earlier route)
 
@@ -231,7 +269,8 @@ first account admin.
 ### A.1 The first account (account admin)
 
 ```
-python -m qms_os.auth bootstrap-admin --email viewer@fixture-org.example --name "Fixture Viewer"
+cd /d D:\QMS-OS\apps\api
+D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth bootstrap-admin --email viewer@fixture-org.example --name "Fixture Viewer"
 ```
 
 It runs only while no active account admin exists. It asks for a password twice (never from arguments), prints a
@@ -269,13 +308,13 @@ Steps (each HTTP call below was checked on 2026-10-22 by a scratch script; see A
 3. Set up `md` (no sign-in): `POST /api/v1/auth/setup` with `{"token", "verification_code", "password"}` returns
    the person's authenticator `secret` and `otpauth_uri` (add it to the authenticator app), then
    `POST /api/v1/auth/setup/confirm` with `{"token", "code"}` returns ten recovery codes.
-4. Make `md` the second account admin on the host: `python -m qms_os.auth grant-account-admin md@fixture-org.example`
+4. Make `md` the second account admin on the host: `D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth grant-account-admin md@fixture-org.example`
    (type the address again to confirm).
 5. Invite `ma` and `qa_head` with two admins: the account admin requests (`POST .../invite`; the response holds the
    `verification_code` only), `md` signs in, steps up and approves
    (`POST /api/v1/admin/account-actions/{id}/approve`; the response holds the `link_token` only,
    `split_knowledge` `true`). Set each person up as in step 3 with that link token and verification code.
-6. Make `ma` the org admin on the host: `python -m qms_os.auth grant-org-admin ma@fixture-org.example`.
+6. Make `ma` the org admin on the host: `D:\QMS-OS\.venv\Scripts\python.exe -m qms_os.auth grant-org-admin ma@fixture-org.example`.
 
 Keep the passwords, keys and recovery codes only for the life of the demo; they protect synthetic accounts in a
 throw-away database. Note that **one operator now holds four accounts**: the system cannot tell (R-57), which is one
