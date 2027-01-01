@@ -99,7 +99,7 @@ def _in_a_work_tree(p: Place, tmp: Path) -> None:
 
 @pytest.mark.parametrize("change, expected", [
     (lambda p, tmp: p.patch.setenv("QMS_MODE", "test"), "demo mode only"),
-    (lambda p, tmp: p.patch.setenv("QMS_MODE", "operational"), "policy"),
+    (lambda p, tmp: p.patch.setenv("QMS_MODE", "operational"), "set QMS_MODE=demo"),
     (lambda p, tmp: p.patch.setenv("QMS_DATABASE_URL", "postgresql+psycopg://u@127.0.0.1:1/demo"), "SQLite"),
     (lambda p, tmp: p.patch.delenv("QMS_EVIDENCE_DIR"), "set QMS_EVIDENCE_DIR"),
     (lambda p, tmp: p.patch.setenv("QMS_EVIDENCE_DIR", " "), "set QMS_EVIDENCE_DIR"),
