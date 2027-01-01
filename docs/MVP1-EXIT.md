@@ -94,7 +94,7 @@ Chromium only; loopback only; PostgreSQL is not used. **Demo mode** (added after
 walk-through, `apps/admin-web/e2e-demo/walkthrough.spec.ts`, against a demo-mode server whose accounts were made by
 the `demo-account` command (R-81), passed: department, guideline and template, proposal and draft, submission refused
 by the validator (422), fix, submission, self-approval refused (403), baseline of the shown digest by a second
-approver. It is not run in CI; details and limits in `docs/DEMO.md`, section 7.
+approver. It is not run in CI; details and limits in `docs/DEMO.md`, Appendix B.
 
 ### PostgreSQL run
 

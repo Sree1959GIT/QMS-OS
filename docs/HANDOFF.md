@@ -14,10 +14,10 @@ merges) is now in [history/HANDOFF-until-2027-01.md][h], under the same headings
 
 - Repository: this repository (`QMS-OS`); confirm the remote with `git remote -v`.
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
-- Baseline recorded here: `main` at `76ff54a` (pull request #110, merged 2027-01-01 07:04:30 UTC: this file made short again).
-  Its CI run 53090308559 passed all ten checks; `main` run 53104452015 is `success`.
-- Work in progress: branch `docs/production1-plan`: the plan for Production-1 (ADR 0013, Proposed; Admin, 2027-01-01).
-  Documents only.
+- Baseline recorded here: `main` at `c47f710` (pull request #111, merged 2027-01-01 08:46:34 UTC: the plan for Production-1).
+  Its CI run 53107286210 passed all ten checks; `main` run 53115046809 is `success`.
+- Work in progress: branch `feat/demo-data`: the demo filled with invented data, and a guided walk (Admin, 2027-01-01;
+  R-183 Proposed). Built and tested locally; not merged.
 - Stage: MVP-0 to MVP-4 declared met (R-29, R-82, R-103, R-124, R-162), each with accepted gaps named in its exit record.
   Slices 14a, 14b and 14c are built. Slice 15 (WeKnora) is deferred and slice 16 (Hindsight) is not started; neither is claimed.
 - **No slice starts before the Admin says so.**
@@ -145,8 +145,8 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - The fixed rules for numbers, clarification, routing and mail read English only (R-91, R-116, R-144, R-145).
 
 **Screens and tests**
-- Browser tests run in Chromium on SQLite only; no other browser, and not against PostgreSQL. The demo was walked through once,
-  locally (2026-10-22, `docs/DEMO.md`). In a browser, approving an obsoletion or a skill version is not tested (R-123).
+- Browser tests run in Chromium on SQLite only; no other browser, and not against PostgreSQL. The demo was walked through
+  locally on 2026-10-22 and, filled by `seed --full`, on 2027-01-01 (`docs/DEMO.md`, section 8); no person has timed the walk. In a browser, approving an obsoletion or a skill version is not tested (R-123).
 - There is no screen to administer accounts.
 - `e2e/approvals.spec.ts` failed once locally on 2026-12-11 (the digest did not appear within 5 seconds) and was never
   explained. If it comes back, set `QMS_E2E_SERVER_LOG` and read that log first. [History][v]
@@ -177,9 +177,6 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 
 ## Open decisions
 
-**For Production-1:** R-173 to R-182 (Proposed), the ones that open the most slices first. Among them are the trained auditor
-(R-177), D-12 (R-178), D-15 (R-179), D-16 (R-180) and the store for originals (R-182).
-
 **For the live mailbox test**
 - **Who owns the mailbox** is open; the name does not go into the repository. The other roles are decided (points 3 and 8 of
   `docs/SLICE-14C-DECISIONS.md`).
@@ -205,7 +202,7 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 
 **Before real people, documents, mails or complaints**
 - Named owners for candidate values and approver roles (R-4), and who may close complaints and CAPAs (R-135, R-146).
-- The product for storing originals (R-15, R-34) and approved data classes (R-24).
+- The folder for originals with one backup copy on another device (R-182; P1-2, P1-23), and approved data classes (R-24).
 - At least two account admins (ADR 0003); no shared or non-local deployment before then. What else a shared deployment needs is in
   the last sections of `docs/MVP1-EXIT.md`.
 - Memory: look again at the exclusion rules (they match words and patterns only) and at `MA` as reviewer of shared lessons (R-148).
@@ -215,8 +212,6 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - A real role pack needs real procedures and named process owners (R-150).
 
 **To decide later**
-- Whether marking a person as a trained auditor needs an approval. Today one organisation admin can do it alone, and that person may
-  then verify complaints and CAPAs (`apps/api/qms_os/complaints/service.py:125`; Admin, 2026-12-24).
 - Whether CAPAs and the audit module's `corrective_actions` are joined (R-146), and whether the router is connected to a channel
   (R-145).
 - Append-only in the database, approval bound to the exact content, a lookup of leaked passwords, and which build of psycopg
@@ -226,7 +221,9 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - The manual restart drill of the computer, if wanted (R-111 B).
 
 **Organisation**
-- D-07, D-08, D-12 to D-16 are unresolved. Candidate values D-01, D-02 and D-04 to D-06 need named owners (R-4).
+- D-07, D-08, D-13 and D-14 are unresolved. D-12, D-15 and D-16 have a rule (R-178 to R-180) that is not built. Until P1-18
+  (R-177) one organisation admin alone can mark a trained auditor, who may then verify complaints
+  (`apps/api/qms_os/complaints/service.py:125`). Candidate values D-01, D-02 and D-04 to D-06 need named owners (R-4).
 - The organisation policy needs an ID, a version and a date from its owner, then the approval of Top Management (R-9).
 - No external decision-routing or classification integration is approved.
 
@@ -248,12 +245,12 @@ No dates or delivery commitments have been made. Each task waits for the Admin's
 4. **No model is loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped.**
    Then the comparison of models, and the slice that connects a local one (R-168).
 5. Slice 15 (WeKnora) and slice 16 (Hindsight), each after its conditions under *Open decisions*.
-   **Production-1** (ADR 0013, Proposed): twelve slices can be built without a decision; P1-1, the audit trail fixed in the
-   database, would be the first.
+   **Production-1** (ADR 0013 and R-173 to R-182, Accepted): no slice is started; P1-1, the audit trail fixed in the database,
+   would be the first.
 6. Screens still missing: registering a complaint without a mail proposal; writing or revising a message draft (R-152; needs
    an R entry of its own); reading a mail; plain accept and discard of a proposal (R-163); paging and search in the lists of records,
    complaints, drafts and scopes (R-122, R-152).
-7. The demo data has no documents, skill records, complaints, drafts, mailbox scopes or structure, so those screens are empty.
+7. The demo (`seed --full`, R-183 Proposed) has no skill records, role profiles or audit programme; those screens stay empty.
 8. Not built for structure and connections: withdrawing a proposal, and reminders by e-mail (R-158, R-160).
 
 ## Binding design decisions
