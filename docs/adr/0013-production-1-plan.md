@@ -50,7 +50,7 @@ no slice makes QMS OS ready for real people or documents by itself.
 
 | Slice | What it adds | Exit (a test shows it) |
 |---|---|---|
-| **P1-1** Audit trail fixed in the database | Triggers on `audit_events`, as evidence and workflow tables already have | On PostgreSQL, changing, deleting or emptying the table fails, and writing a new event works. The owner of the database can still remove a trigger; the exit record says so |
+| **P1-1** Audit trail fixed in the database (built 2027-01-01, R-184 Proposed) | Triggers on `audit_events`, as evidence and workflow tables already have | On PostgreSQL, changing, deleting or emptying the table fails, and writing a new event works. The owner of the database can still remove a trigger; the exit record says so |
 | **P1-2** Backup tried by a restore | A backup of the database and the folder of originals, with one copy on another device (R-182), and a restore into an empty database and folder | After the restore every table has the same number of rows, every original the same checksum, and a changed file is reported. The script refuses a target that is not empty |
 | **P1-3** Pages in the lists | Complaints, CAPAs, message drafts, findings and risks in pages, by the rule of R-172 | With 45 invented complaints each appears exactly once over three pages; a person without access sees none and learns no number |
 | **P1-4** Search in these lists | Words and status, on the server, only within what the person may read | A search finds the planted complaint; the same search by a person without access gives the same answer as for a word that does not exist |
@@ -107,7 +107,7 @@ numbers, slices 15 and 16 of MVP-4; what was read about them is in `docs/UPSTREA
 | Search in the lists | P1-3, then P1-4 (A) |
 | A pace in the Gmail adapter, and a first sync that can be continued | P1-24 (C). It could be built against the fake today, but the live test shows how Google really answers, and *Next tasks* in `docs/HANDOFF.md` puts it after that test. Nobody needs it before a mailbox with more than 5,000 messages (`services/mail_sync.py:85`, `mail/gmail.py:175`) |
 | Reminders for waiting approvals | On the screen: P1-6 (A). By e-mail: P1-25 (C), because no message can leave yet |
-| Append-only audit events in the database | P1-1 (A) |
+| Append-only audit events in the database | P1-1 (A), built (R-184); the owner of the database can still remove a trigger |
 | A restore drill for the backup | P1-2 (A). The independent drill stays in Production-2 |
 
 ## 4. When Production-1 is finished

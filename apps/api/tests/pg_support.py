@@ -59,10 +59,14 @@ def rebuild_schema(engine) -> None:
 
 
 def empty_tables(engine) -> None:
-    """Remove all rows and reset identities between tests (test database only)."""
+    """Remove all rows and reset identities between tests (test database only). The audit trail refuses this (R-184), so
+    the one trigger that does is off for this one statement. All in one transaction: if the clean-up fails, the trigger
+    is back on with everything else, and no other session ever sees it off. The row trigger stays on."""
     from qms_os.db import Base
     from qms_os.knowledge.store import KnowledgeBase
 
     names = [t.name for t in list(Base.metadata.sorted_tables) + list(KnowledgeBase.metadata.sorted_tables)]
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE audit_events DISABLE TRIGGER audit_events_no_truncate"))
         conn.execute(text(f"TRUNCATE {', '.join(chr(34) + n + chr(34) for n in names)} RESTART IDENTITY CASCADE"))
+        conn.execute(text("ALTER TABLE audit_events ENABLE TRIGGER audit_events_no_truncate"))

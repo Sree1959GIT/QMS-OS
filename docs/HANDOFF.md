@@ -16,7 +16,8 @@ merges) is now in [history/HANDOFF-until-2027-01.md][h], under the same headings
 - Specification: `docs/SPECIFICATION.md`, v3.0 dated 29 September 2026. Verify title and version locally.
 - Baseline recorded here: `main` at `422197a` (pull request #112, merged 2027-01-01 10:45:36 UTC: the demo filled with invented
   data, and a guided walk; R-183). Its CI run 53118515870 passed all ten checks; `main` run 53127492303 is `success`.
-- Work in progress: branch `feat/audit-trail-fixed`: slice P1-1, the audit trail fixed in the database (Admin, 2027-01-01).
+- Work in progress: branch `feat/audit-trail-fixed`: slice P1-1, the audit trail fixed in the database (Admin, 2027-01-01;
+  R-184 Proposed). Built and tested; not merged.
 - Stage: MVP-0 to MVP-4 declared met (R-29, R-82, R-103, R-124, R-162), each with accepted gaps named in its exit record.
   Slices 14a, 14b and 14c are built. Slice 15 (WeKnora) is deferred and slice 16 (Hindsight) is not started; neither is claimed.
 - **No slice starts before the Admin says so.**
@@ -32,8 +33,8 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
   and a fresh second sign-in for decisions. Mode `test`. R-3, R-39 to R-41, R-81; ADR 0003. [History][v]
 - **Organisation:** Departments, people, roles, grants and agents; the structure of positions with holders and deputies;
   quality and IT powers held by different people. Mode `test`. R-30, R-31, R-47 to R-49, R-154, R-158, R-159; ADR 0012. [History][v]
-- Audit programme, findings and corrective actions, risk register and an append-only audit trail (in the application, not in the
-  database). Mode `test`. R-9; `docs/MVP1-EXIT.md`. [History][v]
+- Audit programme, findings and corrective actions, risk register and an append-only audit trail, which the database refuses to change
+  (R-184 Proposed). Mode `test`. R-9; `docs/MVP1-EXIT.md`. [History][v]
 - **Documents:** Controlled documents with revisions, approval and obsoletion; originals in an interim evidence store
   for synthetic files only. Mode `test`. R-34, R-50 to R-54, R-83 to R-97. [History][v]
 - Search limited to what the asker may read, and answers that quote their source or say that no authorised source exists.
@@ -123,8 +124,9 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - The slowest known mail takes about 23 seconds to read; a slower one cannot be ruled out (R-167, R-172).
 
 **Security and data**
-- The database does not enforce append-only for `audit_events`. For evidence and workflow tables its triggers stop changes, but
-  not TRUNCATE or DROP by the owner of the database (R-52, R-58, R-61).
+- **The triggers do not bind the owner of the database.** They refuse changes to the audit trail (also TRUNCATE) and to evidence,
+  document and workflow rows (not TRUNCATE). The owner can switch off or drop a trigger, or drop a table, and the application
+  signs in as that owner today (R-52, R-58, R-61, R-184). A SQLite file made before R-184 has no audit triggers: make it anew.
 - Evidence store (R-50 to R-54): denied reads are not audited; real content is not recognised; grants have no route for the
   organisation admin; the Windows way of publishing a file is tested locally only; the store folder has no backup.
 - Encryption (TLS) to a database on another computer is not configured. A restore of PostgreSQL from a backup was never tried.
@@ -213,7 +215,8 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 **To decide later**
 - Whether CAPAs and the audit module's `corrective_actions` are joined (R-146), and whether the router is connected to a channel
   (R-145).
-- Append-only in the database, approval bound to the exact content, a lookup of leaked passwords, and which build of psycopg
+- A database login for the application that does not own the tables, and the TRUNCATE trigger for the other protected tables
+  (R-184, choices 1 and 2); approval bound to the exact content, a lookup of leaked passwords, and which build of psycopg
   production uses (`docs/UPSTREAMS.md`).
 - A live sender for messages (R-136), live Telegram (R-121), an agent runtime (R-137), Microsoft Graph as second mail provider
   (R-157). Each is a later decision.
@@ -244,8 +247,8 @@ No dates or delivery commitments have been made. Each task waits for the Admin's
 4. **No model is loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped.**
    Then the comparison of models, and the slice that connects a local one (R-168).
 5. Slice 15 (WeKnora) and slice 16 (Hindsight), each after its conditions under *Open decisions*.
-   **Production-1** (ADR 0013 and R-173 to R-182, Accepted): no slice is started; P1-1, the audit trail fixed in the database,
-   would be the first.
+   **Production-1** (ADR 0013 and R-173 to R-182, Accepted): P1-1, the audit trail fixed in the database, is built (R-184).
+   P1-2, the backup tried by a restore, would be the next.
 6. Screens still missing: registering a complaint without a mail proposal; writing or revising a message draft (R-152; needs
    an R entry of its own); reading a mail; plain accept and discard of a proposal (R-163); paging and search in the lists of records,
    complaints, drafts and scopes (R-122, R-152).

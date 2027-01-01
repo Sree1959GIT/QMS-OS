@@ -467,6 +467,94 @@ def test_evidence_rows_refuse_update_and_delete_and_the_truncate_clean_up_still_
         assert c.scalar(text("SELECT count(*) FROM evidence_objects")) == 0
 
 
+# ---------- the audit trail is fixed in the database (slice P1-1, R-184; more in test_audit_trail_fixed.py) ----------
+
+AUDIT_TRIGGERS = {"audit_events_no_change": "O", "audit_events_no_truncate": "O"}         # "O": on
+
+
+def _audit_triggers(engine) -> dict[str, str]:
+    with engine.connect() as c:
+        return {n: on.decode() if isinstance(on, bytes) else on for n, on in c.execute(text(
+            "SELECT tgname, tgenabled FROM pg_trigger WHERE tgrelid = 'audit_events'::regclass AND NOT tgisinternal"))}
+
+
+def _audit_rows(c) -> list:
+    return c.execute(text("SELECT id, at, actor_id, action, entity, entity_id, detail::text, actor_kind, channel "
+                          "FROM audit_events ORDER BY id")).all()
+
+
+def test_audit_trail_migration_keeps_every_event_and_then_refuses_changes_and_a_downgrade(pg):
+    """Migration 7b1f4d9c2e58, up from d94e6a2b7f18, on a database that holds events: they stay exactly as they are,
+    a new one can be written, and from then on none is changed, deleted or emptied away."""
+    try:
+        with pg.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+            command.upgrade(PG.alembic_config(conn), "d94e6a2b7f18")
+            conn.execute(text("insert into users (name, email, role, trained_auditor) values ('Fixture', "
+                              "'a@fixture-org.example', 'AUDITEE', false)"))
+            conn.execute(text("insert into audit_events (at, actor_id, action, entity, entity_id, detail, actor_kind, "
+                              "channel) values ('2026-01-02 08:00+00', 1, 'old.first', 'x', 7, '{\"a\": 1}', 'human', "
+                              "'web'), ('2026-01-03 08:00+00', null, 'old.second', 'x', null, '{}', null, null)"))
+            # before the migration nothing in the database refuses a change
+            conn.execute(text("update audit_events set entity = 'y' where id = 2"))
+            before = _audit_rows(conn)
+        assert len(before) == 2 and _audit_triggers(pg) == {}
+        with pg.begin() as conn:
+            command.upgrade(PG.alembic_config(conn), "7b1f4d9c2e58")
+            assert _audit_rows(conn) == before
+            conn.execute(text("insert into audit_events (at, action, entity, detail) values (now(), 'new', 'x', '{}')"))
+        assert _audit_triggers(pg) == AUDIT_TRIGGERS
+        for sql in ("update audit_events set action = 'forged' where id = 1", "delete from audit_events where id = 1",
+                    "truncate audit_events", "truncate users cascade"):
+            with pytest.raises(DBAPIError, match="append-only.*R-184"), pg.begin() as conn:
+                conn.execute(text(sql))
+        with pytest.raises(NotImplementedError, match="downgrade is not supported"), pg.begin() as conn:
+            command.downgrade(PG.alembic_config(conn), "d94e6a2b7f18")
+        with pg.connect() as conn:
+            assert conn.scalar(text("select version_num from alembic_version")) == "7b1f4d9c2e58"
+            assert _audit_rows(conn)[:2] == before and len(_audit_rows(conn)) == 3
+    finally:
+        PG.rebuild_schema(pg)
+    require_schema_at_head(pg)
+
+
+def test_the_clean_up_of_the_tests_leaves_the_audit_triggers_on(engine):
+    with engine.begin() as c:
+        c.execute(text("insert into audit_events (at, action, entity, detail) values (now(), 't', 'x', '{}')"))
+    PG.empty_tables(engine)
+    assert _audit_triggers(engine) == AUDIT_TRIGGERS
+    with engine.connect() as c:
+        assert _audit_rows(c) == []
+    with pytest.raises(DBAPIError, match="append-only.*R-184"), engine.begin() as c:
+        c.execute(text("truncate audit_events"))
+
+
+def test_a_clean_up_that_fails_leaves_the_audit_triggers_on_and_the_events_there(engine, monkeypatch):
+    """Both failures: the emptying itself, and the step that switches the trigger on again. Meanwhile, inside the
+    transaction, only the one trigger is off."""
+    with engine.begin() as c:
+        c.execute(text("insert into audit_events (at, action, entity, detail) values (now(), 't', 'x', '{}')"))
+        before = _audit_rows(c)
+    off = text("SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_events'::regclass AND tgenabled = 'D'")
+    for failing in ("TRUNCATE", "ENABLE TRIGGER"):
+        reached = []
+
+        def broken(sql, failing=failing, reached=reached):
+            if failing not in sql:
+                return text(sql)
+            reached.append(sql)
+            return text("SELECT 1 / count(*) FROM pg_trigger WHERE tgenabled = 'D' AND "
+                        "tgname <> 'audit_events_no_truncate'")          # fails only if no other trigger is off
+        monkeypatch.setattr(PG, "text", broken)
+        with pytest.raises(DBAPIError, match="division by zero"):
+            PG.empty_tables(engine)
+        assert len(reached) == 1
+        assert _audit_triggers(engine) == AUDIT_TRIGGERS
+        with engine.connect() as c:
+            assert c.scalars(off).all() == [] and _audit_rows(c) == before
+
+
 # ---------- two approvals of one workflow version never both succeed (R-58, R-59) ----------
 
 def test_concurrent_approvals_of_one_workflow_version_baseline_it_exactly_once(engine):

@@ -6,7 +6,8 @@ add columns that existing rows can satisfy (nullable or with a server default). 
 ``op.execute`` of a literal ``CREATE FUNCTION`` or ``CREATE TRIGGER`` statement whose name is in ``DB_OBJECTS`` (R-52,
 R-63: the triggers that make evidence and workflow rows immutable); ``CREATE OR REPLACE``, any other statement, any
 other name and any non-literal argument fail here. Function bodies are not inspected: a new name needs a reviewed
-change to ``DB_OBJECTS``.
+change to ``DB_OBJECTS``. The word TRUNCATE is allowed in one statement only, by its full text: the trigger that refuses
+it on ``audit_events`` (R-184).
 """
 import ast
 import re
@@ -38,6 +39,7 @@ DB_OBJECTS = {                    # R-63: every function and trigger a migration
     "org_position_powers_no_delete", "org_position_powers_close_only", "org_structure_changes_no_delete",
     "org_structure_changes_decided",                                                       # R-158
     "users_it_or_quality", "users_it_or_quality_new", "users_it_or_quality_change",        # R-159
+    "audit_events_append_only", "audit_events_no_change", "audit_events_no_truncate",      # R-184
 }
 # R-94 (a reviewed change to R-50): the only non-additive operations any migration may use, by migration and target.
 # Widening evidence_objects.mime and replacing its CHECK constraint by a superset lets the store hold DOCX; no row
@@ -79,6 +81,9 @@ REVIEWED_CHANGES = {
     },
 }
 DESTRUCTIVE_SQL = re.compile(r"\b(drop\s+table|drop\s+schema|delete\s+from|truncate)\b", re.I)
+# R-184: the one statement of any migration that may hold the word TRUNCATE, written out here and compared as a whole
+TRUNCATE_REFUSED = ("CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON audit_events "
+                    "FOR EACH STATEMENT EXECUTE FUNCTION audit_events_append_only()")
 
 
 def _migrations():
@@ -136,12 +141,27 @@ def test_every_downgrade_raises():
         assert len(body) == 1 and isinstance(body[0], ast.Raise), f"{name}: downgrade() must only raise"
 
 
+def _destructive(strings: list[str]) -> list[str]:
+    return [s for s in strings if s != TRUNCATE_REFUSED and DESTRUCTIVE_SQL.search(s)]
+
+
+def test_only_the_whole_statement_that_refuses_truncate_may_hold_the_word():
+    assert _destructive([TRUNCATE_REFUSED]) == []
+    for s in ("TRUNCATE audit_events", "truncate users cascade", TRUNCATE_REFUSED + "; TRUNCATE audit_events",
+              TRUNCATE_REFUSED + " ", TRUNCATE_REFUSED.lower(), TRUNCATE_REFUSED.replace("BEFORE", "AFTER"),
+              TRUNCATE_REFUSED.replace("audit_events ", "users ", 1), "a comment on truncate"):
+        assert _destructive([s]) == [s]
+    holders = [name for name, tree in _migrations() for c in ast.walk(tree)
+               if isinstance(c, ast.Constant) and isinstance(c.value, str) and "truncate" in c.value.lower()]
+    assert holders == ["7b1f4d9c2e58_audit_trail_fixed.py"]
+
+
 def test_no_migration_drops_tables_or_columns_or_deletes_rows():
     for name, tree in _migrations():
         calls = {getattr(c.func, "attr", getattr(c.func, "id", "")) for c in ast.walk(tree) if isinstance(c, ast.Call)}
         assert not calls & DESTRUCTIVE_OPS, f"{name}: {sorted(calls & DESTRUCTIVE_OPS)}"
         strings = [c.value for c in ast.walk(tree) if isinstance(c, ast.Constant) and isinstance(c.value, str)]
-        assert not [s for s in strings if DESTRUCTIVE_SQL.search(s)], name
+        assert not _destructive(strings), name
 
 
 def test_upgrades_are_additive():
@@ -176,6 +196,7 @@ def test_trigger_statements_in_migrations_equal_the_models():
     must carry the same PostgreSQL statements, so a test on either dialect tests what a migration creates."""
     from qms_os.models import (
         AGENT_CHANNEL_IMMUTABLE_PG,
+        AUDIT_FIXED_PG,
         CASE_MIGRATIONS_IMMUTABLE_PG,
         CHUNKS_IMMUTABLE_PG,
         DOCUMENTS_IMMUTABLE_PG,
@@ -195,7 +216,8 @@ def test_trigger_statements_in_migrations_equal_the_models():
                 "e5b19c3a7d42_skill_registry_and_role_profiles.py": SKILLS_IMMUTABLE_PG,
                 "a7e3c5d29f14_voice_events_and_transcripts.py": VOICE_IMMUTABLE_PG,
                 "f1a6c83d5b90_organisation_structure.py": ORG_STRUCTURE_IMMUTABLE_PG,
-                "c3d80b5f2e17_account_admin_or_quality_manager.py": PEOPLE_SEPARATE_PG}
+                "c3d80b5f2e17_account_admin_or_quality_manager.py": PEOPLE_SEPARATE_PG,
+                "7b1f4d9c2e58_audit_trail_fixed.py": AUDIT_FIXED_PG}
     found = {}
     for name, tree in _migrations():
         executed = tuple(_literal_string(c.args[0]) for c in ast.walk(tree) if isinstance(c, ast.Call)
