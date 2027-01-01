@@ -363,6 +363,12 @@ and `simulated`), ordered by the Admin on 2026-12-31, are merged as `b673236`. O
 with many mails, a pace in the Gmail adapter and a first sync that can be continued stay open until after the live test. The filter "still to be
 decided" (R-172, choice 1) becomes a small slice after the live test.
 
+## Production-1 plan (ADR 0013, Proposed 2027-01-01; no slice started)
+
+Ordered by the Admin on 2027-01-01 as a plan only. ADR 0013 lists what exists, 28 small slices and an exit in six sentences:
+twelve slices can be built now with invented data (P1-1 to P1-12), eleven wait for a decision of the Admin (P1-13 to P1-23; R-173
+to R-182, Proposed) and five wait for something from outside (P1-24 to P1-28). Each starts only on the Admin's word.
+
 ## Not approved / out of scope
 
 - No external decision-routing or classification integration is approved for implementation.

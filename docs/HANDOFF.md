@@ -177,6 +177,9 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 
 ## Open decisions
 
+**For Production-1:** R-173 to R-182 (Proposed), the ones that open the most slices first. Among them are the trained auditor
+(R-177), D-12 (R-178), D-15 (R-179), D-16 (R-180) and the store for originals (R-182).
+
 **For the live mailbox test**
 - **Who owns the mailbox** is open; the name does not go into the repository. The other roles are decided (points 3 and 8 of
   `docs/SLICE-14C-DECISIONS.md`).
@@ -192,10 +195,12 @@ What exists on `main` today. Modes: `simulated` (an invented stand-in answers), 
 - Benchmark thresholds: open items 1, 4 and 12 of `docs/BENCHMARK-PLAN.md`; for speech also item 5 and a named model (R-105, R-106).
 
 **Before WeKnora, Hindsight or Laya**
-- WeKnora (R-16 option B, R-113, R-139; ADR 0010 (i)): Claude Code pins it again and re-reads images, digests and licences; the
-  Admin judges the AGPL-3.0 parts (ParadeDB, EbookLib) and approves the exact image downloads. Also open: its sandbox setting and
-  skill installation (C-100), and the exit criteria of the trial.
-- Hindsight: image downloads and an embedding model (R-132). Laya: only if wanted (R-134 option B).
+- WeKnora (R-16 option B, R-113, R-139; ADR 0010 (i)): `v0.9.3` was read on 2027-01-01 (`docs/UPSTREAMS.md`). Its default set still
+  holds the AGPL-3.0 parts ParadeDB and EbookLib; its documentation shows ways without them, not tried. The Admin judges the
+  licence and approves the exact image downloads. Also open: its sandbox setting and skill installation (C-100), and the
+  exit criteria of the trial.
+- Hindsight (R-132): `v1.4.1` was read on 2027-01-01. It can run without a language model, but needs image downloads and a small
+  embedding model, and no model is loaded before the Admin's word. Laya: only if wanted (R-134 option B).
 - The R-16 note prefers the server form of Ollama for a shared deployment; it is not decided.
 
 **Before real people, documents, mails or complaints**
@@ -243,6 +248,8 @@ No dates or delivery commitments have been made. Each task waits for the Admin's
 4. **No model is loaded, downloaded or called before the Admin says that the testing of Founder-OS has stopped.**
    Then the comparison of models, and the slice that connects a local one (R-168).
 5. Slice 15 (WeKnora) and slice 16 (Hindsight), each after its conditions under *Open decisions*.
+   **Production-1** (ADR 0013, Proposed): twelve slices can be built without a decision; P1-1, the audit trail fixed in the
+   database, would be the first.
 6. Screens still missing: registering a complaint without a mail proposal; writing or revising a message draft (R-152; needs
    an R entry of its own); reading a mail; plain accept and discard of a proposal (R-163); paging and search in the lists of records,
    complaints, drafts and scopes (R-122, R-152).

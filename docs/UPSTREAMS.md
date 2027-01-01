@@ -365,7 +365,7 @@ verified** unless a note below names the file read.
 |---|---|---|---|---|---|
 | A27 | WeKnora (`Tencent/WeKnora`) | `v0.8.2` (2026-09-24), `3e8b0bfc80b845b2d4b2ed683994748741450a97` | MIT, except third-party components under their own licences (`LICENSE` points to `THIRD_PARTY_NOTICES.md` and `licenses/`; both read 2026-10-09, see below) | not verified: `docker-compose.yml` at the tag sets no model defaults (models are configured, for example through `OLLAMA_BASE_URL`) | `docker-compose.yml` at the tag defines its own services, including `paradedb/paradedb:v0.22.6-pg17`, `redis:7.0-alpine`, `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z`, `searxng/searxng:latest`, `neo4j:2025.10.1`, `qdrant/qdrant:v1.16.2`, `milvusdb/milvus:v2.6.11`, `semitechnologies/weaviate:1.28.4`, Apache Doris, Dex and Langfuse; its own images default to `:latest` (`WEKNORA_VERSION`). Which services are optional profiles is not verified. It brings its own object store (MinIO) and SearXNG; neither is chosen for QMS OS (R-15) |
 | A28 | Hermes agent (`NousResearch/hermes-agent`) | `v2026.9.24` (2026-09-24), annotated tag → `f97608f178d1ffeca59860195ab7da295f7c8e5f` | MIT | not verified | skills, `skills.write_approval` and the Telegram gateway: not verified |
-| A10 | Hindsight (`vectorize-io/hindsight`) | `v0.10.2` (2026-09-29), annotated tag → `5fc4ce20917b916240cef27c212c387a177f115b` | MIT | not verified: the README at the tag names no default embedding or reranking model | The README at the tag gives the image `ghcr.io/vectorize-io/hindsight:latest` (digest not read) and does not mention Hermes; the Hermes plugin and `bank_id_template` are **not verified** |
+| A10 | Hindsight (`vectorize-io/hindsight`) | `v0.10.2` (2026-09-29), annotated tag → `5fc4ce20917b916240cef27c212c387a177f115b` | MIT | not verified: the README at the tag names no default embedding or reranking model | The README at the tag gives the image `ghcr.io/vectorize-io/hindsight:latest` (digest not read) and does not mention Hermes; the Hermes plugin and `bank_id_template` are **not verified**; for `v1.4.1` see *Hindsight* below (read 2027-01-01) |
 | — | Object store | **no product chosen** (Admin decision R-15; a slice 1 blocker) | — | — | — |
 | — | Speech recognition and text to speech | none named in the specification | — | — | — |
 | — | edge-tts (`rany2/edge-tts`, the repository named in its PyPI metadata) | `7.2.8` (2026-03-22), `4bdb8e4c6ea62f151a45a3fceb4cf6ff696bb89f` | LGPL-3.0 for all files except `src/edge_tts/srt_composer.py` (MIT), per `LICENSE` | n/a | **Privacy finding (verified from source):** `src/edge_tts/constants.py` at the tag sets `BASE_URL = "speech.platform.bing.com/consumer/speech/synthesize/readaloud"` and `WSS_URL = f"wss://{BASE_URL}/edge/v1?TrustedClientToken=…"`, and the README says it uses "Microsoft Edge's online text-to-speech service". Text to be spoken is therefore sent to a Microsoft online service: unsuitable for confidential text; local TTS stays the default (specification §8). Admin decision R-20 (2026-10-09): not used for confidential content, off by default, any use needs Admin approval, and if enabled it is a `third_party_cloud` provider with an opt-in, a UI notice and an audit log entry |
@@ -416,7 +416,7 @@ component's; every image also holds a base distribution and packages under their
   `3e8b0bfc80b845b2d4b2ed683994748741450a97` and `org.opencontainers.image.version` `v0.8.2`, the A27 pin; their
   `org.opencontainers.image.licenses` label is `NOASSERTION`. The ParadeDB and Redis images carry no revision label,
   so which source commit built them is not verified.
-- **Newer releases.** WeKnora `v0.8.3` (2026-10-14), `v0.9.0` (2026-10-29) and `v0.9.1` (2026-11-24) exist. This list
+- **Newer releases (as of 2026-12-10; the newest of 2027-01-01 is in the next section).** WeKnora `v0.8.3` (2026-10-14), `v0.9.0` (2026-10-29) and `v0.9.1` (2026-11-24) exist. This list
   is for the A27 pin; a new pin needs a new read. The `v0.8.2` release has no binary assets.
 
 | Image (compose service) | Tag | Index digest | linux/amd64 digest; compressed size | Licence (source read) | What it does | Network and ports (compose at the tag) | Offline |
@@ -455,6 +455,88 @@ stays not verified):
   `SYSTEM_AES_KEY`, `JWT_SECRET` and others; `LOG_LEVEL` defaults to `debug` and `TZ` to `Asia/Shanghai`.
 - **Download size.** The default set is about 2.7 GB compressed for linux/amd64 (579 + 32 + 1,580 + 522 + 14 MB),
   before the Ollama image and an embedding model; uncompressed size not read.
+
+### WeKnora `v0.9.3` and the AGPL parts (read 2027-01-01)
+
+Reading only: nothing was pulled, installed or run. Sources: files of `Tencent/WeKnora` at tag `v0.9.3` (2026-12-25, the
+newest release on that day; commit `4818e29f8a7dd6d33402181e4eb7441a6691270f`) through the GitHub API; digests, sizes and
+labels from the registry's manifests and config blobs. What the files state; not a legal opinion. This is not a new pin.
+
+**Licence of WeKnora itself.** `LICENSE` (blob `08ad298cc277d43af6caa1df8218fd4d9d86b5bf`): MIT, except the third-party
+parts it lists. Neither `LICENSE` nor the README mentions AGPL, EbookLib or ParadeDB's licence.
+
+| Image in the default set | Index digest | linux/amd64 digest; compressed size | Licence of the main part |
+|---|---|---|---|
+| `wechatopenai/weknora-app:v0.9.3` | `sha256:c56ea3cec9f6914c75d2ba7ac711b90e07d190dac7f9d6dafc7629219bef8202` | `sha256:2d702f580a7e757ff69e8b4a26b43a00fd2e970b83d2a84743b81a661b9fc418`; 589 MB | MIT with the listed exceptions |
+| `wechatopenai/weknora-ui:v0.9.3` | `sha256:6baf0f2615ae83ba1ca3d9fa088fc36ac5ea83afcfc496bf5925dda9ae29a53f` | `sha256:e4530536cdb47134bbcc91b620ac040d9e26d6d7b168d5fc1860dec3a6f96f26`; 35 MB | as above |
+| `wechatopenai/weknora-docreader:v0.9.3` (also used once at start for its access token) | `sha256:86d2b3d66e617b7418f7eef11201c5afcba5d15403b7be4edd44044fa7e3a762` | `sha256:2fddfb141466007a6154d445a1550464a74dde3f2c0b320bf2c1241311f0ee2a`; 1,689 MB | as above; **contains EbookLib 0.20, AGPL-3.0** (`LICENSE.txt` at `v0.20`, blob `dba13ed2ddf783ee8118c6a581dbf75305f816a3`) |
+| `paradedb/paradedb:v0.25.11-pg17` | `sha256:78d65750f0f88a56548526201bcab9910f83b90fe929cdbf979890f3f80b0f95` | `sha256:07356fcbfdf68c446a964dd378b6d89af901b7737de6f514da5c2b81a0c23118`; 367 MB | **AGPL-3.0** (`LICENSE` at `v0.25.11`, blob `0ad25db4bd1d86c452db3f9602ccdbe172438f52`) |
+| `redis:7.0-alpine` (unchanged since the read of 2026-12-10) | `sha256:c9d92d840fd011c908f040592857c724ae6d877f2aba5c40ad963276507386b2` | `sha256:0a34d7c44fe60c6ba273c0cddc26d1571a5ccd69280623a66b70393231a9eed9`; 14 MB | BSD-3-Clause |
+
+The three WeKnora images carry the commit above and `v0.9.3` in their labels; their licence label is `NOASSERTION`.
+
+**Does it still need ParadeDB and EbookLib?** In the default set, yes, both.
+
+- ParadeDB is the image of the `postgres` service (`docker-compose.yml:628`) and of the Helm chart, and the default search
+  store. One migration creates the extension `pg_search`.
+- EbookLib is a direct dependency of the document reader (`docreader/pyproject.toml`, `docreader/uv.lock`), it is also required
+  by textract 1.5.0 there, and `docreader/parser/epub_parser.py:17-18` imports it.
+
+**Is there a documented set-up without them?** For each part alone, yes. For both together there is no ready recipe.
+
+| Set-up | ParadeDB | EbookLib | Where it is documented | What it means |
+|---|---|---|---|---|
+| PostgreSQL without `pg_search`, search in another store (the example uses `qdrant/qdrant:v1.16.2`, Apache-2.0) | not needed | still there, in the document reader that the example keeps | `website-docs/03-features/05-retrieval-engines.md` | An own override file for Compose (2.24.4 or later). The PostgreSQL needs the extensions `uuid-ossp` and `pg_trgm`. Redis stays |
+| Converter `anydoc` inside the app instead of the document reader | (a separate choice) | not needed | `website-docs/03-features/03-document-parsing.md`, last part, which names it for set-ups that do not want the reader | MIT (`third_party/anydoc-go/LICENSE`). The published app image contains it. It reads office files, EPUB and PDF, of a PDF only the text layer: no scans, pictures or tables. PDF must be assigned to it by hand. The shipped Compose file still starts the reader and makes the app wait for it, so an own override is needed here too |
+| Lite edition: one program with SQLite | not needed | not needed; the document reader is optional | `docs/LITE.md`, `.env.lite.example`, `website-docs/01-getting-started/02-installation.md` | One workspace, no shared ones, and only a parser for simple formats unless `anydoc` is built in. Releases `v0.8.3` to `v0.9.3` have no ready program attached, so it must be built from source (Go 1.26, C compiler, Node) |
+
+So a set-up without both AGPL parts looks possible from the documentation: the first two rows together, or the Lite edition. The
+first two rows together are our own combination, not a documented recipe, and nobody has tried it here.
+
+**Not verified:** whether the app image or the Lite program contains other parts under the AGPL; whether the app starts without the
+document reader; whether any of these set-ups works, for nothing was run; search quality and access rules (C-100). An embedding
+model is still needed, and the files read name no default. The sandbox is still off by default, and skill bundles can still be
+uploaded.
+
+**For the Admin's licence decision** (R-113, R-139): the facts are the two AGPL-3.0 parts above, where they sit, and the
+set-ups without them. Whether the AGPL is acceptable for the planned use is the Admin's judgement, with legal advice if wanted.
+
+### Hindsight `v1.4.1` (read 2027-01-01)
+
+Reading only, as above. The repository has moved from `vectorize-io/hindsight` to `hindsightai/hindsight`. Newest release on that
+day: `v1.4.1` (2026-12-22), commit `7dcd90ed76fe565b22fbc47a520b71963196f09f`. Files read: `LICENSE`, README, the pages on
+installation, configuration and models, the Hermes page (`hindsight-docs/docs-integrations/hermes.md`) and the Compose example
+with an external database. This is not a new pin.
+
+| Need | At `v1.4.1` |
+|---|---|
+| Licence | MIT (`LICENSE`, blob `8dce7b4d4c2632990bdf8b4101694ea19ba6ad46`) |
+| Image, full | `ghcr.io/vectorize-io/hindsight:1.4.1`, index `sha256:d0d945aebef83315ed7e6347a2472849b28fb0107987dc80eef6d35dc74d3c8a`, linux/amd64 `sha256:ab6613a96956bc6af104a80a1ae15c6dbaa1ec32619aa194d9b3270a908798ee`; about 4.5 GB by its documentation; embedding and ranking run inside |
+| Image, slim | `1.4.1-slim`, index `sha256:3a5bb2e759240270e4ee789cdefe452d0207a13be58cc14eaf93dbed3a58e679`, linux/amd64 `sha256:7cbfb66862693bb5fd20e0411b37f8c4669ac371535a48bf3d9e1bcf4bdccde3`; about 1.4 GB; embedding and ranking come from outside |
+| Database | PostgreSQL 14 or later with a vector extension, pgvector by default. Without a setting it starts an embedded one that its documentation does not recommend for production. The Compose example uses `pgvector/pgvector:pg18`. QMS OS's own PostgreSQL image is a plain one; no pgvector is set up in it, and the trial would get its own database anyway |
+| Embedding model | default `BAAI/bge-small-en-v1.5` (English, 384 dimensions, about 130 MB, runs inside on the processor); other models can be set |
+| Ranking model | default `hindsight-ai/hs-rerank-1` (114M parameters, on the processor), or `rrf`, a method without a model |
+| Licences of these two models | `mit` by the metadata of their pages on Hugging Face; the licence texts were not read |
+| Language model | default is the cloud provider `openai` with `gpt-6-luna`, **which R-168 does not allow**. Ollama can be set instead (documented default `gemma3:12b`). With `HINDSIGHT_API_LLM_PROVIDER=none` it runs without one |
+| Access | **no sign-in by default**; an API key must be switched on. A log of model requests can store their text |
+| Memory | 1.5 to 2 GB for the full image, 0.5 to 1 GB for the slim one, and 0.5 to 1 GB for PostgreSQL, by its documentation |
+
+**What could be tested without a graphics card** (after the Admin has approved the exact downloads): with the language model set to
+`none`, storing and finding memories works by the documentation, while `reflect` answers with an error and merging of memories is off.
+In that mode one could test that one bank cannot read another, that a request without a key is refused, that memories survive a
+restart and a restore, that deleting works, and that nothing goes out to the internet once the models are there. **Not testable
+that way:** extracting facts, `reflect`, and the quality of merged memories.
+
+The small embedding model is still a model. Today's rule is that none is loaded, downloaded or called before the Admin says that the
+testing of Founder-OS has stopped (R-168), so this trial waits for that word or for an exception from the Admin.
+
+**Separate banks for Hermes.** The Hermes page documents `bank_id_template` with placeholders such as `{profile}` and `{user}`. It
+also says that an empty placeholder falls away: with `hermes-{user}`, all users without an id would share the bank `hermes`. That
+separation holds was not tested, and the page was not compared with the Hermes release named above (C-106). In QMS OS the server
+derives the bank itself (R-132), so it does not depend on that template.
+
+**Not verified:** whether the full image holds both default models or fetches them at the first start; whether it then runs without the
+internet; everything that needs a run.
 
 ### Digital-Secretary review (R-114; read 2026-12-11)
 
@@ -684,13 +766,13 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-103 | `UPSTREAMS.md:367` | Hermes agent `v2026.9.24` (commit `f97608f1`) is licensed MIT | verified | `LICENSE` at the tag, read 2026-10-07 | MVP-2 |
 | C-104 | `UPSTREAMS.md:367`; `MVP2-EXIT.md:77`; `MVP4-EXIT.md:184` | Hermes skills, `skills.write_approval`, Telegram gateway | not verified | not researched (R-28) | MVP-2 |
 | C-105 | `UPSTREAMS.md:368` | Hindsight `v0.10.2` (commit `5fc4ce20`) is licensed MIT; README image `:latest` | verified | `LICENSE` and README at the tag, read 2026-10-07 | MVP-4 |
-| C-106 | `UPSTREAMS.md:368`; `MVP4-EXIT.md:180` | Hindsight embedding defaults, Hermes plugin, `bank_id_template` | not verified | not researched (R-28) | MVP-4 |
+| C-106 | `UPSTREAMS.md:368`; `MVP4-EXIT.md:180` | Hindsight embedding defaults, Hermes plugin, `bank_id_template` | not verified | documented at `v1.4.1` (read 2027-01-01, C-161 and C-162); that banks stay separate was not tested | MVP-4 |
 | C-107 | `UPSTREAMS.md:371` | edge-tts `7.2.8` is LGPL-3.0 (one MIT file) | verified | `LICENSE` at the tag, read 2026-10-07 | only if an admin enables it (R-20) |
 | C-108 | `UPSTREAMS.md:371`; `DECISIONS.md:77`; `MVP3-EXIT.md:108` | edge-tts sends text to a Microsoft online service | verified | `src/edge_tts/constants.py` and README at the tag, read 2026-10-07 | only if an admin enables it (R-20) |
 | C-109 | `UPSTREAMS.md:372`; `MVP3-EXIT.md:108` | Digital-Secretary version, licence and modules | verified | `LICENSE`, `pyproject.toml` and `antidote/channels/` at `7cf6701e`, read 2026-12-11 (R-114) | MVP-3 slice 6 |
 | C-110 | `UPSTREAMS.md:373`; `MVP3-EXIT.md:107`; `MVP4-EXIT.md:325` | Telegram Bot API terms; voice notes as files; outbound-only polling | not verified | not researched (R-28) | MVP-2 (text simulator), MVP-3 |
-| C-111 | `UPSTREAMS.md:513` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
-| C-112 | `UPSTREAMS.md:518` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
+| C-111 | `UPSTREAMS.md:595` | CLM-v0.1-8B is built on Qwen3-8B | not verified — flagged | no source recorded; Tier D, not adopted; Admin: kept as labelled (R-28) | none |
+| C-112 | `UPSTREAMS.md:600` | Docker Desktop and WSL2 licence and subscription terms | not verified | not recorded (as stated) | MVP-0 (local runtime, in use) |
 | C-113 | `LOCAL-RUNTIME.md:51` | Docker Desktop's default disk-image location and setting | not verified | no source recorded (labelled in place) | MVP-0 (local runtime) |
 | C-114 | `DECISIONS.md:62` | psycopg is LGPL-3.0-only (same claim as the psycopg row above) | not verified | package metadata only, 2026-10-05 | MVP-1 (PostgreSQL as the authority) |
 | C-115 | `adr/0003-auth-dev-identity.md:23` | argon2-cffi defaults are 64 MiB, 3 passes, 4 lanes | not verified | no source recorded (labelled in place) | MVP-1 (authentication) |
@@ -737,6 +819,11 @@ were added to their existing rows. C-129 and C-130 are among the 9 flagged claim
 | C-156 | `UPSTREAMS.md:291`; `DEMO.md:263` | Chromium keeps and sends the Secure session cookie set over plain http://127.0.0.1 | verified | browser test `apps/admin-web/e2e/signin.spec.ts`: local run 2026-10-21 (Windows 11, Chromium 153) and CI: pull request #42 run 39562347176 (#88, ubuntu-24.04) and `main` run 39562889995 (#89), job `e2e`, step "Browser tests" succeeded (job and step conclusions from the GitHub public API, 2026-10-21; the test log was not read); Chromium only, loopback only | MVP-1 (admin web UI, slice 10b) |
 | C-157 | `UPSTREAMS.md:441`; `UPSTREAMS.md:445` | WeKnora's sandbox can be switched on in its settings screen; skill bundles can be fetched from GitHub | verified | compose defaults and comments at `3e8b0bfc`, read 2026-12-10 (WeKnora's code not read; C-100 stays open) | MVP-2 slice 8 |
 | C-158 | `UPSTREAMS.md:451` | Docker publishes no ports from a container attached only to an internal network | not verified | not read in Docker's documentation and not tried on this host | MVP-2 slice 8 |
+| C-159 | `UPSTREAMS.md:480`; `UPSTREAMS.md:482` | WeKnora `v0.9.3`'s default set still contains ParadeDB and EbookLib (both AGPL-3.0) | verified | compose file, lockfile, parser source and the components' licence files at their tags, read 2027-01-01 | MVP-4 slice 15 |
+| C-160 | `UPSTREAMS.md:489`; `UPSTREAMS.md:490`; `UPSTREAMS.md:491` | WeKnora documents set-ups without ParadeDB and without EbookLib | verified | its documentation at `v0.9.3`, read 2027-01-01; documented only, none of them was run | MVP-4 slice 15 |
+| C-161 | `UPSTREAMS.md:517`; `UPSTREAMS.md:520`; `UPSTREAMS.md:524` | Hindsight `v1.4.1`: default models, and a mode without a language model | verified | its documentation at the tag, read 2027-01-01; documented only, not run | MVP-4 slice 16 |
+| C-162 | `UPSTREAMS.md:533` | Hindsight's Hermes page documents `bank_id_template`; an empty placeholder falls away | verified | `hindsight-docs/docs-integrations/hermes.md` at `v1.4.1`, read 2027-01-01; documented only, not run | MVP-4 slice 16 |
+| C-163 | `UPSTREAMS.md:496`; `UPSTREAMS.md:538` | Other AGPL parts in WeKnora's app image or Lite program; Hindsight's full image without the internet | not verified | not stated in the files read; needs a run or a list of parts | MVP-4 slices 15 and 16 |
 
-Counts: 73 verified, 75 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
-by the Admin on 2026-10-13; 158 in all.
+Counts: 77 verified, 76 not verified, 10 flagged (not verified, no stage needs them), kept as labelled
+by the Admin on 2026-10-13; 163 in all.
