@@ -308,7 +308,7 @@ class PolicySubmission(Base):
 
 
 class AuditEvent(Base):
-    """Append-only provenance log of every state-changing operation."""
+    """Append-only provenance log of every state-changing operation. Database triggers refuse every change (R-184)."""
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(primary_key=True)
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
@@ -321,6 +321,33 @@ class AuditEvent(Base):
     # NULL on events recorded before R-3
     actor_kind: Mapped[str | None] = mapped_column(String(16))
     channel: Mapped[str | None] = mapped_column(String(16))
+
+
+# The same statements as migration 7b1f4d9c2e58 (PostgreSQL); SQLite test and demo databases get theirs here, when the
+# table is made: a SQLite file that exists already has none. Nothing stops the owner of the database, which is the login
+# of the application today, from switching a trigger off, dropping it or dropping the table (R-184).
+AUDIT_FIXED_PG = (
+    "CREATE FUNCTION audit_events_append_only() RETURNS trigger LANGUAGE plpgsql AS "
+    "$$ BEGIN RAISE EXCEPTION 'audit_events is append-only: no event is changed or deleted (R-184)'; END $$",
+    "CREATE TRIGGER audit_events_no_change BEFORE UPDATE OR DELETE ON audit_events "
+    "FOR EACH ROW EXECUTE FUNCTION audit_events_append_only()",
+    "CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON audit_events "
+    "FOR EACH STATEMENT EXECUTE FUNCTION audit_events_append_only()",
+)
+AUDIT_FIXED_SQLITE = (
+    "CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events "
+    "BEGIN SELECT RAISE(ABORT, 'audit_events is append-only: no event is changed or deleted (R-184)'); END",
+    "CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events "
+    "BEGIN SELECT RAISE(ABORT, 'audit_events is append-only: no event is changed or deleted (R-184)'); END",
+    # INSERT OR REPLACE deletes the old row without firing a DELETE trigger
+    "CREATE TRIGGER audit_events_no_replace BEFORE INSERT ON audit_events "
+    "WHEN EXISTS (SELECT 1 FROM audit_events WHERE id = NEW.id) "
+    "BEGIN SELECT RAISE(ABORT, 'audit_events is append-only: no event is changed or deleted (R-184)'); END",
+)
+for _stmt in AUDIT_FIXED_PG:
+    event.listen(AuditEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="postgresql"))
+for _stmt in AUDIT_FIXED_SQLITE:
+    event.listen(AuditEvent.__table__, "after_create", DDL(_stmt).execute_if(dialect="sqlite"))
 
 
 # ---------- authentication (docs/adr/0003-auth-dev-identity.md, R-3) ----------
